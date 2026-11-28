@@ -57,7 +57,8 @@ sys.dont_write_bytecode = True  # без __pycache__ в Tools/Blender
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import gear_texture  # noqa: E402
 from gear_poses import RECORDED, SKIN_BONES, limit_bones, set_pose  # noqa: E402
-from gear_fit import (add_covered, covered_triangles, fill_skin_on_texture, follow, neighbours,  # noqa: E402
+from gear_fit import (add_covered, average, covered_triangles, fill_skin_on_texture, follow, nearest_skin,  # noqa: E402
+                      neighbours,
                       push_faces_off_skin, push_skin_bumps, seen_from_outside, shell_fit, smoothstep, sphere_dirs,
                       split_long_edges, world_bm)
 
@@ -112,6 +113,59 @@ PARTS = {
                                leather=(1.0, 0.6, 1.3), copper=(0.5, 0.5, 1.4)),
                     brass_share=0.25, window_area=0.003, behind_reach=0.03, sun_clear=0.022,
                     sun_radius=0.012, sun_spacing=0.042, sun_alpha=0.7)),
+    # Корпорация «Атлантис»: короткий бронированный низ, несимметричный. В FBX один объект, куски - по связности
+    # (split_loose, имена p00.. по числу вершин): p00 - бронечулок правой ноги (x < 0) от верха бедра до щиколотки
+    # с пластиной голени и манжетой, p01 - трусы с поясом, p02 - поножь левой ноги с манжетой, p03 и p04 - серые полосы
+    # по верху чулка и поножи, p05 и p07 - ремень-кольцо на левом бедре, p08 и p09 - ремни от пояса к чулку (сзади
+    # и спереди), p11 и p12 - их пряжки, p06 - пряжка-волна, p10 - наколенник, p13, p14, p16 - пластины
+    # бедра, p17 и p21 - боковины наколенника, p22 и p23 - пластины на бёдрах у пояса, p24 - светящаяся пластина пояса
+    # сзади, p15, p26, p27, p32 - шлёвки, p30 и p31 - пластины на икрах, остальное - заклёпки. p73-p77 - одиночные
+    # грани внутри ног (мусор выреза). Текстура модели - целого персонажа, штаны в ней - 899 кусков: своя развёртка
+    'atlantis': dict(chests=('SunChest', 'NomadChest', 'ClothChest'), boots=('SunShoes', 'NomadBoots', 'ClothBoots'),
+                     # ремень-кольцо на голом левом бедре (p05, пряжка p07 и её куски p29, p33, p34) садится, как
+                     # обмотки NomadPants: ось кольца - на ось бедра тела, изнутри на wrap_gap над кожей
+                     tuck=(), main=('p00', 'p01', 'p02'), wraps=('p05', 'p07'), knots=('p29', 'p33', 'p34'),
+                     wrap_fit=(0.44, 0.45), wrap_gap=0.0015,
+                     # t_range - срезы таза только по трусам: ниже 0,50 у таза только чулок правой ноги
+                     z_range=(0.10, 0.62), t_range=(0.53, 0.62), widen_top=0.65,
+                     max_widen=1.5, first_hit=True, cap=0.145, ankle_top=0.18, mask='unseen', split_loose=True,
+                     drop=('p73', 'p74', 'p75', 'p76', 'p77'),
+                     # ткань (чулок, трусы, поножь) - оболочкой, остальное (полосы, ремни, пластины, пряжки) - за ней
+                     shell=dict(pieces=('p00', 'p01', 'p02'),
+                                follow=tuple(f'p{k:02d}' for k in range(3, 73) if k not in (5, 7, 29, 33, 34)),
+                                split=0.016, loose=0.008),
+                     face_gap=True, quality_material='01 - Default', own_uv=True, belt_over=('p01',),
+                     follow_off_skin=True,
+                     texture=dict(
+                         quality_material='01 - Default',
+                         # всё, кроме ткани и ремней, - детали: свой рисунок, цвет наполовину к картинке
+                         # шлёвки пояса p15, p26, p27, p32 - ткань
+                         hard='rest', soft_pieces=('p08', 'p09', 'p15', 'p26', 'p27', 'p32'), straps=('p08', 'p09'),
+                         panel=(),
+                         fabric_pieces=('p00', 'p01', 'p02'),
+                         # серое - только помеченное (полосы, пояс, кольцо, манжеты) и ремни; brass - матовое серебро
+                         # пластин, почти без цвета; copper - бирюзовый свет; кожаных ремней нет
+                         # серебро у модели тёплое (розовато-серое, насыщенность до 0,2, пластина голени в тени до 0,15
+                         # яркости), ткань - бирюзово-зелёная: у неё синий сильнее красного на 0,1. Рыжая изнанка пояса
+                         # насыщеннее 0,5
+                         grey_marked_only=True, leather=False, brass_rule=(-0.06, -0.04, 0.12, 0.12), brass_sat=0.28,
+                         # детали (пряжка-волна, пластины, пряжки ремней) - серебро: цвет модели (буроватый) уходит,
+                         # яркость остаётся; бирюзовый свет на них - свой
+                         detail_neutral=True, brass_faces_only=True,
+                         # шлёвки - тёмно-зелёная ткань: по цвету модели (тёмные, почти без цвета) они были серебром
+                         fabric_force=('p15', 'p26', 'p27', 'p32'),
+                         # свет - g-r от 0,35 (середина линий 0,94 зелёного); светлые крапины на ткани модели -
+                         # g-r 0,15-0,25, с порогом 0,15 они становились бирюзовыми пятнами на целых кусках развёртки
+                         glow_rule=(0.30, 0.25, 0.35),
+                         # медианы по картинкам генератора AtlantisPants_front/back.jpg
+                         palette=dict(fabric=(0.21, 0.32, 0.315), grey=(0.70, 0.695, 0.69), brass=(0.58, 0.58, 0.585),
+                                      leather=(0.21, 0.32, 0.315), copper=(0.32, 0.81, 0.81)),
+                         shade=dict(fabric=(4.0, 0.75, 1.2), grey=(0.8, 0.5, 1.35), brass=(0.8, 0.5, 1.4),
+                                    leather=(1.0, 0.6, 1.3), copper=(0.5, 0.7, 1.3)),
+                         brass_share=0.25, window_area=0.003, brassy_hard=False, grey_blobs=False,
+                         detail_classes=('brass', 'copper'),
+                         # шестигранники: сторона сетки (от центра до центра соседней ячейки), толщина линии
+                         hex=dict(cell=0.0035, line=0.0006, line_gain=1.35))),
 }
 GAP = 0.003            # ткань не ближе к коже, м (рост тела 1,088; в Unity умножается на 1,662)
 SHELL_FLOOR = 0.002    # nomad: шорты после возврата складок не ближе к коже
@@ -135,6 +189,8 @@ SHELL_FACE_GAP = 0.001  # sun: и точки внутри граней ткан�
 HANG_GAP = 0.002       # sun: ленточки узла не ближе к ткани штанов
 HANG_STEP = 0.002      # sun: ленточки отходят от ткани ступенями по высоте
 HANG_MAX = 0.04        # sun: и не дальше
+BELT_GAP = 0.0015      # atlantis: пояс над тканью трусов под ним не ближе
+BELT_PASSES = 5        # atlantis: проходов (сглаживание срезает пик, каждый добирает остаток)
 WRAP_BLEED = 6        # nomad: кожа на текстуре вокруг лент обмоток заливается на столько пикселей
 STEP = 0.01            # шаг срезов по высоте
 LEG_REACH = 0.085      # луч от центра ноги дальше этого уходит к другой ноге
@@ -151,6 +207,7 @@ parser.add_argument('--out', required=True)
 parser.add_argument('--part', default='rope', choices=sorted(PARTS))
 parser.add_argument('--gen', default='')
 parser.add_argument('--png', default='')
+parser.add_argument('--texture-only', action='store_true')  # только чистка текстуры и снимки до и после (с --png)
 args = parser.parse_args(argv)
 src, out = os.path.abspath(args.src), os.path.abspath(args.out)
 stem = os.path.splitext(out)[0]
@@ -230,6 +287,24 @@ for part in cfg['boots']:
 pieces = [o for o in import_new(src) if o.type == 'MESH']
 for o in [o for o in bpy.data.objects if o.type == 'EMPTY']:
     bpy.data.objects.remove(o)
+if cfg.get('split_loose'):
+    # atlantis: один объект - куски по связности, имена p00.. по числу вершин (при равном - по x, затем по высоте)
+    before_split = set(bpy.data.objects)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in pieces:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = pieces[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.separate(type='LOOSE')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    pieces += [o for o in bpy.data.objects if o not in before_split]
+    # высота модели до поворота осей - y
+    pieces.sort(key=lambda o: (-len(o.data.vertices), round(float(np.mean([v.co.x for v in o.data.vertices])), 3),
+                               round(float(np.mean([v.co.y for v in o.data.vertices])), 3)))
+    for k, o in enumerate(pieces):
+        o.name = f'p{k:02d}'
+    print(f'[Pants] split into {len(pieces)} pieces by connectivity')
 for o in [o for o in pieces if o.name in cfg.get('drop', ())]:
     pieces.remove(o)
     bpy.data.objects.remove(o)
@@ -322,17 +397,111 @@ def save(a, file_name, colorspace):
     return img
 
 
-tex_px = {'base': pixels(base), 'normal': pixels(normal), 'roughness': pixels(roughness)}
+def tex_shots(prefix):
+    """Снимки текстуры на модели (форма модели, без тела): до и после чистки, для пользователя до посадки."""
+    scene = bpy.context.scene
+    scene.render.engine = 'BLENDER_WORKBENCH'
+    scene.display.shading.light = 'STUDIO'
+    scene.display.shading.color_type = 'TEXTURE'
+    world = bpy.data.worlds.new('TexWorld')
+    world.color = (0.9, 0.9, 0.9)
+    scene.world = world
+    cam_ = bpy.data.objects.new('TexCam', bpy.data.cameras.new('TexCam'))
+    scene.collection.objects.link(cam_)
+    scene.camera = cam_
+    cam_.data.type = 'ORTHO'
+    cam_.data.clip_start = 0.001
+    # копия с гладкими нормалями, как штаны после посадки: свои нормали FBX после деления длинных рёбер ломаются
+    # у новых вершин, и на снимке грани шли светлыми и тёмными квадратами (это свет, а не текстура)
+    vis = pants.copy()
+    vis.data = pants.data.copy()
+    scene.collection.objects.link(vis)
+    bpy.ops.object.select_all(action='DESELECT')
+    vis.select_set(True)
+    bpy.context.view_layer.objects.active = vis
+    if vis.data.has_custom_normals:
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    vis.data.shade_smooth()
+    for o in bpy.data.objects:
+        if o.type == 'MESH':
+            o.hide_render = o is not vis
+    dirs = {'front': (0, -1, 0), 'back': (0, 1, 0), 'left': (1, 0, 0), 'right': (-1, 0, 0), 'persp': (-0.6, -0.7, 0.3)}
+    shots = [('all', (0, 0, 0.36), 0.66, ('front', 'back', 'left', 'right'), (700, 1000)),
+             ('belt', (0, 0, 0.57), 0.32, ('front', 'back', 'persp'), (900, 700)),
+             ('thigh', (-0.06, 0, 0.40), 0.24, ('front', 'back'), (800, 800)),
+             ('knee', (-0.06, 0, 0.27), 0.18, ('front', 'right'), (800, 800)),
+             ('shins', (0, 0, 0.15), 0.30, ('front', 'back'), (900, 900))]
+    os.makedirs(args.png, exist_ok=True)
+    for sname, c, size, views, res in shots:
+        scene.render.resolution_x, scene.render.resolution_y = res
+        cam_.data.ortho_scale = size
+        for view in views:
+            d = Vector(dirs[view]).normalized()
+            cam_.location = Vector(c) + d * 2
+            cam_.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+            scene.render.filepath = os.path.join(args.png, f'{prefix}_{sname}_{view}.png')
+            bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam_)
+    bpy.data.objects.remove(vis)
+
+
+if args.png and 'texture' in cfg:
+    tex_shots('tex_before')
+if cfg.get('own_uv'):
+    # atlantis: своя развёртка, рисунок переносится с текстуры модели 4096 по тем же граням (gear_texture.own_uv)
+    def full(img):
+        a = np.empty(img.size[0] * img.size[1] * 4, np.float32)
+        img.pixels.foreach_get(a)
+        return a.reshape(img.size[1], img.size[0], 4)
+
+    baked, _ = gear_texture.own_uv(pants, [full(base), full(normal), full(roughness)], TEXTURE_SIZE, tag='[Pants]')
+    tex_px = {k: a.reshape(-1, 4) for k, a in zip(('base', 'normal', 'roughness'), baked)}
+    if args.png:
+        bimg = bpy.data.images.new('own_uv', TEXTURE_SIZE, TEXTURE_SIZE, alpha=True)
+        bimg.pixels.foreach_set(baked[0].ravel())
+        bimg.filepath_raw = os.path.join(args.png, 'tex_before_base.png')
+        bimg.file_format = 'PNG'
+        bimg.save()
+else:
+    tex_px = {'base': pixels(base), 'normal': pixels(normal), 'roughness': pixels(roughness)}
 if 'texture' in cfg:
     # sun: текстура модели - целого персонажа, на штанах шум, царапины, пятна кожи (gear_texture.clean). Чистится до
     # посадки: узор солнц рисуется по форме модели, а снимки --png показывают уже чистую текстуру
     S_ = TEXTURE_SIZE
+    tcfg = cfg['texture']
+    # atlantis: серое без пометки - только ремни от пояса к чулку (по цвету серое и серебро не различить)
+    grey_poly = np.zeros(len(me.polygons), bool) if tcfg.get('grey_marked_only') else None
+    force_poly = {'grey': np.isin(poly_piece, tcfg['straps'])} if tcfg.get('straps') else None
+    if tcfg.get('fabric_force'):
+        force_poly['fabric'] = np.isin(poly_piece, tcfg['fabric_force'])
     cleaned = gear_texture.clean(me, src_co_pre, poly_piece, quality_poly, *(tex_px[k].reshape(S_, S_, 4) for k in
-                                 ('base', 'normal', 'roughness')), S_, cfg['texture'], tag='[Pants]')
+                                 ('base', 'normal', 'roughness')), S_, tcfg, tag='[Pants]', grey_poly=grey_poly,
+                                 force_poly=force_poly)
     tex_px = {k: a.reshape(-1, 4) for k, a in zip(('base', 'normal', 'roughness'), cleaned)}
     view = bpy.data.images.new(name + '_clean', S_, S_, alpha=True)
     view.pixels.foreach_set(tex_px['base'].ravel())
     tex_nodes[base.name].image = view
+    if args.png:
+        tex_shots('tex_after')
+        view.filepath_raw = os.path.join(args.png, 'tex_after_base.png')
+        view.file_format = 'PNG'
+        view.save()
+        # классы пикселей: ткань, серое, латунь (серебро), ремень, медь (свет), чёрное; плохие - красным
+        pal = np.array([(0.1, 0.3, 0.3), (0.8, 0.8, 0.8), (0.9, 0.7, 0.2), (0.5, 0.3, 0.1), (0.2, 0.9, 1.0),
+                        (0, 0, 0), (1, 0, 0)], np.float32)
+        cl = gear_texture.DEBUG['cls'].astype(int)
+        dbg = np.ones((S_, S_, 4), np.float32)
+        dbg[..., :3] = pal[np.where(cl < 0, 6, cl)]
+        dbg[~gear_texture.DEBUG['inside'], :3] = 0
+        dbg[gear_texture.DEBUG['hard'], :3] *= 0.5
+        dimg = bpy.data.images.new('classes', S_, S_, alpha=True)
+        dimg.pixels.foreach_set(dbg.ravel())
+        dimg.filepath_raw = os.path.join(args.png, 'tex_classes.png')
+        dimg.file_format = 'PNG'
+        dimg.save()
+    if args.texture_only:
+        print('[Pants] texture only: done')
+        sys.exit(0)
 gen_view = pants.copy()  # модель как есть - для снимков рядом
 gen_view.data = me.copy()
 bpy.context.scene.collection.objects.link(gen_view)
@@ -391,7 +560,8 @@ wrap_axis = {}
 if cfg['wraps']:
     for g, pick in (('L', GROUPS['L']), ('R', GROUPS['R'])):
         zs, cw, cb_ = [], [], []
-        for z in np.arange(WRAP_FIT[0], WRAP_FIT[1] + 1e-6, STEP):
+        wrap_fit = cfg.get('wrap_fit', WRAP_FIT)  # atlantis: ремень-кольцо на левом бедре
+        for z in np.arange(wrap_fit[0], wrap_fit[1] + 1e-6, STEP):
             b = cut(body_rest, body_edges, z)
             p = cut(wrap_co, wrap_edges, z)
             b, p = b[pick(b[:, 0])], p[pick(p[:, 0])]
@@ -400,6 +570,8 @@ if cfg['wraps']:
             zs.append(z)
             cw.append(circle_center(p))
             cb_.append(circle_center(b))
+        if len(zs) < 2:
+            continue  # atlantis: кольцо только на левом бедре
         zs, cw, cb_ = np.array(zs), np.array(cw), np.array(cb_)
         fit = lambda C: [np.polyfit(zs, C[:, k], 1) for k in range(2)]
         wrap_axis[g] = (fit(cb_), fit(cw))
@@ -414,7 +586,9 @@ for g, pick in GROUPS.items():
     cb, sx, sy = [], [], []
     for z in levels:
         use = (z >= CROTCH[0]) if g == 'T' else (z <= CROTCH[1])
-        zz = min(max(z, Z_RANGE[0]), Z_RANGE[1])
+        # atlantis: у таза срез штанов ниже трусов - только чулок правой ноги, центр уходил бы на ногу
+        zr = cfg.get('t_range', Z_RANGE) if g == 'T' else Z_RANGE
+        zz = min(max(z, zr[0]), zr[1])
         b = cut(body_rest, body_edges, z)
         p = cut(main_co, main_edges, zz)
         b, p = b[pick(b[:, 0])], p[pick(p[:, 0])]
@@ -614,7 +788,7 @@ for g in [g + 'w' for g in wrap_axis]:
                 k = int((math.atan2(d.x, -d.y) + math.pi) / (2 * math.pi) * SECTORS) % SECTORS
                 hit = tree.ray_cast(c, d.normalized(), LEG_REACH)
                 if hit[0] is not None:
-                    v = (d.length + WRAP_GAP) / hit[3]
+                    v = (d.length + cfg.get('wrap_gap', WRAP_GAP)) / hit[3]
                     ratio[i, k] = v if np.isnan(ratio[i, k]) else max(ratio[i, k], v)
         worst = np.nanmax(ratio)
         # сектор без попадания (лента на этой высоте с другой стороны: верхняя лента сзади выше, чем спереди) - по
@@ -712,7 +886,9 @@ for i in range(len(co)):
     d.normalize()
     if g == 'T' and p[2] > 0.5:
         tucked, r0 = False, r
-        for _, _, chest_bvh, bottom in chests:
+        # tuck - под какие нагрудники прижимать пояс (по умолчанию под все chests). atlantis: ни под какие - пояс
+        # и ткань трусов под ним прижимались к одному месту, и пояс пестрел тканью сквозь себя
+        for _, _, chest_bvh, bottom in [c for c in chests if c[0] in cfg.get('tuck', cfg['chests'])]:
             edge = chest_edge_z(bottom, math.atan2(d.x, -d.y))
             b = float(smoothstep(edge - RAMP, edge, p[2]))
             hit = chest_bvh.ray_cast(c, d, 0.3)
@@ -763,6 +939,58 @@ if cfg.get('face_gap'):
     # плоским кольцом сквозь ботинок
     push_faces_off_skin(co, [t for t in tris if all(is_shell[k] and co[k][2] > ANKLE_TOP for k in t)], body_bvh,
                         SHELL_FACE_GAP, tag='[Pants]', what='cloth faces')
+if cfg.get('follow_off_skin'):
+    # atlantis: полосы, ремни и пряжки идут за тканью по вершинам, а от кожи их никто не отодвигал: внутренний край
+    # серой полосы по верху чулка уходил в голую кожу бедра на 5 мм, конец ремня у трусов - на 1-2 мм. Вершины кусков
+    # follow ближе SHELL_FLOOR к коже отодвигаются по её нормали, не меньше соседей и сглаженно, как ткань в оболочке
+    fol_idx = np.flatnonzero(is_follow)
+    fnb = neighbours([tuple(e.vertices) for e in me.edges], fol_idx)
+    for it in range(4):
+        near = nearest_skin(body_bvh, co[fol_idx])
+        need = np.array([max(0.0, SHELL_FLOOR - d) for _, _, d in near])
+        normals = np.array([n for _, n, _ in near])
+        worst = need.max()
+        need = np.array([max([need[k]] + [need[j] for j in n_]) for k, n_ in enumerate(fnb)])
+        for _ in range(3):
+            need = 0.5 * need + 0.5 * average(need, fnb)
+        co[fol_idx] += normals * need[:, None]
+        print(f'[Pants] follow pieces off the skin, pass {it + 1}: closer than {SHELL_FLOOR * 1000:.1f} mm '
+              f'up to {worst * 1000:.1f} mm')
+if cfg.get('belt_over'):
+    # atlantis: пояс - помеченные грани трусов p01 поверх их же ткани. Ткань под поясом отодвигалась от кожи (оболочка,
+    # грани), а пояс над ней нет: ткань выходила сквозь пояс пятнами. Пояс по лучу от оси таза - не ближе BELT_GAP над
+    # тканью под ним; сдвиг не меньше соседей и сглажен, чтобы пояс не мялся
+    me.calc_loop_triangles()
+    tri_poly = np.array([lt.polygon_index for lt in me.loop_triangles])
+    on_p = np.isin(np.array([piece_of[me.polygons[i].vertices[0]] for i in range(len(me.polygons))]),
+                   [piece_names.index(n) for n in cfg['belt_over']])
+    cloth_tris = [t for t, pi in zip(tris, tri_poly) if on_p[pi] and not quality_poly[pi]]
+    cloth_v = {k for t in cloth_tris for k in t}
+    belt = np.array(sorted({k for t, pi in zip(tris, tri_poly) if on_p[pi] and quality_poly[pi] for k in t} - cloth_v))
+    nb = neighbours([tuple(e.vertices) for e in me.edges], belt)
+    for it in range(BELT_PASSES):
+        tree = BVHTree.FromPolygons([Vector(p) for p in co], cloth_tris)
+        cy = at(center_b['T'][1], co[belt, 2])
+        need, rad = np.zeros(len(belt)), np.zeros((len(belt), 3))
+        for k, i in enumerate(belt):
+            r = Vector((co[i][0], co[i][1] - cy[k], 0)).normalized()
+            rad[k] = r
+            start, left, s = Vector(co[i]) - r * 0.03, 0.05, None
+            while True:  # самое наружное попадание в ткань по лучу наружу
+                hit = tree.ray_cast(start, r, left)
+                if hit[0] is None:
+                    break
+                s = (hit[0] - Vector(co[i])).dot(r)
+                start, left = hit[0] + r * 1e-5, 0.02 - s
+            if s is not None and s > -BELT_GAP:
+                need[k] = s + BELT_GAP
+        worst = need.max()
+        need = np.array([max([need[k]] + [need[j] for j in nb[k]]) for k in range(len(belt))])
+        for _ in range(2):
+            need = np.array([(need[k] + sum(need[j] for j in nb[k])) / (1 + len(nb[k])) for k in range(len(belt))])
+        co[belt] += rad * need[:, None]
+        print(f'[Pants] belt over the briefs cloth, pass {it + 1}: {int((need > 1e-4).sum())} of {len(belt)} verts, '
+              f'needed up to {worst * 1000:.1f} mm')
 if cfg.get('hanging'):
     # sun: ленточки узла висят отвесно, как на модели. Вслед за тканью по вершинам они повторяли форму ягодиц до
     # самого низа и смотрелись приклеенными. Здесь каждая сдвигается целиком, как узел, затем по высоте отходит
@@ -827,8 +1055,8 @@ if cfg['wraps']:
         if loc is not None:
             dist.append(((Vector(co[i]) - loc).dot(n), co[i][2]))
     dist = np.array(dist)
-    for z0 in np.arange(0.07, 0.29, 0.02):
-        m = (dist[:, 1] >= z0) & (dist[:, 1] < z0 + 0.02)
+    for z0 in np.arange(wrap_z[0], wrap_z[1], 0.02 if wrap_z[1] - wrap_z[0] > 0.06 else 0.005):
+        m = (dist[:, 1] >= z0) & (dist[:, 1] < z0 + (0.02 if wrap_z[1] - wrap_z[0] > 0.06 else 0.005))
         if m.any():
             print(f'[Pants]   wraps over skin z {z0:.2f}..{z0 + 0.02:.2f}: min {dist[m, 0].min() * 1000:.1f} '
                   f'median {np.median(dist[m, 0]) * 1000:.1f} max {dist[m, 0].max() * 1000:.1f} mm')

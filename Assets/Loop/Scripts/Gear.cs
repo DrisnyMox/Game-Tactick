@@ -11,7 +11,7 @@ public static class Gear
 {
     public const int SlotCount = 5;
     public const int QualityCount = 6;
-    public const int SetCount = 3;
+    public const int SetCount = 4;
 
     struct Info
     {
@@ -50,6 +50,8 @@ public static class Gear
             about = "Колпак из индиго-чёрной ткани со стёжкой медной нитью и клапаном на затылке, серая полоса через макушку, латунный обруч с диском надо лбом и семь латунных лучей." },
         new() { name = "Перчатки Культа Солнца", slot = GearSlot.Hands, set = GearSet.SunCult,
             about = "Тёмно-синяя ткань с тиснёным узором до середины предплечья, серая обмотка на манжете, кожа и бляха на ладони, латунная панель на тыльной стороне." },
+        new() { name = "Штаны «Атлантиса»", slot = GearSlot.Legs, set = GearSet.Atlantis,
+            about = "Тёмно-зелёная ткань в шестигранник с бирюзовым светом. Справа бронечулок с серебряными пластинами и наколенником, слева поножь и ремень на бедре." },
     };
 
     public static readonly GearKind[] All = (GearKind[])System.Enum.GetValues(typeof(GearKind));
@@ -65,7 +67,8 @@ public static class Gear
     {
         GearSet.Basic => "Базовый набор",
         GearSet.Nomads => "Островные Кочевники",
-        _ => "Культ Солнца",
+        GearSet.SunCult => "Культ Солнца",
+        _ => "Корпорация «Атлантис»",
     };
     /// <summary>Имя дочернего объекта игрока с моделью части — оно же имя FBX в Assets/Models/Gear</summary>
     public static string Model(GearKind kind) => kind.ToString();
