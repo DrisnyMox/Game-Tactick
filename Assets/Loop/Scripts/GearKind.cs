@@ -16,4 +16,5 @@ public enum GearKind
     SunShoes = 10,
     SunHead = 11,
     SunGloves = 12,
+    AtlantisPants = 13,
 }

@@ -102,10 +102,23 @@ def skin_mask(c, cfg):
 
 def brass_mask(c, cfg, lum_min=None):
     """Латунь: (g-b, r-b, яркость для класса, яркость для деталей) из cfg['brass_rule']. По умолчанию - как
-    у SunPants; у SunChest латунь бледнее: g-b у неё 0,06-0,15."""
+    у SunPants; у SunChest латунь бледнее: g-b у неё 0,06-0,15. У AtlantisPants класс brass - матовое серебро:
+    почти без цвета, насыщенность не больше cfg['brass_sat'] (иначе рыжая изнанка пояса тоже «серебро»)."""
     r, g, b, lum, sat = features(c)
     gb, rb, lum_cls, lum_det = cfg.get('brass_rule', (0.12, 0.2, 0.26, 0.2))
-    return (g - b > gb) & (r - b > rb) & (lum > (lum_cls if lum_min is None else lum_det))
+    m = (g - b > gb) & (r - b > rb) & (lum > (lum_cls if lum_min is None else lum_det))
+    if 'brass_sat' in cfg:
+        m &= sat < cfg['brass_sat']
+    return m
+
+
+def copper_mask(c, cfg):
+    """Медь (провода SunPants). У AtlantisPants класс copper - бирюзовый свет: cfg['glow_rule'] (g-r, b-r, яркость)."""
+    r, g, b, lum, sat = features(c)
+    if 'glow_rule' in cfg:
+        gr, br, lm = cfg['glow_rule']
+        return (g - r > gr) & (b - r > br) & (lum > lm)
+    return (r - g > 0.16) & (r - b > 0.3) & (sat > 0.5)
 
 
 def classify(c, grey_only, grey_ok, leather_ok, cfg=None):
@@ -116,7 +129,7 @@ def classify(c, grey_only, grey_ok, leather_ok, cfg=None):
     skin = skin_mask(c, cfg)
     grey = (sat < 0.14) & (lum > 0.40)
     brass = brass_mask(c, cfg) & ~skin
-    copper = (r - g > 0.16) & (r - b > 0.3) & (sat > 0.5) & ~brass
+    copper = copper_mask(c, cfg) & ~brass
     leather = (r - b > 0.07) & (lum > 0.1) & (lum < 0.34) & ~brass & ~copper
     cls = np.full(c.shape[:2], NAVY, np.int8)
     cls[leather & leather_ok] = LEATHER
@@ -385,6 +398,135 @@ def bleed_into(img, good, todo, steps=300):
     return img
 
 
+def own_uv(obj, sources, size, margin=0.004, tag='[Tex]'):
+    """Своя развёртка (Smart UV Project) и перенос картинок sources (H x W x 4, строками снизу) со старой развёртки
+    по тем же граням: точка грани в новой развёртке берёт цвет той же точки в старой. Нужна, когда часть вырезана
+    из модели целого персонажа и её развёртка - сотни мелких кусков среди кожи (AtlantisPants: 899 кусков, 9 % текстуры
+    4096): уменьшение и мип-уровни смешивают их с соседями. Так же сделано в place_gloves.py и place_head_fitted.py.
+    Возвращает картинки size x size и маску пикселей под частью."""
+    import bpy
+    me = obj.data
+    old = me.uv_layers.active.name
+    new = me.uv_layers.new(name='OwnUV')
+    me.uv_layers.active = new
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0)
+    # плотнее упаковка с поворотом: после Smart UV Project под частью было 26-28 % текстуры
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=True, margin=margin)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    me.calc_loop_triangles()
+    uv_old = np.array([tuple(d.uv) for d in me.uv_layers[old].data])
+    uv_new = np.array([tuple(d.uv) for d in me.uv_layers['OwnUV'].data])
+    outs = [np.zeros((size, size, 4), np.float32) for _ in sources]
+    filled = np.zeros((size, size), bool)
+    for lt in me.loop_triangles:
+        t = uv_new[list(lt.loops)] * size
+        s = uv_old[list(lt.loops)]
+        x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0)
+        x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, size)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        py, px = np.mgrid[y0:y1, x0:x1] + 0.5
+        (ax, ay), (bx, by), (cx, cy) = t
+        den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(den) < 1e-12:
+            continue
+        l1 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / den
+        l2 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / den
+        l3 = 1 - l1 - l2
+        # пиксель у края куска берёт цвет ближайшей точки грани: ребро соседней грани закроет его своим
+        tol = 1.5 / max(abs(den) ** 0.5, 1.0)
+        hit = (l1 >= -tol) & (l2 >= -tol) & (l3 >= -tol) & ~filled[y0:y1, x0:x1]
+        if not hit.any():
+            continue
+        w = np.clip(np.stack([l1[hit], l2[hit], l3[hit]], 1), 0, None)
+        w /= w.sum(1, keepdims=True)
+        uv = w @ s
+        for src, dst in zip(sources, outs):
+            h, wd = src.shape[:2]
+            fx = np.clip(uv[:, 0] * wd - 0.5, 0, wd - 1.001)
+            fy = np.clip(uv[:, 1] * h - 0.5, 0, h - 1.001)
+            ix, iy = fx.astype(int), fy.astype(int)
+            dx, dy = (fx - ix)[:, None], (fy - iy)[:, None]
+            c = (src[iy, ix] * (1 - dx) * (1 - dy) + src[iy, ix + 1] * dx * (1 - dy) +
+                 src[iy + 1, ix] * (1 - dx) * dy + src[iy + 1, ix + 1] * dx * dy)
+            dst[y0:y1, x0:x1][hit] = c
+        filled[y0:y1, x0:x1] |= hit
+    me.uv_layers.remove(me.uv_layers[old])
+    for dst in outs:
+        dst[..., :3] = bleed(dst[..., :3], filled, 12)
+        dst[..., 3] = 1.0
+    print(f'{tag} own UV: {filled.mean() * 100:.0f} % of the texture {size} under the part')
+    return outs, filled
+
+
+def piece_axis(P, step=0.01):
+    """Ось куска по высоте: центр рамки вершин и средний радиус на каждом уровне (через step), сглажено."""
+    zs = np.arange(P[:, 2].min(), P[:, 2].max() + step, step)
+    cx, cy, rr = [], [], []
+    for z in zs:
+        m = np.abs(P[:, 2] - z) < step
+        if m.sum() < 6:
+            cx.append(np.nan), cy.append(np.nan), rr.append(np.nan)
+            continue
+        q = P[m]
+        c = (q[:, :2].min(0) + q[:, :2].max(0)) / 2
+        cx.append(c[0]), cy.append(c[1]), rr.append(np.median(np.linalg.norm(q[:, :2] - c, axis=1)))
+    out = []
+    for a in (cx, cy, rr):
+        a = np.array(a)
+        good = ~np.isnan(a)
+        a = np.interp(np.arange(len(a)), np.flatnonzero(good), a[good])
+        k = np.exp(-0.5 * (np.arange(-3, 4) / 1.5) ** 2)
+        out.append(np.convolve(np.pad(a, 3, mode='edge'), k / k.sum(), mode='valid'))
+    return zs, out
+
+
+def draw_hexes(img, where, pos, pix_piece, V, poly_piece, me, pieces, hcfg, texel):
+    """Мелкие шестигранники на пикселях where (AtlantisPants). Кусок ткани (чулок, поножь, трусы) - почти цилиндр:
+    точка пикселя переводится в развёртку цилиндра вокруг оси куска (дуга по окружности среднего радиуса на этой
+    высоте, высота), и на ней - сетка шестигранников со стороной cell. Шов сетки - сзади по середине (+Y): у чулка
+    и поножи там бирюзовая полоса. Линии сетки светлее ткани в line_gain раз. Возвращает число пикселей линий."""
+    s, line, gain = hcfg['cell'], hcfg['line'], hcfg['line_gain']
+    h = s * math.sqrt(3) / 2
+    n_line = 0
+    for name in pieces:
+        vid = np.unique(np.concatenate([np.array(p.vertices) for p, pn in zip(me.polygons, poly_piece) if pn == name]))
+        zs, (cx, cy, rr) = piece_axis(V[vid])
+        ys, xs = np.nonzero(where & (pix_piece == name))
+        P = pos[ys, xs]
+        z = P[:, 2]
+        dx, dy = P[:, 0] - np.interp(z, zs, cx), P[:, 1] - np.interp(z, zs, cy)
+        u = np.arctan2(dx, -dy) * np.interp(z, zs, rr)
+        v = z
+        # ближайший узел треугольной решётки (базис (s, 0) и (s/2, h)) - один из четырёх углов ромба
+        fj = v / h
+        fi = (u - fj * s / 2) / s
+        best = np.full(len(u), np.inf)
+        off = np.zeros((len(u), 2))
+        for di in (0, 1):
+            for dj in (0, 1):
+                i, j = np.floor(fi) + di, np.floor(fj) + dj
+                ox, oy = u - (i * s + j * s / 2), v - j * h
+                d2 = ox * ox + oy * oy
+                m = d2 < best
+                best[m] = d2[m]
+                off[m] = np.stack([ox[m], oy[m]], 1)
+        # расстояние до края ячейки (шестигранник Вороного: края - серединные перпендикуляры к 6 соседям)
+        dh = np.max(np.abs(np.stack([off[:, 0], off[:, 0] / 2 + off[:, 1] * math.sqrt(3) / 2,
+                                     off[:, 0] / 2 - off[:, 1] * math.sqrt(3) / 2], 1)), 1)
+        to_edge = s / 2 - dh
+        cov = np.clip((line / 2 - to_edge) / texel + 0.5, 0, 1)
+        img[ys, xs] *= (1 + (gain - 1) * cov)[:, None]
+        n_line += int((cov > 0.5).sum())
+    return n_line
+
+
 def clean(me, co, poly_piece, quality_poly, base, normal, rough, size, cfg, tag='[Tex]', grey_poly=None,
           force_poly=None, plain_poly=None):
     """Чистка текстур части по правилам cfg (place_pants.PARTS[...]['texture']). me - сетка с развёрткой и
@@ -414,7 +556,18 @@ def clean(me, co, poly_piece, quality_poly, base, normal, rough, size, cfg, tag=
     brass_px = brass_mask(rgb, cfg, lum_min=True)
     # окошки наколенников (тёмные ячейки и тонкая светлая решётка) - куски граней, со всех сторон окружённые латунью
     brassy = share(brass_px) > cfg['brass_share']
-    hard_poly = np.isin(poly_piece, cfg['hard']) | brassy | enclosed(me, brassy, cfg['window_area'])
+    # hard 'rest' - все куски, кроме ткани и soft_pieces (AtlantisPants: 70 мелких кусков - пластины, пряжки, заклёпки)
+    hard_names = cfg['hard']
+    if hard_names == 'rest':
+        hard_names = [n for n in set(poly_piece) if n not in cfg['fabric_pieces'] and n not in cfg.get('soft_pieces', ())]
+    hard_poly = np.isin(poly_piece, hard_names)
+    if cfg.get('brassy_hard', True):
+        hard_poly |= brassy | enclosed(me, brassy, cfg['window_area'])
+    # AtlantisPants (brassy_hard False): пластины на чулке и поноже - грани той же сетки, что ткань. Деталями они
+    # красились своим рисунком, а ткань рядом - цветом картинки: на ткани проступали треугольники граней. Серебро
+    # там - класс по пикселям, как ткань
+    # серые ремни AtlantisPants по цвету - «серебро», но класс у них задан (force_poly), они не детали
+    hard_poly &= ~np.isin(poly_piece, cfg.get('soft_pieces', ()))
     if plain_poly is not None:
         hard_poly &= ~plain_poly
     # ткань под панелью на бедре: у панели в сетке два окна, и сквозь них видна ткань, на которую генератор
@@ -434,6 +587,9 @@ def clean(me, co, poly_piece, quality_poly, base, normal, rough, size, cfg, tag=
     # Ремень под коленом - грани, где коричневого больше половины: тёмно-рыжий ореол вокруг латуни на ткани - не ремень
     leather_px = (r - b > 0.07) & (lum > 0.1) & (lum < 0.34) & ~brass_px
     leather_ok = (share(leather_px) > 0.5)[pid] & inside
+    if not cfg.get('leather', True):
+        # AtlantisPants: ремней из кожи нет, рыжее (изнанка пояса - кожа модели в тени) - ткань
+        leather_ok[:] = False
     leather_patch = None
     if 'leather_thick' in cfg:
         # кожаные накладки SunGloves на ладони и пальцах: край накладки идёт по рисунку, а не по граням (по граням
@@ -469,6 +625,10 @@ def clean(me, co, poly_piece, quality_poly, base, normal, rough, size, cfg, tag=
         # у SunChest вся латунь и медь - на деталях (hard); латунный или рыжий пиксель на ткани - царапина или пятно
         allowed = [CLASS_NAMES.index(n) for n in cfg['soft_classes']]
         cls[soft & (cls >= 0) & ~np.isin(cls, allowed)] = BAD
+    if cfg.get('brass_faces_only'):
+        # AtlantisPants: серое без цвета в тени ткани (пах, низ трусов) - не серебро. Серебро на ткани - только на гранях,
+        # где его больше brass_share (пластины чулка и поножи), остальное заливается соседями
+        cls[soft & (cls == BRASS) & ~brassy[pid]] = BAD
     for cname, fp in (force_poly or {}).items():
         # класс, заданный гранями (SunShoes: шнурки - серые и в тени, подошва - коричневая сбоку и чёрная снизу):
         # по цвету тень шнурка - ткань, а подошва модели серо-оливковая
@@ -495,24 +655,41 @@ def clean(me, co, poly_piece, quality_poly, base, normal, rough, size, cfg, tag=
     skin = skin_mask(rgb, cfg)
     # серое пятно - крупное: тонкие светлые линии решётки панелей и наколенников остаются (открытие на 2 пикселя)
     # (у панели на ткани серое - полоса по шву, она остаётся)
-    blob = opening((sat < 0.12) & (lum > 0.38) & hard & ~near_panel, 2)
+    # У AtlantisPants (grey_blobs False) детали - серебро, светлое без цвета: это не пятна
+    blob = opening((sat < 0.12) & (lum > 0.38) & hard & ~near_panel, 2) if cfg.get('grey_blobs', True) else \
+        np.zeros_like(hard)
     hard_bad = hard & (skin | blob)
     hc = rgb.copy()
-    for k, name in ((BRASS, 'brass'), (NAVY, 'fabric'), (COPPER, 'copper')):
+    # detail_classes - какие классы деталей тянутся к цвету картинки. AtlantisPants: без ткани - «ткань» на деталях там
+    # тени между пластинами, к бирюзово-зелёному они светлели и зеленели
+    for k, name in [(k, n) for k, n in ((BRASS, 'brass'), (NAVY, 'fabric'), (COPPER, 'copper'))
+                    if n in cfg.get('detail_classes', ('brass', 'fabric', 'copper'))]:
         m = hard & ~hard_bad & (cls == k) if k != NAVY else hard & ~hard_bad & ~brass_px & (cls != COPPER)
         if m.any():
             # наполовину к цвету картинки: полный сдвиг белил латунь (у модели она темнее и рыжее)
             gain = np.sqrt(np.array(cfg['palette'][name], np.float32) / np.median(rgb[m], 0))
             hc[m] = rgb[m] * gain
+    if cfg.get('detail_neutral'):
+        # AtlantisPants: детали - серебро, кроме света. Цвет - серебро картинки, яркость - пикселя модели (тени, фаски,
+        # заклёпки остаются), но не светлее белого
+        m = hard & ~hard_bad & (cls != COPPER)
+        ref = np.array(cfg['palette']['brass'], np.float32)
+        hc[m] = np.clip(lum[m, None] / float(ref @ np.array([0.299, 0.587, 0.114])) * ref, 0, 1)
     good = hard & ~hard_bad
     hc = bleed_into(hc, good, hard_bad)
     out[hard] = hc[hard]
     print(f'{tag}   details: {int(hard.sum())} px, repainted spots {int(hard_bad.sum())} px')
 
+    texel = math.sqrt(area / max(inside.sum(), 1))  # размер пикселя на поверхности
+    if 'hex' in cfg:
+        # AtlantisPants: мелкие шестигранники по ткани вместо солнц
+        where = soft & (cls == NAVY) & np.isin(poly_piece, cfg['fabric_pieces'])[pid]
+        n_hex = draw_hexes(out, where, pos, poly_piece[pid], V, poly_piece, me, cfg['fabric_pieces'], cfg['hex'], texel)
+        print(f'{tag}   hexes: {n_hex} px of lines, cell {cfg["hex"]["cell"] * 1000:.1f} mm, texel {texel * 1000:.2f} mm')
+        return finish(base, normal, rough, out, soft, inside, cls, hard, hard_bad, quality)
     # узор солнц на ткани (не на латуни и проводах)
     fabric_tris = np.isin(poly_piece[poly], cfg['fabric_pieces']) & ~quality_poly[poly]
     centers, cn = poisson_points(V, tri[fabric_tris], cfg['sun_spacing'])
-    texel = math.sqrt(area / max(inside.sum(), 1))  # размер пикселя на поверхности
     # солнц нет у латуни: окошки наколенников - тёмные ячейки, это не ткань. Грани ближе SUN_CLEAR к граням,
     # где латуни больше четверти
     pc = np.array([tuple(p.center) for p in me.polygons])
@@ -526,7 +703,11 @@ def clean(me, co, poly_piece, quality_poly, base, normal, rough, size, cfg, tag=
     n_sun = draw_suns(out, where, pos, nrm, centers, cn, cfg['sun_radius'], cfg['palette']['sun'], cfg['sun_alpha'],
                       texel * 0.75)
     print(f'{tag}   suns: {len(centers)} on the fabric, {n_sun} px, texel {texel * 1000:.2f} mm')
+    return finish(base, normal, rough, out, soft, inside, cls, hard, hard_bad, quality)
 
+
+def finish(base, normal, rough, out, soft, inside, cls, hard, hard_bad, quality):
+    """Край классов без ступенек, цвет за край кусков, сглаженные нормали и шероховатость ткани."""
     out = np.where(soft[..., None], masked_blur(out, soft, 0.6), out)  # край классов ткани без ступенек
     res = base.copy()
     res[..., :3] = np.clip(bleed(out, inside, 12), 0, 1)

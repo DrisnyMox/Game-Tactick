@@ -8,4 +8,5 @@ public enum GearSet
     Basic = 0,
     Nomads = 1,
     SunCult = 2,
+    Atlantis = 3,
 }

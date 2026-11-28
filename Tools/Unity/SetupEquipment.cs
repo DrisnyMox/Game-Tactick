@@ -156,7 +156,7 @@ public static class SetupEquipment
         // сверху сбоку: видны панель на тыльной стороне и обмотка, а не раструб манжеты изнутри
         GearKind.SunGloves => (40f, -70f, true),
         GearKind.ClothBoots or GearKind.NomadBoots or GearKind.SunShoes => (16f, -38f, true),
-        GearKind.ClothPantsRope or GearKind.NomadPants or GearKind.SunPants => (6f, -22f, false),
+        GearKind.ClothPantsRope or GearKind.NomadPants or GearKind.SunPants or GearKind.AtlantisPants => (6f, -22f, false),
         // сверху сбоку: видны лучи над обручем и полоса через макушку
         GearKind.SunHead => (22f, -30f, false),
         _ => (8f, -24f, false),
