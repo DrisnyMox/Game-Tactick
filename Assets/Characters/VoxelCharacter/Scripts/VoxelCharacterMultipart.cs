@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 #if UNITY_EDITOR
@@ -59,15 +60,8 @@ namespace VoxelCharacterSystem
         [ContextMenu("Сгенерировать HD персонажа")]
         public void Generate()
         {
-            // Убеждаемся в наличии материала
             if (characterMaterial == null)
-            {
-#if UNITY_EDITOR
-                characterMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Characters/Survivor/Materials/Survivor_Palette.mat");
-                if (characterMaterial == null)
-                    characterMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Characters/PostApocalypticSurvivor/Materials/M_Survivor.mat");
-#endif
-            }
+                throw new InvalidOperationException($"[VoxelCharacterMultipart] {name}: не задан материал персонажа (characterMaterial).");
 
             // 1. Построение всех анатомических частей в вокселях
             List<VoxelCharacterPart> parts = VoxelSurvivorHDBuilder.BuildAllParts();

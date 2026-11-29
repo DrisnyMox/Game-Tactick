@@ -62,6 +62,7 @@ public partial class VoxelArena
         IsGenerating = true;
         GenerationProgress = 0f;
         GenerationStage = "Раскладка карты";
+        ClearFragments();
         GenerationStarted?.Invoke();
         generateTimer.Restart();
 

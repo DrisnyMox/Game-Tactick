@@ -249,6 +249,7 @@ public partial class VoxelArena : MonoBehaviour
             Debug.Log("[Arena] Настройки генерации из старой версии, взяты значения по умолчанию");
         }
 
+        CreateSupportBuffers();
         CreateChunkObjects();
     }
 
@@ -268,6 +269,7 @@ public partial class VoxelArena : MonoBehaviour
     {
         if (IsGenerating)
             AbortGeneration();
+        DisposeSupportBuffers();
         voxels.Dispose();
         columnHeight.Dispose();
         faceColors.Dispose();
@@ -312,6 +314,7 @@ public partial class VoxelArena : MonoBehaviour
         int3 min = math.max((int3)math.floor(center - radius), new int3(0, 1, 0));
         int3 max = math.min((int3)math.ceil(center + radius), dims - 1);
 
+        int fragmentHits = DamageFragments(worldCenter, worldRadius, debrisPower);
         int removed = 0;
         float radiusSq = radius * radius;
         removedVoxels.Clear();
@@ -344,11 +347,11 @@ public partial class VoxelArena : MonoBehaviour
         if (removed > 0)
         {
             MarkVoxelRangeDirty(min, max);
-            DebrisPower = debrisPower;
-            VoxelsRemoved?.Invoke(worldCenter, removedVoxels);
+            DetachUnsupported();
+            ReportDamage(worldCenter, removedVoxels, Matrix4x4.Translate(transform.position), debrisPower);
         }
 
-        return removed;
+        return removed + fragmentHits;
     }
 
     /// <summary>Блок в вокселе; вне арены — Air</summary>
@@ -384,8 +387,9 @@ public partial class VoxelArena : MonoBehaviour
             // Обвал участка: куски разлетаются от его середины
             if (removedVoxels.Count > 0)
             {
-                DebrisPower = 1f;
-                VoxelsRemoved?.Invoke(VoxelToWorld((float3)(min + max + 1) * 0.5f), removedVoxels);
+                DetachUnsupported();
+                ReportDamage(VoxelToWorld((float3)(min + max + 1) * 0.5f), removedVoxels,
+                    Matrix4x4.Translate(transform.position), 1f);
             }
         }
     }

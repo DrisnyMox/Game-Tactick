@@ -74,7 +74,7 @@ public class Grenade : MonoBehaviour
     public float BlastRadius => blastRadius;
 
     // Коллайдеры вокруг взрыва: ищется арена. Один массив на все гранаты
-    static readonly Collider[] Nearby = new Collider[32];
+    static Collider[] Nearby = new Collider[32];
     static readonly HashSet<VoxelArena> Arenas = new();
 
     void Awake()
@@ -165,13 +165,16 @@ public class Grenade : MonoBehaviour
 
         // Арена рядом: её коллайдеры чанков лежат под объектом арены. Без арены (площадка) воксели не выбиваются
         Arenas.Clear();
-        int count = Physics.OverlapSphereNonAlloc(center, craterRadius, Nearby, ~0, QueryTriggerInteraction.Ignore);
+        int count = PhysicsHits.OverlapSphere(gameObject.scene.GetPhysicsScene(), center, craterRadius, ~0, ref Nearby);
         for (int i = 0; i < count; i++)
         {
             var arena = Nearby[i].GetComponentInParent<VoxelArena>();
-            if (arena != null && Arenas.Add(arena))
-                arena.Explode(center, craterRadius, int.MaxValue, debrisPower);
+            Nearby[i] = null;
+            if (arena != null) Arenas.Add(arena);
         }
+        foreach (var arena in Arenas)
+            arena.Explode(center, craterRadius, int.MaxValue, debrisPower);
+        Arenas.Clear();
 
         // Ушедший с карты рейдер (Withdraw) выключен: его взрыв не задевает
         foreach (var character in CharacterHealth.All)

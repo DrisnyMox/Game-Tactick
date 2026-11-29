@@ -505,7 +505,8 @@ public class ArenaNavMesh : MonoBehaviour
     }
 
     // Нужные связки шва в desiredLinks. Шов слева области (left) лежит между столбцами x = X - 1 и X, задний - между
-    // z = Z - 1 и Z. Пол столбца - твёрдый воксель (не воздух и не вода), над которым clearance вокселей воздуха.
+    // z = Z - 1 и Z. Пол столбца - твёрдый воксель (не воздух и не вода), над которым clearance вокселей воздуха
+    // (на проходимом мелководье - воздуха или воды).
     // От пары полов у самого шва (по ту сторону на той же высоте или на шаг агента выше/ниже) путь идёт по полам
     // столбцов поперёк шва, на каждом столбце не выше шага, до столбцов в reach от шва с обеих сторон: там концы связки.
     // Соседние вдоль шва места с одинаковыми высотами концов - одна полоса, одна связка
@@ -513,6 +514,8 @@ public class ArenaNavMesh : MonoBehaviour
     {
         var voxels = arena.Voxels;
         var dims = arena.Dims;
+        // Мелководье архипелага проходимо, NavMesh лежит на дне под водой: над полом вода не мешает, как воздух
+        bool wadeable = arena.Layout.wadeableWater;
         int clearance = layer.clearance;
         int reach = layer.reach;
         int boundary = (left ? rx : rz) * regionChunks * VoxelArena.ChunkSize;
@@ -592,8 +595,11 @@ public class ArenaNavMesh : MonoBehaviour
             if (!Solid(voxels[Index(column.x, y, column.z)]))
                 return false;
             for (int k = 1; k <= clearance && y + k < dims.y; k++)
-                if (voxels[Index(column.x, y + k, column.z)] != VoxelBlocks.Air)
+            {
+                byte above = voxels[Index(column.x, y + k, column.z)];
+                if (above != VoxelBlocks.Air && !(wadeable && above == VoxelBlocks.Water))
                     return false;
+            }
             return true;
         }
 

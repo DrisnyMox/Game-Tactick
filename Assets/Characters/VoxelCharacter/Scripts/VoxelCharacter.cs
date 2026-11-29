@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -50,6 +51,9 @@ namespace VoxelCharacterSystem
         [ContextMenu("Сгенерировать меш")]
         public Mesh GenerateMesh()
         {
+            if (characterMaterial == null)
+                throw new InvalidOperationException($"[VoxelCharacter] {name}: не задан материал персонажа (characterMaterial).");
+
             // 1. Построение воксельной модели по референсу Survivor
             VoxelModel model = VoxelSurvivorBuilder.Build();
             solidVoxelsCount = model.CountSolidVoxels();
@@ -66,16 +70,7 @@ namespace VoxelCharacterSystem
             meshFilter.sharedMesh = mesh;
 
             var meshRenderer = GetComponent<MeshRenderer>();
-            if (characterMaterial == null)
-            {
-#if UNITY_EDITOR
-                characterMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Characters/Survivor/Materials/Survivor_Palette.mat");
-#endif
-            }
-            if (characterMaterial != null)
-            {
-                meshRenderer.sharedMaterial = characterMaterial;
-            }
+            meshRenderer.sharedMaterial = characterMaterial;
 
             // 4. Опциональный коллайдер
             if (addCollider)

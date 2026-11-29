@@ -105,7 +105,7 @@ public class VoxelDebris : MonoBehaviour
         {
             var top = (Color)palette[VoxelBlocks.FaceSlot(voxelInfo.block, VoxelBlocks.FaceTop)];
             var side = (Color)palette[VoxelBlocks.FaceSlot(voxelInfo.block, VoxelBlocks.FaceSide)];
-            var origin = arena.VoxelToWorld((float3)voxelInfo.cell);
+            var origin = (Vector3)(float3)voxelInfo.cell * voxel;
 
             for (int i = 0; i < count; i++)
             {
@@ -116,7 +116,7 @@ public class VoxelDebris : MonoBehaviour
                 int x = place % n, y = place / n % n, z = place / (n * n);
 
                 emit.startColor = y == n - 1 ? top : side;
-                var position = origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * cell;
+                var position = arena.DamageFrame.MultiplyPoint3x4(origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * cell);
                 var away = position - center;
                 // Граната лежит на земле, и почти вся воронка ниже неё: от центра кубики летели бы в грунт.
                 // У взрыва они вылетают из воронки вверх и в стороны
