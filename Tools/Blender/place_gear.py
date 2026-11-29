@@ -57,7 +57,8 @@ BODY_PATH = 'Assets/Models/20261121003938_8b8745d5.fbx'
 # модели, если чаша не самое частое по высоте в голенище (у высокого голенища по медиане вышла бы середина голенища);
 # remove_unseen - убрать грани, которых не видно снаружи ни с одной стороны
 PARTS = {
-    'boots': dict(side='Right', main='part_000', shaft_z=(0.25, 0.5), cap_z=0.135),
+    # over_pants - штаны, низ которых не сжимается в голенище: стенка отходит над ними (AtlantisPants, 29.11.2026)
+    'boots': dict(side='Right', main='part_000', shaft_z=(0.25, 0.5), cap_z=0.135, over_pants=('AtlantisPants',)),
     # NomadBoots: голенище по замыслу высокое, у модели оно уже на треть голени - чаша на своей высоте. Внутри голенища
     # у модели поперёк вторая перепонка (52 грани на высоте обмотки): снаружи её не видно, но лучи от голени
     # упираются в неё, и голенище раздувало бы, а проверка «внутри ботинка» по чётности пересечений ошибалась бы
@@ -95,6 +96,9 @@ TOE_GAP = 0.010       # носок ботинка впереди пальцев 
 HEEL_GAP = 0.006      # пятка ботинка позади пятки тела
 SIDE_GAP = 0.006      # ботинок шире ступни на столько с каждой стороны
 SHAFT_GAP = 0.004     # стенка голенища не ближе к голени
+PANTS_GAP = 0.001     # стенка голенища снаружи штанов over_pants не ближе к ним
+OVER_PANTS_HUB = 0.015  # ближе к оси голени сдвиг над штанами меньше: середина чаши на месте
+OVER_PANTS_BELOW = 0.020  # штаны over_pants сверяются с голенищем от чаши минус столько и до верха
 # Чаша голенища (cap_z в PARTS) - не ниже кольца голени тела на 115 мм (рост 1,088). Ниже него кожа весит частью
 # на стопе, и треугольник от щиколотки до этого кольца при сгибе стопы выпирал бугром над задником. Выше - только
 # на голени, как голенище
@@ -415,6 +419,71 @@ else:
     co[:, 0] = shin_c.x + (co[:, 0] - shin_c.x) * grow
     co[:, 1] = shin_c.y + (co[:, 1] - shin_c.y) * grow
     print(f'[Place] shaft widened x{need:.3f} for {SHAFT_GAP * 1000:.0f} mm to the shin')
+if cfg.get('over_pants'):
+    # ClothBoots: низ AtlantisPants - бронечулок и поножь, в голенище не сжимается (форму штанов не менять) и выходил
+    # сквозь верх голенища зубцами до 3,3 мм. Стенка отходит по секторам вокруг голени над штанами, как у SunShoes
+    # над голенью: где тесно, плавно на 60° в стороны; снизу к подъёму сдвиг сходит на нет вместе с t.
+    # Штаны берутся только у верха (не ниже чаши на OVER_PANTS_BELOW): ниже, у подъёма, броня внутри стенки
+    # (до 0,8 мм от неё), а нужное там расширение по сектору перешло бы на верх, где t = 1, и раздуло бы его
+    pants_pts = []
+    for part in cfg['over_pants']:
+        before_p = set(bpy.data.objects)
+        bpy.ops.import_scene.fbx(filepath=os.path.abspath(f'Assets/Models/Gear/{part}.fbx'))
+        new_p = [o for o in bpy.data.objects if o not in before_p]
+        pm = next(o for o in new_p if o.type == 'MESH')
+        mw = pm.matrix_world.copy()
+        pm.parent = arm_obj
+        pm.matrix_world = mw
+        pm.modifiers[0].object = arm_obj
+        for o in new_p:
+            if o.type == 'ARMATURE':
+                bpy.data.objects.remove(o)
+        pbm = bmesh.new()
+        pbm.from_object(pm, bpy.context.evaluated_depsgraph_get())
+        pbm.transform(pm.matrix_world)
+        top = co[:, 2].max()
+        pts = [Vector(v.co) for v in pbm.verts if v.co.x * sgn > 0.02 and cap_z - OVER_PANTS_BELOW < v.co.z < top]
+        pbm.free()
+        bpy.data.objects.remove(pm)
+        pants_pts += pts
+        print(f'[Place] {part}: {len(pts)} leg verts at {(cap_z - OVER_PANTS_BELOW) * 1000:.0f}..{top * 1000:.0f} mm')
+    # Сдвиг, а не масштаб от оси: при масштабе шнурки и крючки дальше стенки уходили бы дальше неё и отрывались
+    # (x1,185 спереди - крючки торчали сбоку, 29.11.2026). Все вершины сектора сдвигаются на одно расстояние,
+    # у оси меньше (середина чаши на месте, OVER_PANTS_HUB)
+    NSEC = 24
+    sec_ang = (np.arange(NSEC) + 0.5) / NSEC * 2 * np.pi
+    for it in range(4):
+        bvh = boot_bvh(co)
+        sec = np.zeros(NSEC)
+        for p in pants_pts:
+            d = Vector((p.x, p.y, 0)) - shin_c
+            if d.length < 1e-4:
+                continue
+            # последнее попадание по лучу - наружная стенка (у модели голенище в два слоя: снаружи и внутри)
+            last, start = None, Vector((shin_c.x, shin_c.y, p.z))
+            while True:
+                hit = bvh.ray_cast(start, d.normalized(), 0.2)
+                if hit[0] is None:
+                    break
+                last = (hit[0] - Vector((shin_c.x, shin_c.y, p.z))).length
+                start = hit[0] + d.normalized() * 1e-5
+            if last is None:
+                continue
+            k_ = int((math.atan2(d.y, d.x) % (2 * math.pi)) / (2 * math.pi) * NSEC) % NSEC
+            sec[k_] = max(sec[k_], d.length + PANTS_GAP - last)
+        if sec.max() < 0.0002:
+            break
+        rel = co[:, :2] - np.array(shin_c.xy)
+        r = np.linalg.norm(rel, axis=1)
+        ang = np.arctan2(rel[:, 1], rel[:, 0])
+        diff = np.abs((ang[:, None] - sec_ang[None, :] + np.pi) % (2 * np.pi) - np.pi)
+        fall = np.clip(1 - diff / math.radians(60), 0, 1)
+        fall = fall * fall * (3 - 2 * fall)
+        push = (sec[None, :] * fall).max(1) * t * np.clip(r / OVER_PANTS_HUB, 0, 1)
+        co[:, :2] += rel / np.maximum(r, 1e-6)[:, None] * push[:, None]
+        print(f'[Place] shaft pushed out over the pants (pass {it + 1}): max {sec.max() * 1000:.1f} mm at '
+              f'{math.degrees(sec_ang[sec.argmax()]):.0f} deg (90 back, 270 front), more than 0.2 mm in '
+              f'{int((sec > 0.0002).sum())} of {NSEC} sectors')
 for i, vtx in enumerate(me.vertices):
     vtx.co = Vector(co[i])
 me.update()
