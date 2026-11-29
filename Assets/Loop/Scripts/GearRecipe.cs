@@ -28,5 +28,11 @@ public sealed class GearRecipe
         new() { result = GearKind.SunGloves, cost = new[] { (ItemId.Wood, 3), (ItemId.Scrap, 3), (ItemId.Tech, 1) } },
         // Корпорация «Атлантис» - самый дорогой комплект: серебряные пластины - металлолом, бирюзовый свет - электроника
         new() { result = GearKind.AtlantisPants, cost = new[] { (ItemId.Wood, 3), (ItemId.Scrap, 6), (ItemId.Tech, 4) } },
+        // серебра больше, чем у штанов: две пластины и два наплечника; свет - линии по всему жилету и круг на груди
+        new() { result = GearKind.AtlantisChest, cost = new[] { (ItemId.Wood, 3), (ItemId.Scrap, 8), (ItemId.Tech, 5) } },
+        // ткани нет: корпус и окантовка - металлолом, светящийся визор и линии - электроника
+        new() { result = GearKind.AtlantisHead, cost = new[] { (ItemId.Wood, 1), (ItemId.Scrap, 6), (ItemId.Tech, 4) } },
+        // серебра меньше, чем у штанов: пластины на подъёме, носке и пятке; свет - одна полоса по подошве
+        new() { result = GearKind.AtlantisBoots, cost = new[] { (ItemId.Wood, 2), (ItemId.Scrap, 5), (ItemId.Tech, 2) } },
     };
 }

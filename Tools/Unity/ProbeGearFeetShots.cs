@@ -79,7 +79,7 @@ public static class ProbeGearFeetShots
             root = shooter.transform;
             input = shooter.GetComponent<StarterAssetsInputs>();
             controller = shooter.GetComponent<ThirdPersonController>();
-            // надетая обувь - ClothBoots, NomadBoots или SunShoes: на варианте стоят все, включена одна
+            // надетая обувь - ClothBoots, NomadBoots, SunShoes или AtlantisBoots: на варианте стоят все, включена одна
             boots = root.Cast<Transform>().Single(t => (t.name.EndsWith("Boots") || t.name.EndsWith("Shoes")) && t.gameObject.activeSelf).GetComponent<SkinnedMeshRenderer>();
             bones = root.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
             start = root.position;

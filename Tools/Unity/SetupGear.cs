@@ -33,19 +33,20 @@ public static class SetupGear
     const string ShaderName = "Game Tactick/Gear";
     // На вариант ставятся все части из Folder: что надеть, в игре решает профиль (Gear.Dress, окно снаряжения
     // EquipmentScreen). ClothChest подгоняет fit_gear.py, ClothGloves вырезает из тела cut_gear.py, ClothBoots
-    // NomadBoots и SunShoes ставит без смены формы place_gear.py, ClothPantsRope, NomadPants, SunPants и AtlantisPants - place_pants.py,
-    // NomadChest - place_chest.py, SunChest - place_chest_fitted.py, SunHead - place_head_fitted.py, NomadGloves
+    // NomadBoots, SunShoes и AtlantisBoots ставит без смены формы place_gear.py, ClothPantsRope, NomadPants, SunPants и AtlantisPants - place_pants.py,
+    // NomadChest - place_chest.py, SunChest и AtlantisChest - place_chest_fitted.py, SunHead и AtlantisHead - place_head_fitted.py, NomadGloves
     // и SunGloves - place_gloves.py: файлы у всех одинаковые. Parts - части, включённые в префабе: так игрок одет в сценах без профиля
     // (SampleScene, SurvivorPlayground) и в пробах снаряжения; остальные стоят выключенными
-    static readonly string[] Parts = { "SunHead", "SunChest", "SunGloves", "SunShoes", "AtlantisPants" };
+    static readonly string[] Parts = { "AtlantisHead", "AtlantisChest", "SunGloves", "AtlantisBoots", "AtlantisPants" };
     // Части из одного слоя ткани с открытыми краями: у NomadChest между поясом-обмоткой и подолом, у горловины
     // и под накидкой видна изнанка, у NomadPants - внутри широкой штанины шорт и с изнанки лент обмоток, у NomadGloves -
     // в отверстиях для пальцев и в манжете, у SunPants - внутри пояса сверху, у SunChest - в проймах, в разрезе подола
     // спереди и под наплечником, у SunHead - снизу под колпаком (полоса через макушку - один слой), у SunGloves -
-    // в манжету у локтя, у AtlantisPants - внутри пояса, чулка и поножи сверху. С одной стороной граней в эти щели был
+    // в манжету у локтя, у AtlantisPants - внутри пояса, чулка и поножи сверху, у AtlantisChest - в проймах, у ворота
+    // и под поясом, у AtlantisHead - снизу внутри шлема по краю. С одной стороной граней в эти щели был
     // виден фон (тело под частью спрятано)
     static readonly string[] DoubleSided = { "NomadChest", "NomadPants", "NomadGloves", "SunPants", "SunChest", "SunHead",
-        "SunGloves", "AtlantisPants" };
+        "SunGloves", "AtlantisPants", "AtlantisChest", "AtlantisHead" };
 
     // Заполняет JsonUtility
 #pragma warning disable CS0649

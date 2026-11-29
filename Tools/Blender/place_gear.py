@@ -6,7 +6,8 @@
     "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_gear.py -- ^
         --part boots --src "<FBX ботинка>" --out Assets/Models/Gear/ClothBoots.fbx [--png "<папка>"] [--texture-only]
     (NomadBoots: --part nomad_boots --out Assets/Models/Gear/NomadBoots.fbx;
-     SunShoes: --part sun_shoes --out Assets/Models/Gear/SunShoes.fbx)
+     SunShoes: --part sun_shoes --out Assets/Models/Gear/SunShoes.fbx;
+     AtlantisBoots: --part atlantis_boots --src AtlantisBoots.FBX --out Assets/Models/Gear/AtlantisBoots.fbx)
 
 SunShoes вырезал из модели генератора пользователь, места под цвет качества пометил материалом quality_material:
 материалы сводятся в один, маска цвета качества - по помеченным граням (<out>_Textures/<часть>_quality.png). Текстура
@@ -91,6 +92,17 @@ PARTS = {
                           hard=('part_006', 'part_007', 'part_008', 'part_009'), panel=(), fabric_pieces=('part_000',),
                           brass_share=0.25, window_area=0.0005, behind_reach=0.03, sun_clear=0.010,
                           sun_radius=0.011, sun_spacing=0.034, sun_alpha=0.7)),
+    # AtlantisBoots (Корпорация «Атлантис», 29.11.2026): высокий ботинок, голенище из тёмно-зелёной ткани в шестигранник,
+    # серые ремни с пряжкой (помечены '01 - Default'), серебряные пластины на подъёме, носке и пятке, бирюзовая полоса
+    # по подошве, серебряный знак-волна снаружи. Модель - правый ботинок (знак и пряжка на -X - снаружи правой ноги).
+    # Вырезан пользователем из модели генератора, к телу не подгонялся; текстура своя и чистая (без чистки).
+    # Верх голенища открыт, стенка двойная: снаружи ткань, через край - подкладка до стельки (open_top - глубина
+    # края в единицах модели). Проверка «внутри ботинка» по чётности пересечений берёт только наружную поверхность
+    # и крышку по краю (только для проверки, в меше её нет)
+    'atlantis_boots': dict(side='Right', main='material', shaft_z=(0.50, 1.00), cap_z=None, open_top=0.25,
+                           insole_z=0.09,
+                           shaft_sectors=True, main_largest=True, quality_material='01 - Default',
+                           over_pants=('AtlantisPants',)),
 }
 TOE_GAP = 0.010       # носок ботинка впереди пальцев тела, м (рост тела 1,088; в Unity умножается на 1,662)
 HEEL_GAP = 0.006      # пятка ботинка позади пятки тела
@@ -138,6 +150,24 @@ set_pose(arm_obj, 'tpose')
 body_rest = [body.matrix_world @ v.co for v in body.data.vertices]
 group_names = {g.index: g.name for g in body.vertex_groups}
 main_bone = [group_names[max(v.groups, key=lambda g: g.weight).group] if v.groups else '' for v in body.data.vertices]
+
+
+
+def import_worn(part):
+    """Надетая часть из Assets/Models/Gear на скелете тела: её меш с модификатором Armature тела."""
+    before_p = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=os.path.abspath(f'Assets/Models/Gear/{part}.fbx'))
+    new_p = [o for o in bpy.data.objects if o not in before_p]
+    pm = next(o for o in new_p if o.type == 'MESH')
+    mw = pm.matrix_world.copy()
+    pm.parent = arm_obj
+    pm.matrix_world = mw
+    pm.modifiers[0].object = arm_obj
+    for o in new_p:
+        if o.type == 'ARMATURE':
+            bpy.data.objects.remove(o)
+    return pm
+
 
 before = set(bpy.data.objects)
 bpy.ops.import_scene.fbx(filepath=src)
@@ -253,6 +283,74 @@ is_main = np.zeros(len(me.polygons), int)
 me.attributes['main'].data.foreach_get('value', is_main)
 main_verts = sorted({i for p in me.polygons if is_main[p.index] for i in p.vertices})
 
+
+def cap_fan(points, rim_idx):
+    """Крышка по краю открытого голенища: выпуклая оболочка точек края в их плоскости, веером от середины.
+    Вершины и треугольники (номера - в списке вершин крышки)."""
+    p = np.asarray(points)[rim_idx]
+    c = p.mean(0)
+    n = np.linalg.eigh((p - c).T @ (p - c))[1][:, 0]
+    e1 = np.cross(n, [1.0, 0, 0] if abs(n[0]) < 0.9 else [0, 1.0, 0])
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(n, e1)
+    q = np.stack([(p - c) @ e1, (p - c) @ e2], 1)
+    order = sorted(range(len(q)), key=lambda i: (q[i, 0], q[i, 1]))
+
+    def half(seq):
+        h = []
+        for i in seq:
+            while len(h) >= 2 and np.cross(q[h[-1]] - q[h[-2]], q[i] - q[h[-2]]) <= 0:
+                h.pop()
+            h.append(i)
+        return h
+    ring = half(order)[:-1] + half(order[::-1])[:-1]
+    verts = [c] + [p[i] for i in ring]
+    tris = [(0, 1 + k, 1 + (k + 1) % len(ring)) for k in range(len(ring))]
+    return verts, tris
+
+
+# Открытый верх голенища (AtlantisBoots): стенка двойная, голень - в полости, а не в толще стенки, и чётность
+# пересечений со всем ботинком для точки в полости чётная («снаружи»). Для проверки «внутри ботинка» берутся только
+# грани, которые видно снаружи, когда край закрыт крышкой (наружная поверхность), и сама крышка
+is_outer = np.ones(len(me.polygons), int)
+rim_sets = []
+if cfg.get('open_top'):
+    # подкладка - грань, у которой луч по нормали упирается в сам ботинок (смотрит в полость); стелька - грани вверх
+    # у дна (insole_z, единицы модели: луч от пятки уходит в открытый верх). Ниже стельки - подошва с протектором:
+    # у выступов боковые грани смотрят друг на друга, но это наружная поверхность
+    bottom = src_co[main_verts, 2].min()
+    top_z = src_co[main_verts, 2].max()
+    main_polys = [p.index for p in me.polygons if is_main[p.index]]
+    tree = BVHTree.FromPolygons([Vector(v) for v in src_co], [tuple(me.polygons[i].vertices) for i in main_polys])
+    n_lining = n_insole = 0
+    for pi_ in main_polys:
+        poly = me.polygons[pi_]
+        pz_ = src_co[list(poly.vertices), 2]
+        if poly.normal.z > 0.5 and pz_.max() < bottom + cfg['insole_z']:
+            is_outer[pi_] = 0
+            n_insole += 1
+        elif pz_.min() > bottom + cfg['insole_z'] and \
+                tree.ray_cast(Vector(poly.center) + poly.normal * 1e-4, poly.normal, 10)[0] is not None:
+            is_outer[pi_] = 0
+            n_lining += 1
+    # край: вершины на границе наружной поверхности у верха (open_top - глубина края от верха, единицы модели)
+    ecount = {}
+    for pi_ in main_polys:
+        if is_outer[pi_]:
+            for ek in me.polygons[pi_].edge_keys:
+                ecount[ek] = ecount.get(ek, 0) + 1
+    rim = sorted({i for ek, n_ in ecount.items() if n_ == 1 for i in ek if src_co[i, 2] > top_z - cfg['open_top']})
+    rim_attr = me.attributes.new('rim', 'INT', 'POINT')
+    rim_flag = np.zeros(len(me.vertices), int)
+    rim_flag[rim] = 1
+    rim_attr.data.foreach_set('value', rim_flag)
+    cfg.setdefault('cap_src', float(src_co[rim, 2].min()))
+    outer_attr = me.attributes.new('outer', 'INT', 'FACE')
+    outer_attr.data.foreach_set('value', is_outer)
+    rim_sets = [rim]
+    print(f'[Place] open top: rim {len(rim)} verts at model z {src_co[rim, 2].min():.3f}..{src_co[rim, 2].max():.3f} '
+          f'(top {top_z:.3f}); inner faces: lining {n_lining}, insole {n_insole} of {len(main_polys)}')
+
 # ----------------------------------------------------------------------------------------------
 # Замер ступни тела: ось от пятки к носку, длина и ширина вдоль неё
 # ----------------------------------------------------------------------------------------------
@@ -351,15 +449,23 @@ def leg_points(z_max):
     return pts
 
 
-def boot_bvh(points):
+def boot_bvh(points, hull=False):
+    """BVH самого ботинка. hull - для проверки «внутри ботинка»: у открытого верха только наружная поверхность
+    и крышка по краю."""
     bm = bmesh.new()
     vs = [bm.verts.new(Vector(points[i])) for i in range(len(points))]
     for p in me.polygons:
-        if is_main[p.index]:
+        if is_main[p.index] and (is_outer[p.index] or not hull):
             try:
                 bm.faces.new([vs[i] for i in p.vertices])
             except ValueError:
                 pass
+    if hull:
+        for rim_ in rim_sets:
+            cv, ct = cap_fan(points, rim_)
+            cvs = [bm.verts.new(Vector(v)) for v in cv]
+            for t_ in ct:
+                bm.faces.new([cvs[k_] for k_ in t_])
     bm.normal_update()
     bvh = BVHTree.FromBMesh(bm)
     bm.free()
@@ -427,17 +533,7 @@ if cfg.get('over_pants'):
     # (до 0,8 мм от неё), а нужное там расширение по сектору перешло бы на верх, где t = 1, и раздуло бы его
     pants_pts = []
     for part in cfg['over_pants']:
-        before_p = set(bpy.data.objects)
-        bpy.ops.import_scene.fbx(filepath=os.path.abspath(f'Assets/Models/Gear/{part}.fbx'))
-        new_p = [o for o in bpy.data.objects if o not in before_p]
-        pm = next(o for o in new_p if o.type == 'MESH')
-        mw = pm.matrix_world.copy()
-        pm.parent = arm_obj
-        pm.matrix_world = mw
-        pm.modifiers[0].object = arm_obj
-        for o in new_p:
-            if o.type == 'ARMATURE':
-                bpy.data.objects.remove(o)
+        pm = import_worn(part)
         pbm = bmesh.new()
         pbm.from_object(pm, bpy.context.evaluated_depsgraph_get())
         pbm.transform(pm.matrix_world)
@@ -758,6 +854,13 @@ me.attributes.remove(me.attributes['src_v'])
 nv_half = len(co)
 is_main = np.zeros(len(me.polygons), int)
 me.attributes['main'].data.foreach_get('value', is_main)
+if cfg.get('open_top'):
+    is_outer = np.zeros(len(me.polygons), int)
+    me.attributes['outer'].data.foreach_get('value', is_outer)
+    rim_flag = np.zeros(len(me.vertices), int)
+    me.attributes['rim'].data.foreach_get('value', rim_flag)
+    rim_all = np.flatnonzero(rim_flag)
+    rim_sets = [list(rim_all[rim_all < nv_half]), list(rim_all[rim_all >= nv_half])]
 
 # ----------------------------------------------------------------------------------------------
 # Веса с тела
@@ -841,19 +944,32 @@ def point(pos, tri, w):
     return Vector(pos[tri[0]] * w[0] + pos[tri[1]] * w[1] + pos[tri[2]] * w[2])
 
 
-rest_bvh = boot_bvh(evaluated(boot))
+rest_bvh = boot_bvh(evaluated(boot), hull=True)
 rest_pos = evaluated(body)
 # выше чаши кожа внутри только у язычка и края: при сгибе она выходит над краем, это не сквозь стенку
 inner = [(tri, w) for tri, w in check
          if inside(rest_bvh, point(rest_pos, tri, w))[0] and point(rest_pos, tri, w).z < cap_z - 0.003]
 print(f'[Place] skin points inside boots at rest: {len(inner)} of {len(check)}')
+# Штаны over_pants: низ ниже края голенища должен быть внутри ботинка и в покое, и в позах (AtlantisBoots)
+pants_check = []  # (часть, меш, вершины внутри ботинков в покое)
+for part in cfg.get('over_pants', ()) if cfg.get('open_top') else ():
+    pm = import_worn(part)
+    pm.hide_render = True
+    pp = evaluated(pm)
+    low = [i for i in range(len(pp)) if pp[i, 2] < cap_z - 0.003]
+    res = {i: inside(rest_bvh, Vector(pp[i])) for i in low}
+    ins = [i for i in low if res[i][0]]
+    out_d = [res[i][1] for i in low if not res[i][0]]
+    print(f'[Place] {part}: {len(low)} verts below the rim, inside boots {len(ins)}, through the shaft {len(out_d)} '
+          f'(up to {max(out_d, default=0) * 1000:.1f} mm)')
+    pants_check.append((part, pm, ins))
 foot_idx = [i for i in range(len(body_rest)) if main_bone[i].endswith('Foot') or main_bone[i].endswith('Toes')]
 worst = {'out': (0, 0.0, ''), 'sink': (0.0, '')}
 for pose in list(POSES) + list(RECORDED):
     set_pose(arm_obj, pose)
     bpos = evaluated(body)
     gpos = evaluated(boot)
-    bvh_p = boot_bvh(gpos)
+    bvh_p = boot_bvh(gpos, hull=True)
     n_out, d_out, where = 0, 0.0, []
     for tri, w in inner:
         ins, dist = inside(bvh_p, point(bpos, tri, w))
@@ -875,10 +991,21 @@ for pose in list(POSES) + list(RECORDED):
         worst['out'] = (max(n_out, worst['out'][0]), max(d_out, worst['out'][1]), pose)
     if sink > worst['sink'][0]:
         worst['sink'] = (sink, pose)
-    if n_out or pose in POSES or pose.endswith('@1.0'):
-        print(f'[Place] {pose:16s} skin out {n_out:3d} ({d_out * 1000:4.1f} mm), sole below foot {sink * 1000:4.1f} mm')
+    pants_out = ''
+    for part, pm, ins in pants_check:
+        pp = evaluated(pm)
+        ds = [d_ for ok, d_ in (inside(bvh_p, Vector(pp[i])) for i in ins) if not ok and d_ > 0.0005]
+        if ds:
+            pants_out += f', {part} out {len(ds)} ({max(ds) * 1000:.1f} mm)'
+            if len(ds) > worst.setdefault('pants', (0, 0.0, ''))[0] or max(ds) > worst['pants'][1]:
+                worst['pants'] = (max(len(ds), worst['pants'][0]), max(max(ds), worst['pants'][1]), pose)
+    if n_out or pants_out or pose in POSES or pose.endswith('@1.0'):
+        print(f'[Place] {pose:16s} skin out {n_out:3d} ({d_out * 1000:4.1f} mm), sole below foot {sink * 1000:4.1f} mm'
+              + pants_out)
 print(f'[Place] all poses: skin out worst {worst["out"][0]} points, {worst["out"][1] * 1000:.1f} mm ({worst["out"][2]}); '
-      f'sole below foot worst {worst["sink"][0] * 1000:.1f} mm ({worst["sink"][1]})')
+      f'sole below foot worst {worst["sink"][0] * 1000:.1f} mm ({worst["sink"][1]})' +
+      (f'; pants out of the shaft worst {worst["pants"][0]} verts, {worst["pants"][1] * 1000:.1f} mm ({worst["pants"][2]})'
+       if 'pants' in worst else ''))
 set_pose(arm_obj, 'tpose')
 
 if args.png:
@@ -912,6 +1039,17 @@ if args.png:
         pts = evaluated(boot)
         c = Vector(pts.mean(0))
         render(cam, pose.replace(':', '_').replace('@', '_'), c, 0.5, ('out', 'front', 'persp_back'))
+    # со штанами over_pants: низ штанин уходит в голенище
+    for part, pm, _ in pants_check:
+        pm.hide_render = False
+        for pose in ('tpose', 'play:walk@0.8', 'play:run@1.3', 'play:jump@1.0', 'crouch'):
+            if pose not in RECORDED and pose not in POSES:
+                continue
+            set_pose(arm_obj, pose)
+            c = Vector(evaluated(boot).mean(0))
+            render(cam, f'{part}_' + pose.replace(':', '_').replace('@', '_'), c + Vector((0, 0, 0.05)), 0.5,
+                   ('out', 'front', 'persp', 'persp_back'))
+        pm.hide_render = True
     set_pose(arm_obj, 'tpose')
 
 # ----------------------------------------------------------------------------------------------
@@ -961,7 +1099,8 @@ if cleaned is not None:
 else:
     save(pixels(base), f'{name}.png', 'sRGB')
     save(pixels(normal), f'{name}_normal.png', 'Non-Color')
-    ms = pixels(metallic)
+    # металла у AtlantisBoots нет (серебро - цветом), гладкость - из шероховатости
+    ms = pixels(metallic) if metallic is not None else np.zeros((TEXTURE_SIZE * TEXTURE_SIZE, 4), np.float32)
     ms[:, 3] = 1.0 - pixels(roughness)[:, 0]
 save(ms, f'{name}_metallic_smoothness.png', 'Non-Color')
 if cfg.get('quality_material'):
@@ -971,6 +1110,9 @@ if cfg.get('quality_material'):
          'Non-Color')
     me.attributes.remove(me.attributes['quality'])
 me.attributes.remove(me.attributes['piece'])
+for a_name in ('outer', 'rim'):
+    if a_name in me.attributes:
+        me.attributes.remove(me.attributes[a_name])
 
 me.attributes.remove(me.attributes['main'])
 bpy.data.objects.remove(gen_view)
