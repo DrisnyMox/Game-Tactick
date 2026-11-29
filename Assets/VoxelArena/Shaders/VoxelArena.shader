@@ -1,5 +1,5 @@
 // Шейдер воксельной арены без текстур.
-// Цвет вершины: r — индекс в палитре (_VoxelPaletteTex, 256x1), g — затенение угла.
+// Цвет вершины: r — индекс в палитре (_VoxelPaletteTex, 256x1), g — затенение угла, b = 1 у подвижного куска (оттенок следует за его сеткой).
 // Палитра и размер вокселя задаются глобально из VoxelArena.
 Shader "NoobGenerals/VoxelArena"
 {
@@ -89,6 +89,7 @@ Shader "NoobGenerals/VoxelArena"
                 float3 normalWS : TEXCOORD1;
                 float4 color : TEXCOORD2;
                 float fogFactor : TEXCOORD3;
+                float3 tintCell : TEXCOORD4;
             };
 
             Varyings vert(Attributes input)
@@ -99,6 +100,9 @@ Shader "NoobGenerals/VoxelArena"
                 output.positionWS = positions.positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.color = input.color;
+                output.tintCell = input.color.b > 0.5
+                    ? input.positionOS.xyz / _VoxelSize - input.normalOS * 0.5
+                    : positions.positionWS / _VoxelSize - normalize(output.normalWS) * 0.5;
                 output.fogFactor = ComputeFogFactor(positions.positionCS.z);
                 return output;
             }
@@ -119,7 +123,7 @@ Shader "NoobGenerals/VoxelArena"
                 half3 albedo = LOAD_TEXTURE2D(_VoxelPaletteTex, int2(paletteIndex, 0)).rgb;
 
                 // Свой оттенок у каждого вокселя: меш склеен, а воксели всё равно читаются
-                float3 voxel = floor(input.positionWS / _VoxelSize - normalWS * 0.5);
+                float3 voxel = floor(input.tintCell);
                 albedo *= 1.0 + (Hash(voxel) - 0.5) * 2.0 * _TintStrength;
 
                 half ao = lerp(1.0, input.color.g, _AOStrength);

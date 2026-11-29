@@ -54,13 +54,21 @@ public class ArenaTestController : MonoBehaviour
     {
         arena = GetComponent<VoxelArena>();
         navMesh = GetComponent<ArenaNavMesh>();
+    }
+
+    void OnEnable()
+    {
+        cam = Camera.main;
         arena.Generated += Arena_Generated;
+    }
+
+    void OnDisable()
+    {
+        arena.Generated -= Arena_Generated;
     }
 
     void Start()
     {
-        cam = Camera.main;
-
         var bounds = arena.WorldBounds;
         maxDistance = Mathf.Max(bounds.size.x, bounds.size.z) * 1.2f;
         minDistance = 4f;
@@ -72,17 +80,11 @@ public class ArenaTestController : MonoBehaviour
             FocusOwnBase();
     }
 
-    void OnDestroy()
-    {
-        arena.Generated -= Arena_Generated;
-    }
-
     void Arena_Generated()
     {
         pathsChecked = false;
         pathInfo = "ждём NavMesh";
-        if (cam != null)
-            FocusOwnBase();
+        FocusOwnBase();
     }
 
     // Туман в цвет неба биома: дальний край карты растворяется, а не обрывается

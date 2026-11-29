@@ -478,7 +478,7 @@ public class ShooterBot : MonoBehaviour
         var direction = other.Chest.position - eye;
         float nearest = float.MaxValue;
         Collider first = null;
-        int count = Physics.RaycastNonAlloc(eye, direction.normalized, SightHits, direction.magnitude + 0.5f, ~0, QueryTriggerInteraction.Ignore);
+        int count = PhysicsHits.Raycast(gameObject.scene.GetPhysicsScene(), eye, direction.normalized, direction.magnitude + 0.5f, ~0, ref SightHits);
         for (int i = 0; i < count; i++)
         {
             var hit = SightHits[i];
@@ -494,7 +494,7 @@ public class ShooterBot : MonoBehaviour
     }
 
     // Попадания луча взгляда: один массив на всех ботов, Physics.RaycastAll выделял бы новый на каждый луч
-    static readonly RaycastHit[] SightHits = new RaycastHit[64];
+    static RaycastHit[] SightHits = new RaycastHit[64];
 
     // Направление по пути к goal. Пока NavMesh не собран или пути нет - прямо на goal
     Vector3 FollowPath(Vector3 goal)

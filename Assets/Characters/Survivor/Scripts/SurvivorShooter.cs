@@ -461,6 +461,7 @@ public class SurvivorShooter : MonoBehaviour
 
         var victim = shootable as CharacterHealth;
         bool enemyHit = victim != null && victim.Team != health.Team && !victim.IsDead;
+        var impactBody = hit.rigidbody;
         bool leaveDecal = shootable == null || shootable.OnShot(hit, toTarget.normalized, damage, health);
         if (enemyHit && !botControlled)
             ShowHitMarker(victim.IsHead(hit.collider), victim.IsDead);
@@ -470,8 +471,8 @@ public class SurvivorShooter : MonoBehaviour
             Destroy(decal, decalLifetime);
         }
 
-        if (hit.rigidbody != null)
-            hit.rigidbody.AddForceAtPosition(toTarget.normalized * hitImpulse, hit.point, ForceMode.Impulse);
+        if (impactBody != null && impactBody.gameObject.activeInHierarchy)
+            impactBody.AddForceAtPosition(toTarget.normalized * hitImpulse, hit.point, ForceMode.Impulse);
     }
 
     // Эффект и случайный звук из строки impacts для этого вида поверхности (нет строки - строка Default)
@@ -524,7 +525,7 @@ public class SurvivorShooter : MonoBehaviour
     {
         nearest = default;
         bool found = false;
-        int count = Physics.RaycastNonAlloc(origin, direction, RayHits, distance, hitLayers, QueryTriggerInteraction.Ignore);
+        int count = PhysicsHits.Raycast(gameObject.scene.GetPhysicsScene(), origin, direction, distance, hitLayers, ref RayHits);
         for (int i = 0; i < count; i++)
         {
             var h = RayHits[i];
@@ -538,8 +539,7 @@ public class SurvivorShooter : MonoBehaviour
     }
 
     // Попадания луча для Raycast: один массив на всех стрелков, Physics.RaycastAll выделял бы новый на каждый луч.
-    // Больше 64 коллайдеров на одном луче не бывает: дальность луча - range, а на нём земля, стены и пара тел
-    static readonly RaycastHit[] RayHits = new RaycastHit[64];
+    static RaycastHit[] RayHits = new RaycastHit[64];
 
     void OnGUI()
     {

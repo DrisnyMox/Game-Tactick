@@ -39,7 +39,12 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
     public HitSurface SurfaceAt(RaycastHit hit)
     {
         var cell = (int3)math.floor(arena.WorldToVoxel(hit.point - hit.normal * (arena.VoxelSize * 0.5f)));
-        switch (arena.GetBlock(cell))
+        return BlockSurface(arena.GetBlock(cell));
+    }
+
+    internal static HitSurface BlockSurface(byte block)
+    {
+        switch (block)
         {
             case VoxelBlocks.Sand:
             case VoxelBlocks.Dirt:
