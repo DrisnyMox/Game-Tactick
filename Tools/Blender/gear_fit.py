@@ -166,10 +166,13 @@ def push_skin_bumps(co, movable, tris, skin_pts, skin_normals, clear, radius, pa
 FACE_SAMPLES = np.array([(a / 4, b / 4, 1 - a / 4 - b / 4) for a in range(5) for b in range(5 - a)])  # 15 на грань
 
 
-def push_faces_off_skin(co, face_tris, skin_bvh, gap, passes=5, tag='[Fit]', what='faces'):
+def push_faces_off_skin(co, face_tris, skin_bvh, gap, passes=5, tag='[Fit]', what='faces', max_total=None):
     """Плоская грань между вершинами провисает к телу, и кожа проходит сквозь неё, хотя все вершины над кожей
     (щели на нижней ленте обмоток). Точки внутри каждой грани face_tris - не ближе gap к коже: где ближе, вершины
-    грани отодвигаются по нормали кожи. co меняется на месте."""
+    грани отодвигаются по нормали кожи. co меняется на месте. max_total - предел сдвига вершины за все проходы
+    (AtlantisGloves: над костяшками и между пальцами ближайшая кожа меняется от прохода к проходу, сдвиг копился
+    до 18 мм и вытягивал пластину шипом)."""
+    start = co.copy()
     for it in range(passes):
         need = np.zeros(len(co))
         dirs = np.zeros((len(co), 3))
@@ -188,6 +191,11 @@ def push_faces_off_skin(co, face_tris, skin_bvh, gap, passes=5, tag='[Fit]', wha
         if need.max() < 0.0001:
             break
         co += dirs * need[:, None]
+        if max_total is not None:
+            d = co - start
+            ln = np.linalg.norm(d, axis=1)
+            over = ln > max_total
+            co[over] = start[over] + d[over] * (max_total / ln[over])[:, None]
 
 
 def fill_skin_on_texture(a, size, me, target, bleed, tag='[Fit]', what='texture'):

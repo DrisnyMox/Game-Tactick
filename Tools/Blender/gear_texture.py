@@ -642,11 +642,20 @@ def clean(me, co, poly_piece, quality_poly, base, normal, rough, size, cfg, tag=
         # AtlantisPants: серое без цвета в тени ткани (пах, низ трусов) - не серебро. Серебро на ткани - только на гранях,
         # где его больше brass_share (пластины чулка и поножи), остальное заливается соседями
         cls[soft & (cls == BRASS) & ~brassy[pid]] = BAD
+    forced = np.full(cls.shape, BAD, np.int8)
     for cname, fp in (force_poly or {}).items():
         # класс, заданный гранями (SunShoes: шнурки - серые и в тени, подошва - коричневая сбоку и чёрная снизу):
         # по цвету тень шнурка - ткань, а подошва модели серо-оливковая
-        cls[soft & fp[pid]] = CLASS_NAMES.index(cname)
+        forced[soft & fp[pid]] = CLASS_NAMES.index(cname)
+    if cfg.get('force_fill'):
+        # AtlantisGloves: пиксели другого класса на грани с заданным классом (ткань пятнами на серебряной пластине пальца)
+        # берут яркость соседей своего класса, иначе остались бы пятнами другой яркости
+        cls[(forced >= 0) & (cls != forced)] = BAD
+        cls[(forced >= 0) & (cls >= 0)] = forced[(forced >= 0) & (cls >= 0)]
+    else:
+        cls[forced >= 0] = forced[forced >= 0]
     cls, lum_f, n_bad, n_left = inpaint(cls, lum, soft)
+    cls[forced >= 0] = forced[forced >= 0]
     print(f'{tag} texture: {int(inside.sum())} px under the part (details {int(hard.sum())}), '
           f'repainted spots on cloth {n_bad} px, left {n_left}')
 
