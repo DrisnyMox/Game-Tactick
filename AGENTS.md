@@ -19,7 +19,7 @@
 - **Арена** — `Assets/VoxelArena/Scripts`.
   - `VoxelArena` (partial): `VoxelArena.cs` — состояние и API вокселей, `.Generation.cs` — генерация, `.Meshing.cs` — меши и коллайдеры чанков.
   - Раскладка: `ArenaLayoutGenerator` (partial, шаги Burst-джобы `BuildLayoutJob` по файлам) для арены и `IslandLayout` для острова. Обе выдают `ArenaLayout`.
-  - `ArenaDecorator`: постройки и деревья в вокселях. `ArenaNavMesh`: NavMesh по чанкам. Джобы мешей — в `Jobs/`.
+  - `ArenaDecorator`: постройки и деревья в вокселях. Листья должны касаться ствола или земли гранью, иначе не падают вместе с деревом: пальма соединяет клетки листа ступенькой (`Step`), висящие листья тропических деревьев убирает `PruneLeaves`. Проверка — `ProbeTreeConnectivity.cs`. `ArenaNavMesh`: NavMesh по чанкам. Джобы мешей — в `Jobs/`.
 - **UI** — `Assets/Scripts/UI`: `ArenaLoadingScreen`, `SettingsMenu` (Esc), `FpsCounter`.
 
 ## Связи из инспектора и настроек

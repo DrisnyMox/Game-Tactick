@@ -15,13 +15,13 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     Mesh mesh;
     NativeList<VoxelArena.RemovedVoxel> cells;
     NativeList<Bounds> shapes;
+    NativeReference<float> massKg;
     NativeReference<float3> centerOfMass;
     NativeReference<Bounds> meshBounds;
     JobHandle build;
     Mesh.MeshDataArray meshData;
     bool building;
     readonly List<BoxCollider> boxes = new();
-    readonly List<VoxelArena.RemovedVoxel> removed = new();
     readonly List<VoxelFragment> splitPieces = new();
 
     internal void Initialize(VoxelArena owner, NativeArray<VoxelArena.RemovedVoxel> blocks)
@@ -34,6 +34,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         GetComponent<MeshRenderer>().sharedMaterial = owner.Material;
         cells = new NativeList<VoxelArena.RemovedVoxel>(blocks.Length, Allocator.Persistent);
         shapes = new NativeList<Bounds>(Allocator.Persistent);
+        massKg = new NativeReference<float>(Allocator.Persistent);
         centerOfMass = new NativeReference<float3>(Allocator.Persistent);
         meshBounds = new NativeReference<Bounds>(Allocator.Persistent);
         ScheduleRebuild(blocks);
@@ -48,8 +49,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         building = true;
         build = new VoxelFragmentGeometry
         {
-            cells = cells.AsArray(), faceSlots = arena.FaceSlots, layout = arena.FragmentLayout,
-            mesh = meshData[0], boxes = shapes, center = centerOfMass, bounds = meshBounds, size = arena.VoxelSize
+            cells = cells.AsArray(), faceSlots = arena.FaceSlots, densities = arena.BlockDensities, layout = arena.FragmentLayout,
+            mesh = meshData[0], boxes = shapes, mass = massKg, center = centerOfMass, bounds = meshBounds, size = arena.VoxelSize
         }.Schedule();
     }
 
@@ -71,8 +72,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             Destroy(boxes[i]);
             boxes.RemoveAt(i);
         }
-        float size = arena.VoxelSize;
-        body.mass = cells.Length * size * size * size * 1000f;
+        body.mass = massKg.Value;
         body.centerOfMass = centerOfMass.Value;
         body.ResetInertiaTensor();
         body.WakeUp();
@@ -88,6 +88,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         if (cells.IsCreated) cells.Dispose();
         if (shapes.IsCreated) shapes.Dispose();
         if (meshBounds.IsCreated) meshBounds.Dispose();
+        if (massKg.IsCreated) massKg.Dispose();
         if (centerOfMass.IsCreated) centerOfMass.Dispose();
         if (mesh != null) Destroy(mesh);
     }
@@ -133,44 +134,96 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         {
             single = true, hit = voxel.cell, center = (float3)LocalPoint(pose, hit.point) / arena.VoxelSize
         };
-        ApplyDamage(damageJob, hit.point, 1f, pose);
+        using var work = new PendingDamage(this, damageJob, pose);
+        work.PrepareGeometry();
+        work.ApplyGeometry();
+        work.Report(hit.point, 1f);
         return false;
     }
 
-    internal int Carve(Vector3 center, float radius, float power)
+    internal bool TryScheduleDamage(Vector3 center, float radius, out PendingDamage work)
     {
         var pose = GridPose;
         var local = LocalPoint(pose, center);
-        if (mesh.bounds.SqrDistance(local) > radius * radius) return 0;
+        if (mesh.bounds.SqrDistance(local) > radius * radius)
+        {
+            work = default;
+            return false;
+        }
         float r = radius / arena.VoxelSize;
-        return ApplyDamage(new VoxelFragmentDamageJob { center = (float3)local / arena.VoxelSize, radiusSq = r * r }, center, power, pose);
+        work = new PendingDamage(this, new VoxelFragmentDamageJob
+        {
+            center = (float3)local / arena.VoxelSize, radiusSq = r * r
+        }, pose);
+        return true;
     }
 
-    int ApplyDamage(VoxelFragmentDamageJob damage, Vector3 center, float power, Pose pose)
+    // У каждого затронутого тела свои выходные буферы. Они живут до применения геометрии и уведомления о добыче.
+    internal struct PendingDamage : System.IDisposable
     {
-        using var cut = new NativeList<VoxelArena.RemovedVoxel>(Allocator.TempJob);
-        using var survivors = new NativeList<VoxelArena.RemovedVoxel>(cells.Length, Allocator.TempJob);
-        using var ends = new NativeList<int>(Allocator.TempJob);
-        damage.cells = cells.AsArray();
-        damage.removed = cut;
-        damage.survivors = survivors;
-        damage.ends = ends;
-        damage.Schedule().Complete();
-        if (cut.IsEmpty) return 0;
-        removed.Clear();
-        foreach (var voxel in cut) removed.Add(voxel);
-        arena.ReportDamage(center, removed, Matrix4x4.TRS(pose.position, pose.rotation, Vector3.one), power);
-        if (ends.IsEmpty)
+        readonly VoxelFragment source;
+        readonly Pose pose;
+        readonly Vector3 oldCenter, velocity, spin;
+        VoxelFragmentDamageJob job;
+        JobHandle handle;
+
+        internal PendingDamage(VoxelFragment source, VoxelFragmentDamageJob damage, Pose pose)
         {
-            arena.RetireFragment(this);
-            return cut.Length;
+            this.source = source;
+            this.pose = pose;
+            oldCenter = source.body.worldCenterOfMass;
+            velocity = source.body.linearVelocity;
+            spin = source.body.angularVelocity;
+            handle = default;
+            job = damage;
+            try
+            {
+                job.cells = source.cells.AsArray();
+                job.removed = new NativeList<VoxelArena.RemovedVoxel>(Allocator.TempJob);
+                job.survivors = new NativeList<VoxelArena.RemovedVoxel>(job.cells.Length, Allocator.TempJob);
+                job.ends = new NativeList<int>(Allocator.TempJob);
+                handle = job.Schedule();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
-        var oldCenter = body.worldCenterOfMass;
-        var velocity = body.linearVelocity;
-        var spin = body.angularVelocity;
+        internal void PrepareGeometry()
+        {
+            handle.Complete();
+            if (!job.removed.IsEmpty && !job.ends.IsEmpty)
+                source.ScheduleSplit(job.survivors.AsArray(), job.ends, pose);
+        }
+
+        internal void ApplyGeometry()
+        {
+            if (job.removed.IsEmpty) return;
+            if (job.ends.IsEmpty) source.arena.RetireFragment(source);
+            else source.FinishSplit(oldCenter, velocity, spin);
+        }
+
+        internal int Report(Vector3 center, float power)
+        {
+            if (!job.removed.IsEmpty)
+                source.arena.ReportDamage(center, job.removed.AsArray(), Matrix4x4.TRS(pose.position, pose.rotation, Vector3.one), power);
+            return job.removed.Length;
+        }
+
+        public void Dispose()
+        {
+            handle.Complete();
+            if (job.removed.IsCreated) job.removed.Dispose();
+            if (job.survivors.IsCreated) job.survivors.Dispose();
+            if (job.ends.IsCreated) job.ends.Dispose();
+        }
+    }
+
+    void ScheduleSplit(NativeArray<VoxelArena.RemovedVoxel> blocks, NativeList<int> ends, Pose pose)
+    {
         splitPieces.Clear();
-        var blocks = survivors.AsArray();
         ScheduleRebuild(blocks.GetSubArray(0, ends[0]));
         splitPieces.Add(this);
         for (int i = 1; i < ends.Length; i++)
@@ -178,7 +231,10 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             var part = blocks.GetSubArray(ends[i - 1], ends[i] - ends[i - 1]);
             splitPieces.Add(arena.SpawnFragment(part, pose.position, pose.rotation));
         }
-        JobHandle.ScheduleBatchedJobs();
+    }
+
+    void FinishSplit(Vector3 oldCenter, Vector3 velocity, Vector3 spin)
+    {
         foreach (var piece in splitPieces)
         {
             piece.FinishRebuild();
@@ -187,6 +243,5 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             target.linearVelocity = velocity + Vector3.Cross(spin, target.worldCenterOfMass - oldCenter);
         }
         splitPieces.Clear();
-        return cut.Length;
     }
 }

@@ -325,6 +325,10 @@ public static class ArenaDecorator
                 for (int dx = 0; dx <= 1; dx++)
                     w.Set(top + new int3(dx, 0, dz), Wood);
         }
+        // Макушка над последним слоем ствола: на неё ложатся основания листьев (они на 2 выше верха ствола)
+        for (int dz = 0; dz <= 1; dz++)
+            for (int dx = 0; dx <= 1; dx++)
+                w.Set(top + new int3(dx, 1, dz), Wood);
 
         for (int dz = -1; dz <= 2; dz++)
             for (int dx = -1; dx <= 2; dx++)
@@ -339,19 +343,28 @@ public static class ArenaDecorator
             var dir = new float2((float)math.cos(a), (float)math.sin(a));
             var side = new float2(-dir.y, dir.x);
             int length = 11 + rnd.Next(5);
+            // Соседние клетки листа часто сходятся только ребром или углом. Опора (VoxelSupportJob) идёт по граням,
+            // поэтому клетки соединяются ступенькой, иначе лист не падает со стволом и висит в воздухе
+            var previous = top + new int3(0, 1, 0);
             for (int s = 0; s <= length; s++)
             {
                 float u = s / (float)length;
                 // Лист сначала поднимается, потом свисает
                 int y = (int)math.round(2f + 2f * u - 7f * u * u);
                 int width = s > 1 && s < length - 1 ? 1 : 0;
+                var middle = (int2)math.round(new float2(0.5f, 0.5f) + dir * s);
+                var spine = top + new int3(middle.x, y, middle.y);
+                Step(ref w, previous, spine, Leaves);
+                previous = spine;
                 for (int k = -width; k <= width; k++)
                 {
                     var p = (int2)math.round(new float2(0.5f, 0.5f) + dir * s + side * k);
-                    w.SetIfAir(top + new int3(p.x, y, p.y), Leaves);
+                    Step(ref w, spine, top + new int3(p.x, y, p.y), Leaves);
                 }
             }
         }
+        // Листья лежат от 3 ниже до 2 выше макушки и не дальше 17 от ствола
+        PruneLeaves(ref w, top - new int3(19, 4, 19), top + new int3(20, 4, 20));
     }
 
     // Лиственное дерево джунглей 4,5–7 м: ствол 2×2 (у земли 4×4), широкая плоская крона радиусом 2–2,5 м
@@ -378,6 +391,8 @@ public static class ArenaDecorator
                         continue;
                     w.SetIfAir(center + new int3(dx, dy, dz), rnd.Next(4) == 0 ? LeavesAlt : Leaves);
                 }
+        // Край кроны прорежен случайно: часть листьев остаётся без соседа по грани
+        PruneLeaves(ref w, center - new int3(r2 + 1, 4, r2 + 1), center + new int3(r2 + 2, 6, r2 + 2));
     }
 
     // Куст по пояс (3–5 вокселей): укрытие
@@ -394,8 +409,68 @@ public static class ArenaDecorator
                         continue;
                     w.SetIfAir(root + new int3(dx, dy, dz), rnd.Next(3) == 0 ? LeavesAlt : Leaves);
                 }
+        PruneLeaves(ref w, root - new int3(r + 1, 0, r + 1), root + new int3(r + 1, r + 1, r + 1));
     }
 
+    // Ступенька из from в to по осям x, z, y: соседние клетки касаются гранью
+    static void Step(ref Writer w, int3 from, int3 to, byte block)
+    {
+        var p = from;
+        while (p.x != to.x) { p.x += to.x > p.x ? 1 : -1; w.SetIfAir(p, block); }
+        while (p.z != to.z) { p.z += to.z > p.z ? 1 : -1; w.SetIfAir(p, block); }
+        while (p.y != to.y) { p.y += to.y > p.y ? 1 : -1; w.SetIfAir(p, block); }
+        w.SetIfAir(to, block);
+    }
+
+    // Убирает в рамке кроны min..max группы листьев, которые ни одной гранью не касаются другого твёрдого блока
+    // (ствола, земли, камня) и не уходят за рамку. Опора в игре (VoxelSupportJob) идёт только по граням:
+    // такие листья не падают вместе с деревом, а висят в воздухе. Обходятся только листья, рамка — крона, а не всё дерево
+    static void PruneLeaves(ref Writer w, int3 min, int3 max)
+    {
+        var size = max - min + 1;
+        var visited = new NativeArray<bool>(size.x * size.y * size.z, Allocator.Temp);
+        var group = new NativeList<int3>(256, Allocator.Temp);
+        for (int y = 0; y < size.y; y++)
+            for (int z = 0; z < size.z; z++)
+                for (int x = 0; x < size.x; x++)
+                {
+                    int start = (y * size.z + z) * size.x + x;
+                    if (visited[start] || !IsLeaves(w.Get(min + new int3(x, y, z)))) continue;
+                    visited[start] = true;
+                    group.Clear();
+                    group.Add(new int3(x, y, z));
+                    bool supported = false;
+                    for (int i = 0; i < group.Length; i++)
+                        for (int d = 0; d < 6; d++)
+                        {
+                            var next = group[i];
+                            next[d >> 1] += (d & 1) * 2 - 1;
+                            byte block = w.Get(min + next);
+                            if (!IsLeaves(block))
+                            {
+                                supported |= block != Air && block != Water;
+                                continue;
+                            }
+                            // Листья за рамкой — чужая крона или край своей: группу не трогаем
+                            if (math.any(next < 0 | next >= size))
+                            {
+                                supported = true;
+                                continue;
+                            }
+                            int index = (next.y * size.z + next.z) * size.x + next.x;
+                            if (visited[index]) continue;
+                            visited[index] = true;
+                            group.Add(next);
+                        }
+                    if (supported) continue;
+                    foreach (var cell in group)
+                        w.Set(min + cell, Air);
+                }
+        group.Dispose();
+        visited.Dispose();
+    }
+
+    static bool IsLeaves(byte block) => block == Leaves || block == LeavesAlt;
     // Руины дома старого мира 6×4 м (27×19 вокселей): бетонный пол, стены в 2 вокселя толщиной до 3,2 м,
     // обломанные сверху кусками; дверной проём 2,2 м, окна, перегородка с проходом, остаток плиты крыши,
     // ржавая арматура на углах. Внутри электроника (терминал), ржавый ящик, труба. Середина свободна: там ящик

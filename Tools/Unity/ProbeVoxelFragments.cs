@@ -259,7 +259,7 @@ public static class ProbeVoxelFragments
         Require(physics.Raycast(edge, Vector3.down, out var edgeHit, 1) && edgeHit.rigidbody == ring.GetComponent<Rigidbody>(), "PhysX видит наружное ребро кольца");
         Require(ring.SurfaceAt(edgeHit) == HitSurface.Wood, "Луч задел ребро дерева, но воксель не найден");
         ring.OnShot(edgeHit, Vector3.down, 1, null);
-        Require(Mathf.Abs(ring.GetComponent<Rigidbody>().mass - 7 * size * size * size * 1000) < 0.01f, "Выстрел в ребро должен выбить ровно один блок");
+        Require(Mathf.Abs(ring.GetComponent<Rigidbody>().mass - 7 * size * size * size * VoxelBlocks.Density(VoxelBlocks.Wood)) < 0.01f, "Выстрел в ребро должен выбить ровно один блок");
     }
 
     static void Require(bool condition, string message)

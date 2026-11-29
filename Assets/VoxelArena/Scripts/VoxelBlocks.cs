@@ -92,6 +92,40 @@ public static class VoxelBlocks
         { SlotTech, SlotTech, SlotTech },                   // Tech
     };
 
+    // Плотность, кг/м³: от неё масса и центр масс обломка (VoxelFragment). Листва лёгкая, иначе упавшее дерево
+    // весит десятки тонн и взрыв его не сдвигает. Остальные блоки — как вода
+    static readonly float[] densities =
+    {
+        0f,     // Air
+        2700f,  // Bedrock
+        2500f,  // Stone
+        1500f,  // Dirt
+        1500f,  // Grass
+        1600f,  // Sand
+        1000f,  // Water
+        600f,   // Wood
+        100f,   // Leaves
+        100f,   // LeavesAlt
+        300f,   // Snow
+        3000f,  // GoldOre
+        3000f,  // IronOre
+        2300f,  // Wall
+        1000f,  // Marker
+        1000f,  // TeamOne
+        1000f,  // TeamTwo
+        1000f,  // TeamOneDark
+        1000f,  // TeamTwoDark
+        7800f,  // Metal
+        7800f,  // Rust
+        1000f,  // Tech
+    };
+
+    /// <summary>Плотность блока, кг/м³</summary>
+    public static float Density(byte block) => densities[block];
+
+    /// <summary>Таблица block -> плотность, кг/м³, для джоб.</summary>
+    public static NativeArray<float> CreateDensityTable(Allocator allocator) => new(densities, allocator);
+
     public static byte TeamColor(int team) => team == 0 ? TeamOne : TeamTwo;
     public static byte TeamColorDark(int team) => team == 0 ? TeamOneDark : TeamTwoDark;
 
