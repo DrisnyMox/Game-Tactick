@@ -121,6 +121,8 @@ PARTS = {
     # бедра, p17 и p21 - боковины наколенника, p22 и p23 - пластины на бёдрах у пояса, p24 - светящаяся пластина пояса
     # сзади, p15, p26, p27, p32 - шлёвки, p30 и p31 - пластины на икрах, остальное - заклёпки. p73-p77 - одиночные
     # грани внутри ног (мусор выреза). Текстура модели - целого персонажа, штаны в ней - 899 кусков: своя развёртка
+    # После 29.11.2026 AtlantisPants подогнал пользователь в 3ds Max: штаны ставит place_pants_fitted.py из его файла,
+    # эта запись - только история посадки. Запуск --part atlantis затрёт его правку
     'atlantis': dict(chests=('SunChest', 'NomadChest', 'ClothChest'), boots=('SunShoes', 'NomadBoots', 'ClothBoots'),
                      # ремень-кольцо на голом левом бедре (p05, пряжка p07 и её куски p29, p33, p34) садится, как
                      # обмотки NomadPants: ось кольца - на ось бедра тела, изнутри на wrap_gap над кожей
@@ -128,14 +130,16 @@ PARTS = {
                      wrap_fit=(0.44, 0.45), wrap_gap=0.0015,
                      # t_range - срезы таза только по трусам: ниже 0,50 у таза только чулок правой ноги
                      z_range=(0.10, 0.62), t_range=(0.53, 0.62), widen_top=0.65,
-                     max_widen=1.5, first_hit=True, cap=0.145, ankle_top=0.18, mask='unseen', split_loose=True,
+                     # cap, ankle_top 0 - низ не сжимается в голенище: внизу бронечулок и поножь с манжетами, сжатие
+                     # (0,145 и 0,18, как у мягких штанин прошлых штанов) смяло их в трубку (пользователь, 29.11.2026)
+                     max_widen=1.5, first_hit=True, cap=0.0, ankle_top=0.0, mask='unseen', split_loose=True,
                      drop=('p73', 'p74', 'p75', 'p76', 'p77'),
                      # ткань (чулок, трусы, поножь) - оболочкой, остальное (полосы, ремни, пластины, пряжки) - за ней
                      shell=dict(pieces=('p00', 'p01', 'p02'),
                                 follow=tuple(f'p{k:02d}' for k in range(3, 73) if k not in (5, 7, 29, 33, 34)),
                                 split=0.016, loose=0.008),
                      face_gap=True, quality_material='01 - Default', own_uv=True, belt_over=('p01',),
-                     follow_off_skin=True,
+                     follow_off_skin=True, own_leg=True,
                      texture=dict(
                          quality_material='01 - Default',
                          # всё, кроме ткани и ремней, - детали: свой рисунок, цвет наполовину к картинке
@@ -191,6 +195,7 @@ HANG_STEP = 0.002      # sun: ленточки отходят от ткани с
 HANG_MAX = 0.04        # sun: и не дальше
 BELT_GAP = 0.0015      # atlantis: пояс над тканью трусов под ним не ближе
 BELT_PASSES = 5        # atlantis: проходов (сглаживание срезает пик, каждый добирает остаток)
+OWN_LEG_X = 0.015      # atlantis: кусок одной ноги может заходить за середину тела на столько (own_leg)
 WRAP_BLEED = 6        # nomad: кожа на текстуре вокруг лент обмоток заливается на столько пикселей
 STEP = 0.01            # шаг срезов по высоте
 LEG_REACH = 0.085      # луч от центра ноги дальше этого уходит к другой ноге
@@ -629,6 +634,12 @@ def group_of(i, p):
     if blend_weights(p[None])[2][0] > 0.5:
         return 'T'
     return ('L' if p[0] > 0 else 'R') + ('w' if is_wrap[i] else '')
+
+
+def leg_side(x):
+    """atlantis (own_leg): кусок одной ноги - все вершины по одну сторону от середины с запасом OWN_LEG_X;
+    Left - x > 0. Куски по середине (трусы, пояс, пряжки) - None."""
+    return 'Left' if x.min() > -OWN_LEG_X else 'Right' if x.max() < OWN_LEG_X else None
 
 
 def transform(P, scale=None):
@@ -1135,6 +1146,29 @@ if is_hips_only.any():
         g.remove([int(i) for i in np.flatnonzero(is_hips_only)])
     pants.vertex_groups['Hips'].add([int(i) for i in np.flatnonzero(is_hips_only)], 1.0, 'REPLACE')
     print(f'[Pants] knot and ribbons on Hips only: {int(is_hips_only.sum())} verts')
+if cfg.get('own_leg'):
+    # atlantis: у верха чулка с внутренней стороны бедра ближайшая кожа - другое бедро, и вершины брали его веса:
+    # когда ноги расходятся, ленту чулка тянуло через пах к другой ноге. У куска одной ноги вес другой ноги
+    # отдаётся той же кости своей ноги. Кусок одной ноги - все вершины по одну сторону от середины (с запасом
+    # OWN_LEG_X: чулок заходит за середину на 8 мм); трусы, пояс и пряжки по середине не трогаются
+    moved = 0
+    for k in range(len(piece_names)):
+        idx = np.flatnonzero(piece_of == k)
+        if not len(idx):
+            continue
+        own = leg_side(co[idx, 0])
+        if own is None:
+            continue
+        other = 'Right' if own == 'Left' else 'Left'
+        for i in idx:
+            for g in list(me.vertices[int(i)].groups):
+                gname = pants.vertex_groups[g.group].name
+                if gname.startswith(other) and g.weight > 0:
+                    w = g.weight
+                    pants.vertex_groups[g.group].remove([int(i)])
+                    pants.vertex_groups[own + gname[len(other):]].add([int(i)], w, 'ADD')
+                    moved += 1
+    print(f'[Pants] weights of the other leg moved to own leg: {moved}')
 bad = [v.index for v in me.vertices if not v.groups]
 if bad or max(len(v.groups) for v in me.vertices) > SKIN_BONES:
     raise RuntimeError(f'{name}: bad weights ({len(bad)} vertices without bones)')
