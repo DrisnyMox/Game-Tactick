@@ -1,26 +1,33 @@
 """
 Ставит головной убор, который пользователь вырезал из модели генератора и сам подогнал под тело игрока
-Assets/Models/20261121003938_8b8745d5.fbx, на его скелет. Первый - убор Культа Солнца SunHead.
+Assets/Models/20261121003938_8b8745d5.fbx, на его скелет. Первый - убор Культа Солнца SunHead, второй - шлем
+Корпорации «Атлантис» AtlantisHead.
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_head_fitted.py -- ^
+    "E:\Software\Blender\blender.exe" --background --factory-startup --python Tools/Blender/place_head_fitted.py -- ^
         --part sun_head --src "<FBX убора>" --out Assets/Models/Gear/SunHead.fbx [--png "<папка>"] [--texture-only]
+    (шлем: --part atlantis_head --out Assets/Models/Gear/AtlantisHead.fbx)
 
 Форма - пользователя, скриптом заново не сажается (как place_chest_fitted.py). Что делается:
   * координаты: вершины в FBX уже в единицах тела (матрица объекта из Max - масштаб 6,45 и поворот - отбрасывается),
     только Y вверх -> Z вверх;
   * куски сетки - по связности (p00 - самый большой), материалы сводятся в один; грани, помеченные пользователем
     материалом quality_material, - маска цвета качества, но только на кусках quality_pieces (на остальных пометка -
-    промах выделения: тёмная латунь и ткань под ней стали бы полосой цвета качества);
+    промах выделения: тёмная латунь и ткань под ней стали бы полосой цвета качества). Без пометки (AtlantisHead) -
+    по цвету текстуры (quality_rule);
   * своя развёртка и перенос рисунка, как у NomadGloves (place_gloves.py): текстура - целого персонажа, убор занимает
     4 % её, лучи и обруч - узкие куски среди кожи лица, края колпака у лица и уха захватывают кожу;
   * текстура чистится gear_texture.clean (кожа и пятна на ткани заливаются соседями, ткань и серое - в цвета
-    комплекта). С --png снимки до и после; --texture-only - только они, без посадки и экспорта;
+    комплекта). С --png снимки до и после; --texture-only - только они, без посадки и экспорта. Чистая текстура
+    модели (model_texture, AtlantisHead) не чистится: переносятся цвет, нормали и шероховатость, заливаются только
+    пятна кожи (skin_fill);
   * подгонка пользователя проверяется и правится только там, где нужно игре: вершины ближе GAP к коже отодвигаются
-    по нормали кожи, не меньше соседей и сглаженно; точки внутри граней - не ближе FACE_GAP;
-  * веса - с ближайшей кожи тела, SKIN_BONES кости на вершину; жёсткие куски (обруч, лучи) - целиком на Head;
+    по нормали кожи, не меньше соседей и сглаженно; точки внутри граней - не ближе FACE_GAP. С push=False
+    (AtlantisHead) не правится: жёсткий шлем от этого раздувало;
+  * веса - с ближайшей кожи тела, SKIN_BONES кости на вершину; жёсткие куски (обруч, лучи, весь шлем) - целиком на Head;
   * маска: кожа головы под убором, которую не видно снаружи, - только треугольники тела, целиком закрытые убором
-    (у края убора у ушей и шеи треугольник со всеми вершинами под убором может выходить из-под него).
+    (у края убора у ушей и шеи треугольник со всеми вершинами под убором может выходить из-под него). С poke
+    прячется и кожа, вышедшая в щели между пластинами шлема.
 Координаты как в rig_model_8b8745d5.py: лицом в -Y, левая сторона персонажа на +X, рост тела 1,088.
 """
 import argparse
@@ -63,6 +70,25 @@ PARTS = {
                          brass_share=0.25, window_area=0.003, behind_reach=0.03, sun_clear=0.02,
                          # узора солнц у убора нет: на колпаке генератор нарисовал стёжку, она остаётся
                          sun_radius=0.01, sun_spacing=0.03, sun_alpha=0.0)),
+    # Корпорация «Атлантис»: шлем цвета морской волны в шестигранник с бирюзовыми светящимися линиями, светло-серый
+    # гребень от лба через макушку к затылку, серебряная окантовка, визор на глаза с вырезом над носом, наушники
+    # (p01, p02), щиток на подбородке. p00 - шлем с окантовкой, визором и щитком одной сеткой, p03 - внутренняя стенка
+    # визора. Пользователь подогнал его под голову игрока (AtlantisHead_Fitted.FBX), а пометить места под цвет качества
+    # не стал: материал один. Под цвет качества - гребень (как полоса SunHead): светлые серые грани вокруг макушки
+    # (quality_rule). Текстура модели чистая, как у AtlantisChest: своя развёртка с картами нормалей и шероховатости
+    # (model_texture), заливаются только пятна кожи на изнанке (skin_fill). Шлем жёсткий: весь на Head (soft_pieces
+    # пусто), иначе край у затылка гнулся бы с шеей.
+    # Форма - пользователя без отодвигания (push=False): отодвигание по вершинам на 1-2 мм раздувало шлем у висков
+    # до 13 мм и рвало рамку над визором (внутренняя стенка у уха упирается в ухо, грани тянут соседей). Кожа выходит
+    # сквозь шлем только на дне борозд между пластинами (макушка, затылок) - она прячется маской (poke): шлем там
+    # сплошной, в борозде видно её дно. Лицо (ниже face_z и впереди face_y) так не прячется: нос заходит за нижний край
+    # визора у выреза, снаружи это визор на переносице, как на картинках генератора
+    'atlantis_head': dict(quality_material=None, chest='AtlantisChest', model_texture=True, texture_size=1024,
+                          soft_pieces=(), push=False,
+                          poke=dict(depth=0.005, above=1.0, face_y=-0.035, face_z=1.03),
+                          # гребень: светлый пиксель почти без цвета; связный кусок таких граней от самой верхней
+                          quality_rule=dict(lum=0.45, sat=0.15, max_x=0.03),
+                          skin_fill=dict(warm=0.12, sat=0.3, thick=1)),
 }
 GAP = 0.002          # вершина убора не ближе к коже, м (рост тела 1,088; в Unity умножается на 1,662)
 FACE_GAP = 0.001     # точка внутри грани не ближе к коже
@@ -80,6 +106,7 @@ parser.add_argument('--png', default='')
 parser.add_argument('--texture-only', action='store_true')
 args = parser.parse_args(argv)
 cfg = PARTS[args.part]
+TEXTURE_SIZE = cfg.get('texture_size', TEXTURE_SIZE)
 src, out = os.path.abspath(args.src), os.path.abspath(args.out)
 stem = os.path.splitext(out)[0]
 name = os.path.basename(stem)
@@ -164,7 +191,7 @@ for k in range(len(comps)):
 poly_piece = np.array(piece_names)[piece[[p.vertices[0] for p in me.polygons]]]
 mat_names = [m.name if m else '' for m in me.materials]
 marked = np.array([mat_names[p.material_index].split('.')[0] == cfg['quality_material'] for p in me.polygons])
-quality_poly = marked & np.isin(poly_piece, cfg['quality_pieces'])
+quality_poly = marked & np.isin(poly_piece, cfg.get('quality_pieces', ()))
 for k in sorted(set(poly_piece[marked & ~quality_poly])):
     print(f'[Head] marked faces on {k} ({int((marked & (poly_piece == k)).sum())}): unmarked - not the cloth strip')
 print(f'[Head] materials {mat_names}; marked faces {int(marked.sum())}, kept {int(quality_poly.sum())} of {len(me.polygons)}')
@@ -175,8 +202,11 @@ for k in reversed(range(len(me.materials))):
         me.materials.pop(index=k)
 for p in me.polygons:
     p.material_index = 0
-tex_node = next(n for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image)
-hard_names = tuple(n for n in piece_names if n not in cfg['texture']['fabric_pieces'])
+tex_nodes = [n for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image]
+# у SunHead одна картинка (цвет), у AtlantisHead ещё нормали и шероховатость
+tex_node = next(n for n in tex_nodes if not any(s in n.image.name for s in ('normal', 'roughness', 'metallic')))
+soft_names = cfg.get('soft_pieces', cfg['texture']['fabric_pieces'] if 'texture' in cfg else ())
+hard_names = tuple(n for n in piece_names if n not in soft_names)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -291,80 +321,145 @@ def set_view(a, tag):
     tex_node.image = img
 
 
-src_img = tex_node.image
-if args.png:
-    texture_shots('tex_model')  # исходная развёртка и текстура 4096
-base = rebake(image_array(src_img), TEXTURE_SIZE)
-S_ = TEXTURE_SIZE
-# Пометка мимо полосы: у SunHead низ полосы под обручем сзади помечен и на тёмном клапане. Помеченная грань, где
-# на текстуре тёмная ткань (средняя яркость ниже DARK_MARKED), снимается: серой она была бы пятном на клапане
-DARK_MARKED = 0.3
-lt_of, _, _, lt_poly = gear_texture.texel_map(me, S_)
-px_face = lt_poly[np.maximum(lt_of, 0)][lt_of >= 0]
-px_lum = (base[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32))[lt_of >= 0]
-order_ = np.argsort(px_face)
-fa, fb = np.searchsorted(px_face[order_], np.arange(len(me.polygons))), \
-    np.searchsorted(px_face[order_], np.arange(len(me.polygons)), side='right')
-face_lum = np.array([np.median(px_lum[order_][a:b]) if b > a else 1.0 for a, b in zip(fa, fb)])
-dark_marked = quality_poly & (face_lum < DARK_MARKED)
-if dark_marked.any():
-    C = np.array([tuple(me.polygons[i].center) for i in np.flatnonzero(dark_marked)])
-    print(f'[Head] marked faces on dark cloth: {int(dark_marked.sum())} unmarked, at x {C[:, 0].min() * 1000:.0f}..'
-          f'{C[:, 0].max() * 1000:.0f} y {C[:, 1].min() * 1000:.0f}..{C[:, 1].max() * 1000:.0f} '
-          f'z {C[:, 2].min() * 1000:.0f}..{C[:, 2].max() * 1000:.0f} mm')
-    quality_poly &= ~dark_marked
-flat_normal = np.zeros((S_, S_, 4), np.float32)
-flat_normal[...] = (0.5, 0.5, 1.0, 1.0)
-rough = np.full((S_, S_, 4), 0.8, np.float32)
-rough[..., 3] = 1.0
-if args.png:
-    set_view(base, 'own_uv')
-    texture_shots('tex_before')
+if cfg.get('model_texture'):
+    # AtlantisHead: текстура модели чистая (как у AtlantisChest) - своя развёртка, цвет, нормали и шероховатость
+    # переносятся с текстур модели 4096 по тем же граням (gear_texture.own_uv, нормали - с поворотом осей развёртки)
+    if args.png:
+        texture_shots('tex_model')
+    srcs = [tex_node.image] + [next(n.image for n in tex_nodes if k in n.image.name) for k in ('normal', 'roughness')]
+    baked, inside = gear_texture.own_uv(hat, [image_array(s) for s in srcs], TEXTURE_SIZE, tag='[Head]', normal=1)
+    S_ = TEXTURE_SIZE
+    img_base, img_normal, img_rough = baked
+    if args.png:
+        set_view(img_base, 'own_uv')
+        texture_shots('tex_before')
+    lt_of, _, _, lt_poly = gear_texture.texel_map(me, S_)
+    in_px = lt_of >= 0
+    pid = lt_poly[np.maximum(lt_of, 0)]
+    r_, g_, b_, lum_, sat_ = gear_texture.features(img_base[..., :3])
+    # Под цвет качества: пометки нет - гребень по цвету. Грань светлая почти без цвета (медиана пикселей), связный
+    # по рёбрам кусок таких граней от самой верхней грани у середины. Серебро окантовки темнее и с бликами
+    qr = cfg['quality_rule']
+    order_ = np.argsort(pid[in_px])
+    pf = pid[in_px][order_]
+    fa = np.searchsorted(pf, np.arange(len(me.polygons)))
+    fb = np.searchsorted(pf, np.arange(len(me.polygons)), side='right')
+    lum_f = np.array([np.median(lum_[in_px][order_][a:b]) if b > a else 0.0 for a, b in zip(fa, fb)])
+    sat_f = np.array([np.median(sat_[in_px][order_][a:b]) if b > a else 1.0 for a, b in zip(fa, fb)])
+    centers = np.array([tuple(p.center) for p in me.polygons])
+    light = (lum_f > qr['lum']) & (sat_f < qr['sat']) & (np.abs(centers[:, 0]) < qr['max_x'])
+    faces_of = {}
+    for p in me.polygons:
+        for ek in p.edge_keys:
+            faces_of.setdefault(ek, []).append(p.index)
+    seed = int(np.argmax(np.where(light, centers[:, 2], -1)))
+    quality_poly = np.zeros(len(me.polygons), bool)
+    quality_poly[seed] = True
+    stack = [seed]
+    while stack:
+        a = stack.pop()
+        for ek in me.polygons[a].edge_keys:
+            for b in faces_of[ek]:
+                if light[b] and not quality_poly[b]:
+                    quality_poly[b] = True
+                    stack.append(b)
+    C = centers[quality_poly]
+    print(f'[Head] crest by colour: light faces {int(light.sum())}, crest {int(quality_poly.sum())} at '
+          f'x {C[:, 0].min() * 1000:.0f}..{C[:, 0].max() * 1000:.0f} y {C[:, 1].min() * 1000:.0f}..'
+          f'{C[:, 1].max() * 1000:.0f} z {C[:, 2].min() * 1000:.0f}..{C[:, 2].max() * 1000:.0f} mm, '
+          f'luma {np.median(lum_f[quality_poly]):.2f}')
+    # Пятна кожи персонажа на изнанке (тёплые и насыщенные, толще thick пикселей) - серым с яркостью пикселя
+    fcfg = cfg['skin_fill']
+    warm = in_px & (r_ - b_ > fcfg['warm']) & (r_ > g_) & (sat_ > fcfg['sat'])
+    spot = gear_texture.opening(warm, fcfg['thick']) & warm
+    if args.png:
+        dbg = img_base.copy()
+        dbg[spot, :3] = (1, 0, 0)
+        dbg[in_px & quality_poly[pid], :3] = (1, 1, 0)
+        set_view(dbg, 'spots')
+        texture_shots('tex_spots')
+    img_base[spot, :3] = lum_[spot][:, None]
+    print(f'[Head] skin spots repainted {int(spot.sum())} px of {int(in_px.sum())} (warm {int(warm.sum())})')
+    smooth = 1.0 - img_rough[..., 0]  # металла у модели нет
+    tex_px = {'base': img_base, 'normal': img_normal}
+    set_view(img_base, 'clean')
+    if args.png:
+        texture_shots('tex_after')
+else:
+    src_img = tex_node.image
+    if args.png:
+        texture_shots('tex_model')  # исходная развёртка и текстура 4096
+    base = rebake(image_array(src_img), TEXTURE_SIZE)
+    S_ = TEXTURE_SIZE
+    # Пометка мимо полосы: у SunHead низ полосы под обручем сзади помечен и на тёмном клапане. Помеченная грань, где
+    # на текстуре тёмная ткань (средняя яркость ниже DARK_MARKED), снимается: серой она была бы пятном на клапане
+    DARK_MARKED = 0.3
+    lt_of, _, _, lt_poly = gear_texture.texel_map(me, S_)
+    px_face = lt_poly[np.maximum(lt_of, 0)][lt_of >= 0]
+    px_lum = (base[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32))[lt_of >= 0]
+    order_ = np.argsort(px_face)
+    fa, fb = np.searchsorted(px_face[order_], np.arange(len(me.polygons))), \
+        np.searchsorted(px_face[order_], np.arange(len(me.polygons)), side='right')
+    face_lum = np.array([np.median(px_lum[order_][a:b]) if b > a else 1.0 for a, b in zip(fa, fb)])
+    dark_marked = quality_poly & (face_lum < DARK_MARKED)
+    if dark_marked.any():
+        C = np.array([tuple(me.polygons[i].center) for i in np.flatnonzero(dark_marked)])
+        print(f'[Head] marked faces on dark cloth: {int(dark_marked.sum())} unmarked, at x {C[:, 0].min() * 1000:.0f}..'
+              f'{C[:, 0].max() * 1000:.0f} y {C[:, 1].min() * 1000:.0f}..{C[:, 1].max() * 1000:.0f} '
+              f'z {C[:, 2].min() * 1000:.0f}..{C[:, 2].max() * 1000:.0f} mm')
+        quality_poly &= ~dark_marked
+    flat_normal = np.zeros((S_, S_, 4), np.float32)
+    flat_normal[...] = (0.5, 0.5, 1.0, 1.0)
+    rough = np.full((S_, S_, 4), 0.8, np.float32)
+    rough[..., 3] = 1.0
+    if args.png:
+        set_view(base, 'own_uv')
+        texture_shots('tex_before')
 
-# ----------------------------------------------------------------------------------------------
-# Текстура: чистка gear_texture.clean
-# ----------------------------------------------------------------------------------------------
-tcfg = dict(cfg['texture'], hard=hard_names)
-# Колпак - не детали, даже где пиксели похожи на латунь: это кожа лица и уха модели у края колпака (у SunPants
-# латунными гранями нашлись наколенники, здесь - край у уха, и кожа оставалась своим рисунком)
-cap_poly = np.isin(poly_piece, cfg['texture']['fabric_pieces'])
-cleaned_base, _, _ = gear_texture.clean(me, co0, poly_piece, quality_poly, base, flat_normal, rough, S_, tcfg,
-                                        tag='[Head]', plain_poly=cap_poly)
-# Ткань колпака вне полосы - рисунок модели: стёжка медной нитью (тонкие тёплые линии) и кремовые вставки под обручем
-# сзади. Чистка ткани их стирает (сглаживание яркости, серое - только почти без цвета), поэтому там остаются пиксели
-# модели, цвет наполовину к ткани комплекта, как у деталей. Чищеными остаются только пятна кожи: тёплые и толще
-# стёжки или у края куска развёртки (тонкие полосы кожи лица и уха)
-lt_of, _, _, lt_poly = gear_texture.texel_map(me, S_)
-inside = lt_of >= 0
-lt_pid = lt_poly[np.maximum(lt_of, 0)]
-on_cap = inside & cap_poly[lt_pid] & ~quality_poly[lt_pid]
-r_, g_, b_, lum_, sat_ = gear_texture.features(base[..., :3])
-# кожа и стёжка - тёплые с насыщенностью от 0,3 (кожа около 0,4); у кремовых вставок 0,09-0,22, правило кожи
-# gear_texture.skin_mask их тоже берёт
-warm = on_cap & (r_ - b_ > 0.1) & (sat_ > 0.3) & (lum_ > 0.1)
-inner = inside & cap_poly[lt_pid]
-for _ in range(4):
-    inner = inner & np.roll(inner, 1, 0) & np.roll(inner, -1, 0) & np.roll(inner, 1, 1) & np.roll(inner, -1, 1)
-skin_spot = warm & (gear_texture.opening(warm, 2) | ~inner)
-model_px = on_cap & ~skin_spot
-navy = model_px & (b_ > r_) & (lum_ < 0.3)
-gain = np.sqrt(np.array(tcfg['palette']['fabric'], np.float32) / np.median(base[navy, :3], 0))
-cleaned_base[model_px, :3] = np.clip(base[model_px, :3] * gain, 0, 1)
-cleaned_base[..., :3] = gear_texture.bleed(cleaned_base[..., :3].copy(), inside, 12)
-print(f'[Head] cap cloth: model pixels {int(model_px.sum())}, skin spots repainted {int(skin_spot.sum())}, '
-      f'colour gain {gain.round(2)}')
-cls = gear_texture.DEBUG['cls']
-inside = gear_texture.DEBUG['inside']
-hard_px = gear_texture.DEBUG['hard']
-# гладкость: латунь (детали в латуни и латунные пиксели ткани) блестит, ткань матовая
-brass_px = inside & (hard_px & gear_texture.brass_mask(cleaned_base[..., :3], tcfg, lum_min=True) |
-                     (cls == gear_texture.BRASS))
-smooth = np.full((S_, S_), SMOOTHNESS['fabric'], np.float32)
-smooth[brass_px] = SMOOTHNESS['brass']
-tex_px = {'base': cleaned_base, 'normal': flat_normal}
-set_view(cleaned_base, 'clean')
-if args.png:
-    texture_shots('tex_after')
+    # ----------------------------------------------------------------------------------------------
+    # Текстура: чистка gear_texture.clean
+    # ----------------------------------------------------------------------------------------------
+    tcfg = dict(cfg['texture'], hard=hard_names)
+    # Колпак - не детали, даже где пиксели похожи на латунь: это кожа лица и уха модели у края колпака (у SunPants
+    # латунными гранями нашлись наколенники, здесь - край у уха, и кожа оставалась своим рисунком)
+    cap_poly = np.isin(poly_piece, cfg['texture']['fabric_pieces'])
+    cleaned_base, _, _ = gear_texture.clean(me, co0, poly_piece, quality_poly, base, flat_normal, rough, S_, tcfg,
+                                            tag='[Head]', plain_poly=cap_poly)
+    # Ткань колпака вне полосы - рисунок модели: стёжка медной нитью (тонкие тёплые линии) и кремовые вставки под обручем
+    # сзади. Чистка ткани их стирает (сглаживание яркости, серое - только почти без цвета), поэтому там остаются пиксели
+    # модели, цвет наполовину к ткани комплекта, как у деталей. Чищеными остаются только пятна кожи: тёплые и толще
+    # стёжки или у края куска развёртки (тонкие полосы кожи лица и уха)
+    lt_of, _, _, lt_poly = gear_texture.texel_map(me, S_)
+    inside = lt_of >= 0
+    lt_pid = lt_poly[np.maximum(lt_of, 0)]
+    on_cap = inside & cap_poly[lt_pid] & ~quality_poly[lt_pid]
+    r_, g_, b_, lum_, sat_ = gear_texture.features(base[..., :3])
+    # кожа и стёжка - тёплые с насыщенностью от 0,3 (кожа около 0,4); у кремовых вставок 0,09-0,22, правило кожи
+    # gear_texture.skin_mask их тоже берёт
+    warm = on_cap & (r_ - b_ > 0.1) & (sat_ > 0.3) & (lum_ > 0.1)
+    inner = inside & cap_poly[lt_pid]
+    for _ in range(4):
+        inner = inner & np.roll(inner, 1, 0) & np.roll(inner, -1, 0) & np.roll(inner, 1, 1) & np.roll(inner, -1, 1)
+    skin_spot = warm & (gear_texture.opening(warm, 2) | ~inner)
+    model_px = on_cap & ~skin_spot
+    navy = model_px & (b_ > r_) & (lum_ < 0.3)
+    gain = np.sqrt(np.array(tcfg['palette']['fabric'], np.float32) / np.median(base[navy, :3], 0))
+    cleaned_base[model_px, :3] = np.clip(base[model_px, :3] * gain, 0, 1)
+    cleaned_base[..., :3] = gear_texture.bleed(cleaned_base[..., :3].copy(), inside, 12)
+    print(f'[Head] cap cloth: model pixels {int(model_px.sum())}, skin spots repainted {int(skin_spot.sum())}, '
+          f'colour gain {gain.round(2)}')
+    cls = gear_texture.DEBUG['cls']
+    inside = gear_texture.DEBUG['inside']
+    hard_px = gear_texture.DEBUG['hard']
+    # гладкость: латунь (детали в латуни и латунные пиксели ткани) блестит, ткань матовая
+    brass_px = inside & (hard_px & gear_texture.brass_mask(cleaned_base[..., :3], tcfg, lum_min=True) |
+                         (cls == gear_texture.BRASS))
+    smooth = np.full((S_, S_), SMOOTHNESS['fabric'], np.float32)
+    smooth[brass_px] = SMOOTHNESS['brass']
+    tex_px = {'base': cleaned_base, 'normal': flat_normal}
+    set_view(cleaned_base, 'clean')
+    if args.png:
+        texture_shots('tex_after')
 if args.texture_only:
     print('[Head] texture only: done')
     sys.exit(0)
@@ -380,7 +475,7 @@ tris = [tuple(t.vertices) for t in me.loop_triangles]
 def gap_report(co, what):
     d = np.array([dd for _, _, dd in nearest_skin(skin_bvh, co, 0.3)])
     print(f'[Head] {what}: over the skin min {d.min() * 1000:.1f} mm, 1 % {np.percentile(d, 1) * 1000:.1f}, '
-          f'median {np.median(d) * 1000:.1f}; closer than {GAP * 1000:.0f} mm {int((d < GAP).sum())}, '
+          f'median {np.median(d) * 1000:.1f}; closer than {GAP * 1000:.1f} mm {int((d < GAP).sum())}, '
           f'inside deeper 1 mm {int((d < -0.001).sum())} of {len(d)}')
     return d
 
@@ -409,20 +504,21 @@ for i in np.argsort(d0)[:12]:
     print(f'[Head]     v{i} {piece_names[piece[i]]} ({co[i][0] * 1000:.0f} {co[i][1] * 1000:.0f} {co[i][2] * 1000:.0f}) '
           f'{d0[i] * 1000:.1f} mm')
 skin_outside(co, 'as fitted')
-nb = neighbours(edges, list(range(len(co))))
-for it in range(5):
-    near = nearest_skin(skin_bvh, co, 0.3)
-    need = np.array([max(0.0, GAP - dd) for _, _, dd in near])
-    worst = need.max()
-    if worst < 1e-5:
-        break
-    normals = np.array([n for _, n, _ in near])
-    need = np.array([max([need[k]] + [need[j] for j in n_]) for k, n_ in enumerate(nb)])  # не меньше соседей
-    for _ in range(3):
-        need = 0.5 * need + 0.5 * average(need, nb)
-    co += normals * need[:, None]
-    print(f'[Head] pass {it + 1}: closer to the skin than {GAP * 1000:.0f} mm up to {worst * 1000:.1f} mm')
-push_faces_off_skin(co, tris, skin_bvh, FACE_GAP, tag='[Head]', what='hat faces')
+if cfg.get('push', True):
+    nb = neighbours(edges, list(range(len(co))))
+    for it in range(5):
+        near = nearest_skin(skin_bvh, co, 0.3)
+        need = np.array([max(0.0, GAP - dd) for _, _, dd in near])
+        worst = need.max()
+        if worst < 1e-5:
+            break
+        normals = np.array([n for _, n, _ in near])
+        need = np.array([max([need[k]] + [need[j] for j in n_]) for k, n_ in enumerate(nb)])  # не меньше соседей
+        for _ in range(3):
+            need = 0.5 * need + 0.5 * average(need, nb)
+        co += normals * need[:, None]
+        print(f'[Head] pass {it + 1}: closer to the skin than {GAP * 1000:.0f} mm up to {worst * 1000:.1f} mm')
+    push_faces_off_skin(co, tris, skin_bvh, FACE_GAP, tag='[Head]', what='hat faces')
 moved = np.linalg.norm(co - co0, axis=1)
 print(f'[Head] moved off the skin: {int((moved > 1e-5).sum())} verts, over 1 mm {int((moved > 0.001).sum())}, '
       f'up to {moved.max() * 1000:.1f} mm')
@@ -430,6 +526,9 @@ for k in range(len(comps)):
     m = piece == k
     if moved[m].max() > 0.0005:
         print(f'[Head]   {piece_names[k]}: moved {int((moved[m] > 0.0005).sum())} verts up to {moved[m].max() * 1000:.1f} mm')
+for i in [i for i in np.argsort(-moved)[:8] if moved[i] > 0.0005]:
+    print(f'[Head]     v{i} {piece_names[piece[i]]} ({co0[i][0] * 1000:.0f} {co0[i][1] * 1000:.0f} {co0[i][2] * 1000:.0f}) '
+          f'moved {moved[i] * 1000:.1f} mm')
 gap_report(co, 'placed')
 skin_outside(co, 'placed')
 me.vertices.foreach_set('co', co.ravel())
@@ -481,16 +580,34 @@ dirs = sphere_dirs()
 REACH = 0.06
 
 
+POKE = cfg.get('poke')
+
+
+def in_grooves(p):
+    """Место, где шлем сплошной поверх черепа (AtlantisHead, poke): выше above и не лицо."""
+    return POKE is not None and p.z > POKE['above'] and not (p.y < POKE['face_y'] and p.z < POKE['face_z'])
+
+
+def poking(p, n):
+    """Кожа вышла сквозь шлем в щель между пластинами (у щели нет дна, луч внутрь шлема не находит): шлем ближе depth."""
+    return in_grooves(p) and hat_bvh.find_nearest(p, POKE['depth'])[0] is not None
+
+
 def covered_at(p, n):
-    """Над точкой кожи по нормали есть убор, и снаружи её не видно (вниз круче 30° камера не смотрит)."""
+    """Над точкой кожи по нормали есть убор, и снаружи её не видно (вниз круче 30° камера не смотрит). Где шлем
+    сплошной (in_grooves), видимость не проверяется: кожа у щели видна в щель только потому, что сама вышла
+    в неё, - спрятанной, в щели видно изнанку шлема; так же прячется кожа, вышедшая в щель (poking)."""
     p, n = Vector(p), Vector(n)
     if hat_bvh.ray_cast(p + n * 0.0005, n, REACH)[0] is None:
-        return False
-    return not seen_from_outside(p, n, dirs, (hat_bvh, skin_bvh), max_slope=0.5, up_slope=1.01)
+        return poking(p, n)
+    return in_grooves(p) or not seen_from_outside(p, n, dirs, (hat_bvh, skin_bvh), max_slope=0.5, up_slope=1.01)
 
 
 cand = {i for i, p in enumerate(body_rest) if main_bone[i] in HEAD and p[2] > 0.92 and
-        hat_bvh.ray_cast(Vector(p) + Vector(body_normal[i]) * 0.0005, Vector(body_normal[i]), REACH)[0] is not None}
+        (hat_bvh.ray_cast(Vector(p) + Vector(body_normal[i]) * 0.0005, Vector(body_normal[i]), REACH)[0] is not None or
+         poking(Vector(p), Vector(body_normal[i])))}
+print(f'[Head] skin through the hat in grooves (poke): '
+      f'{sum(1 for i in cand if poking(Vector(body_rest[i]), Vector(body_normal[i])))} verts')
 under = {i for i in cand if covered_at(body_rest[i], body_normal[i])}
 tris_ok = covered_triangles(body, body_rest, body_normal, lambda i: i in under, covered_at)
 hid, n_add, n_loose = add_covered(body, set(), tris_ok)

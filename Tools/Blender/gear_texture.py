@@ -398,11 +398,14 @@ def bleed_into(img, good, todo, steps=300):
     return img
 
 
-def own_uv(obj, sources, size, margin=0.004, tag='[Tex]'):
+def own_uv(obj, sources, size, margin=0.004, tag='[Tex]', normal=None):
     """Своя развёртка (Smart UV Project) и перенос картинок sources (H x W x 4, строками снизу) со старой развёртки
     по тем же граням: точка грани в новой развёртке берёт цвет той же точки в старой. Нужна, когда часть вырезана
     из модели целого персонажа и её развёртка - сотни мелких кусков среди кожи (AtlantisPants: 899 кусков, 9 % текстуры
     4096): уменьшение и мип-уровни смешивают их с соседями. Так же сделано в place_gloves.py и place_head_fitted.py.
+    normal - номер картинки в sources, которая карта нормалей в осях развёртки: острова новой развёртки повёрнуты
+    и отражены иначе, чем в старой, и наклон нормали (x, y) поворачивается так же, как оси развёртки на этой грани,
+    иначе свет на рельефе идёт не с той стороны (AtlantisChest, 29.11.2026; у AtlantisPants без поворота).
     Возвращает картинки size x size и маску пикселей под частью."""
     import bpy
     me = obj.data
@@ -447,7 +450,7 @@ def own_uv(obj, sources, size, margin=0.004, tag='[Tex]'):
         w = np.clip(np.stack([l1[hit], l2[hit], l3[hit]], 1), 0, None)
         w /= w.sum(1, keepdims=True)
         uv = w @ s
-        for src, dst in zip(sources, outs):
+        for k, (src, dst) in enumerate(zip(sources, outs)):
             h, wd = src.shape[:2]
             fx = np.clip(uv[:, 0] * wd - 0.5, 0, wd - 1.001)
             fy = np.clip(uv[:, 1] * h - 0.5, 0, h - 1.001)
@@ -455,6 +458,16 @@ def own_uv(obj, sources, size, margin=0.004, tag='[Tex]'):
             dx, dy = (fx - ix)[:, None], (fy - iy)[:, None]
             c = (src[iy, ix] * (1 - dx) * (1 - dy) + src[iy, ix + 1] * dx * (1 - dy) +
                  src[iy + 1, ix] * (1 - dx) * dy + src[iy + 1, ix + 1] * dx * dy)
+            if k == normal:
+                # оси старой развёртки -> новой на этой грани: A = (новые рёбра) (старые рёбра)^-1, поворот (с отражением)
+                # - ближайшая к A ортогональная матрица
+                E_old = np.array([s[1] - s[0], s[2] - s[0]]).T
+                E_new = np.array([t[1] - t[0], t[2] - t[0]]).T
+                if abs(np.linalg.det(E_old)) > 1e-14:
+                    U_, _, Vt = np.linalg.svd(E_new @ np.linalg.inv(E_old))
+                    xy = (c[:, :2] * 2 - 1) @ (U_ @ Vt).T
+                    c = c.copy()
+                    c[:, :2] = xy * 0.5 + 0.5
             dst[y0:y1, x0:x1][hit] = c
         filled[y0:y1, x0:x1] |= hit
     me.uv_layers.remove(me.uv_layers[old])
