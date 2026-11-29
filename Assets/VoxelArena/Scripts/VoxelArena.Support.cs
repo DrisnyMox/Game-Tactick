@@ -11,12 +11,17 @@ public partial class VoxelArena
     readonly HashSet<VoxelFragment> nearbyFragments = new();
     Collider[] nearbyColliders = new Collider[32];
     VoxelSupportJob support;
+    NativeList<int3> requestedCells;
+    NativeReference<int3x2> excavationBounds;
 
     internal NativeArray<byte> FaceSlots => faceColors;
+    internal NativeArray<float> BlockDensities => blockDensities;
     internal NativeArray<UnityEngine.Rendering.VertexAttributeDescriptor> FragmentLayout => colorLayout;
 
     void CreateSupportBuffers()
     {
+        requestedCells = new NativeList<int3>(Allocator.Persistent);
+        excavationBounds = new NativeReference<int3x2>(Allocator.Persistent);
         support = new VoxelSupportJob
         {
             voxels = voxels, dims = dims,
@@ -27,6 +32,8 @@ public partial class VoxelArena
 
     void DisposeSupportBuffers()
     {
+        excavationBounds.Dispose();
+        requestedCells.Dispose();
         support.removed.Dispose();
         support.detached.Dispose();
         support.origins.Dispose();
@@ -37,24 +44,46 @@ public partial class VoxelArena
     // Во время VoxelsRemoved координаты ячеек заданы в сетке того тела, которое получило урон.
     internal Matrix4x4 DamageFrame { get; private set; }
 
-    internal void ReportDamage(Vector3 center, List<RemovedVoxel> removed, Matrix4x4 frame, float power)
+    internal void ReportDamage(Vector3 center, NativeArray<RemovedVoxel> removed, Matrix4x4 frame, float power)
     {
         DamageFrame = frame;
         DebrisPower = power;
-        VoxelsRemoved?.Invoke(center, removed);
+        NativeVoxelsRemoved?.Invoke(center, removed);
+        // Открытый API проб использует List. В игре обработчики читают исходный буфер джобы.
+        if (VoxelsRemoved == null) return;
+        removedVoxels.Clear();
+        foreach (var voxel in removed) removedVoxels.Add(voxel);
+        VoxelsRemoved.Invoke(center, removedVoxels);
     }
 
-    void DetachUnsupported()
+    int Excavate(VoxelExcavationJob cut, Vector3 worldCenter, float power)
     {
         support.removed.Clear();
-        foreach (var voxel in removedVoxels) support.removed.Add(voxel);
+        cut.voxels = voxels;
+        cut.dims = dims;
+        cut.columnHeight = columnHeight;
+        cut.requested = requestedCells;
+        cut.removed = support.removed;
+        cut.bounds = excavationBounds;
         support.detached.Clear();
         support.origins.Clear();
         support.ends.Clear();
         support.dirty.Clear();
         // Следующий выстрел в этом же кадре должен видеть уже изменённую сетку.
-        support.Schedule().Complete();
-        if (support.ends.IsEmpty) return;
+        support.Schedule(cut.Schedule()).Complete();
+        int count = support.removed.Length;
+        var range = excavationBounds.Value;
+        if (count != 0 || (cut.byList && math.all(range.c0 <= range.c1)))
+            MarkVoxelRangeDirty(range.c0, range.c1);
+        if (count == 0) return 0;
+        if (!support.ends.IsEmpty) DetachUnsupported();
+        if (cut.byList) worldCenter = VoxelToWorld((float3)(range.c0 + range.c1 + 1) * 0.5f);
+        ReportDamage(worldCenter, support.removed.AsArray(), Matrix4x4.Translate(transform.position), power);
+        return count;
+    }
+
+    void DetachUnsupported()
+    {
         foreach (int index in support.dirty) MarkChunkDirty(index);
         int firstFragment = fragments.Count;
         int start = 0;
@@ -108,16 +137,25 @@ public partial class VoxelArena
             if (body != null && body.TryGetComponent<VoxelFragment>(out var fragment) && fragment.Owner == this)
                 nearbyFragments.Add(fragment);
         }
-        int removed = 0;
+        using var lease = UnityEngine.Pool.ListPool<VoxelFragment.PendingDamage>.Get(out var hits);
         try
         {
             foreach (var fragment in nearbyFragments)
-                removed += fragment.Carve(center, radius, power);
+                if (fragment.TryScheduleDamage(center, radius, out var work)) hits.Add(work);
+            nearbyFragments.Clear();
+            if (hits.Count == 0) return 0;
+            JobHandle.ScheduleBatchedJobs();
+            foreach (var hit in hits) hit.PrepareGeometry();
+            JobHandle.ScheduleBatchedJobs();
+            foreach (var hit in hits) hit.ApplyGeometry();
+            int removed = 0;
+            foreach (var hit in hits) removed += hit.Report(center, power);
+            return removed;
         }
         finally
         {
             nearbyFragments.Clear();
+            foreach (var hit in hits) hit.Dispose();
         }
-        return removed;
     }
 }

@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Брошенная граната: летит и отскакивает как тело, через fuseTime взрывается.
-/// Взрыв выбивает воксели арены шаром craterRadius, а персонажей в blastRadius ранит и отбрасывает
+/// Взрыв выбивает воксели выше порога разрушения, отбрасывает обломки, а персонажей в blastRadius ранит и отбрасывает
 /// (CharacterHealth.OnBlast): уничтоженный падает рэгдоллом, уцелевший тоже, а потом встаёт.
 /// Взрыв шумит (Noise), рейдеры идут проверить. Свои гранаты союзников не задевают, бросившего — задевают.
 /// Бросает GrenadeThrower, префаб собирает Tools/Unity/SetupGrenade.cs.
@@ -13,12 +13,16 @@ public class Grenade : MonoBehaviour
 {
     [Tooltip("Через сколько секунд после броска взрыв")]
     [SerializeField] float fuseTime = 3f;
-    [Tooltip("Радиус шара выбитых вокселей, м")]
-    [SerializeField] float craterRadius = 1.6f;
+    [Tooltip("Прибавка скорости для обломка базовой массы в центре взрыва, м/с. Импульс линейно спадает до нуля на blastRadius")]
+    [Min(0f)] [SerializeField] float fragmentBlastSpeed = 13f;
+    [Tooltip("Базовая масса обломка, кг. Удвоение значения удваивает импульс. Импульс тела другой массы — как масса в степени 2/3 (площадь). Ноль отключает отбрасывание обломков. Порог разрушения задаётся отдельно.")]
+    [Min(0f)] [SerializeField] float fragmentReferenceMassKg = 12f;
+    [Tooltip("Блок разрушается, если сила волны в его центре выше этого порога, в единицах fragmentBlastSpeed (м/с)")]
+    [Min(0f)] [SerializeField] float blockBreakThreshold = 10f;
     [Tooltip("Во сколько раз быстрее пули разлетаются осколки выбитых вокселей (VoxelArena.DebrisPower)")]
     [SerializeField] float debrisPower = 3.5f;
-    [Tooltip("Дальше этого от груди персонажа взрыв его не задевает, м")]
-    [SerializeField] float blastRadius = 7f;
+    [Tooltip("Радиус действия взрыва на персонажей и обломки, м")]
+    [Min(0f)] [SerializeField] float blastRadius = 7f;
     [Tooltip("Урон в центре взрыва, к краю blastRadius спадает до нуля")]
     [SerializeField] float damage = 120f;
     [Tooltip("Скорость, которую взрыв даёт телу с грудью в центре взрыва, м/с (к краю blastRadius спадает до нуля)")]
@@ -41,6 +45,7 @@ public class Grenade : MonoBehaviour
     [SerializeField] ParticleSystem[] explosionParticles;
     [Tooltip("Вспышка: включается при взрыве и гаснет за flashTime")]
     [SerializeField] Light flash;
+    [Tooltip("Время в секундах, за которое вспышка гаснет после взрыва")]
     [SerializeField] float flashTime = 0.35f;
     [Tooltip("Звук гранаты: взрыв (clip) и стук при ударах (PlayOneShot)")]
     [SerializeField] AudioSource explosionAudio;
@@ -58,6 +63,7 @@ public class Grenade : MonoBehaviour
     [SerializeField] float quietImpactSpeed = 1.5f;
     [Tooltip("С этой скорости, м/с, удар звучит в полную громкость")]
     [SerializeField] float loudImpactSpeed = 12f;
+    [Tooltip("Громкость удара гранаты при скорости Loud Impact Speed и выше. 0 — без звука, 1 — полная громкость")]
     [Range(0f, 1f)] [SerializeField] float impactVolume = 0.8f;
 
     // Катящаяся граната касается стыков граней вокселей часто: звуки не чаще этого, с
@@ -73,9 +79,11 @@ public class Grenade : MonoBehaviour
 
     public float BlastRadius => blastRadius;
 
-    // Коллайдеры вокруг взрыва: ищется арена. Один массив на все гранаты
+    // Буферы для двух последовательных запросов: разрушение, затем толчок уцелевших тел.
     static Collider[] Nearby = new Collider[32];
     static readonly HashSet<VoxelArena> Arenas = new();
+    // Тело обломка и его ближайшая к взрыву точка
+    static readonly Dictionary<Rigidbody, Vector3> FragmentBodies = new();
 
     void Awake()
     {
@@ -163,18 +171,7 @@ public class Grenade : MonoBehaviour
         flash.enabled = true;
         explosionAudio.Play();
 
-        // Арена рядом: её коллайдеры чанков лежат под объектом арены. Без арены (площадка) воксели не выбиваются
-        Arenas.Clear();
-        int count = PhysicsHits.OverlapSphere(gameObject.scene.GetPhysicsScene(), center, craterRadius, ~0, ref Nearby);
-        for (int i = 0; i < count; i++)
-        {
-            var arena = Nearby[i].GetComponentInParent<VoxelArena>();
-            Nearby[i] = null;
-            if (arena != null) Arenas.Add(arena);
-        }
-        foreach (var arena in Arenas)
-            arena.Explode(center, craterRadius, int.MaxValue, debrisPower);
-        Arenas.Clear();
+        ApplyVoxelBlast(center);
 
         // Ушедший с карты рейдер (Withdraw) выключен: его взрыв не задевает
         foreach (var character in CharacterHealth.All)
@@ -182,5 +179,78 @@ public class Grenade : MonoBehaviour
                 character.OnBlast(center, blastRadius, damage, knockSpeed, knockLift, thrower);
 
         Noise.Make(center, Noise.BlastRadius, thrower);
+    }
+
+    void ApplyVoxelBlast(Vector3 center)
+    {
+        if (blastRadius <= 0f || fragmentBlastSpeed <= 0f) return;
+        var physics = gameObject.scene.GetPhysicsScene();
+        if (fragmentBlastSpeed > blockBreakThreshold)
+        {
+            // Решаем speed * (1 - distance / radius) > threshold один раз для всех вокселей.
+            // Explode включает границу шара, а при равенстве порогу блок должен уцелеть.
+            float boundary = (float)(blastRadius * (1.0 - (double)blockBreakThreshold / fragmentBlastSpeed));
+            float radius = Unity.Mathematics.math.asfloat(Unity.Mathematics.math.asint(boundary) - 1);
+            DestroyBlocks(physics, center, radius);
+        }
+
+        // После выемки уже построены коллайдеры всех новых кусков, включая части расколотых тел.
+        if (fragmentReferenceMassKg <= 0f) return;
+        float impulse = fragmentReferenceMassKg * fragmentBlastSpeed;
+        int count = PhysicsHits.OverlapSphere(physics, center, blastRadius, ~0, ref Nearby);
+        for (int i = 0; i < count; i++)
+        {
+            var collider = Nearby[i];
+            Nearby[i] = null;
+            var target = collider.attachedRigidbody;
+            if (target == null || !target.TryGetComponent<VoxelFragment>(out _)) continue;
+            var point = ClosestPoint(target, (BoxCollider)collider, center);
+            if (!FragmentBodies.TryGetValue(target, out var nearest) || (point - center).sqrMagnitude < (nearest - center).sqrMagnitude)
+                FragmentBodies[target] = point;
+        }
+        foreach (var (target, point) in FragmentBodies)
+            PushFragment(target, point, center, impulse);
+        FragmentBodies.Clear();
+    }
+
+    // Collider.ClosestPoint берёт позу из Transform, а он у обломка может отставать от тела на шаг
+    // (как и в VoxelFragment.GridPose): точка выходит далеко от взрыва, и толчок пропадает. Считаем по позе тела
+    static Vector3 ClosestPoint(Rigidbody body, BoxCollider box, Vector3 world)
+    {
+        var rotation = body.rotation.normalized;
+        var local = Quaternion.Inverse(rotation) * (world - body.position);
+        var half = box.size * 0.5f;
+        local = Vector3.Max(box.center - half, Vector3.Min(box.center + half, local));
+        return body.position + rotation * local;
+    }
+
+    // Волна давит на поверхность тела, а не на массу: импульс растёт как площадь, то есть масса в степени 2/3.
+    // Иначе упавшее дерево в тонны получает тот же импульс, что камень, и стоит, а лист листвы улетает со скоростью пули.
+    // Импульс приложен к ближней к взрыву точке: длинное тело поворачивается, а не сдвигается целиком.
+    void PushFragment(Rigidbody target, Vector3 point, Vector3 center, float impulse)
+    {
+        float falloff = 1f - Vector3.Distance(point, center) / blastRadius;
+        if (falloff <= 0f) return;
+        float scale = Mathf.Pow(target.mass / fragmentReferenceMassKg, 2f / 3f);
+        // Как у AddExplosionForce: направление от точки на knockLift ниже центра, тело подбрасывает
+        var origin = center - Vector3.up * knockLift;
+        var direction = point - origin;
+        if (direction.sqrMagnitude < 1e-6f) direction = target.worldCenterOfMass - origin;
+        target.AddForceAtPosition(direction.normalized * (impulse * scale * falloff), point, ForceMode.Impulse);
+    }
+
+    void DestroyBlocks(PhysicsScene physics, Vector3 center, float radius)
+    {
+        Arenas.Clear();
+        int count = PhysicsHits.OverlapSphere(physics, center, radius, ~0, ref Nearby);
+        for (int i = 0; i < count; i++)
+        {
+            var arena = Nearby[i].GetComponentInParent<VoxelArena>();
+            Nearby[i] = null;
+            if (arena != null) Arenas.Add(arena);
+        }
+        foreach (var arena in Arenas)
+            arena.Explode(center, radius, int.MaxValue, debrisPower);
+        Arenas.Clear();
     }
 }

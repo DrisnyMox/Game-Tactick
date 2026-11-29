@@ -66,6 +66,7 @@ public partial class VoxelArena : MonoBehaviour
     /// Список живёт только на время вызова: арена переиспользует его
     /// </summary>
     public event Action<Vector3, List<RemovedVoxel>> VoxelsRemoved;
+    internal event Action<Vector3, NativeArray<RemovedVoxel>> NativeVoxelsRemoved;
     readonly List<RemovedVoxel> removedVoxels = new();
 
     /// <summary>
@@ -188,6 +189,7 @@ public partial class VoxelArena : MonoBehaviour
 
     NativeArray<byte> voxels;
     NativeArray<byte> faceColors;
+    NativeArray<float> blockDensities;
     Texture2D paletteTexture;
 
     Chunk[] chunks;
@@ -224,6 +226,7 @@ public partial class VoxelArena : MonoBehaviour
         voxels = new NativeArray<byte>(dims.x * dims.y * dims.z, Allocator.Persistent);
         columnHeight = new NativeArray<int>(dims.x * dims.z, Allocator.Persistent);
         faceColors = VoxelBlocks.CreateFaceTable(Allocator.Persistent);
+        blockDensities = VoxelBlocks.CreateDensityTable(Allocator.Persistent);
         colorLayout = new NativeArray<VertexAttributeDescriptor>(new[]
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3, 0),
@@ -273,6 +276,7 @@ public partial class VoxelArena : MonoBehaviour
         voxels.Dispose();
         columnHeight.Dispose();
         faceColors.Dispose();
+        blockDensities.Dispose();
         colorLayout.Dispose();
         shapeLayout.Dispose();
         GreedyMeshScratch.Dispose(meshScratch);
@@ -315,43 +319,12 @@ public partial class VoxelArena : MonoBehaviour
         int3 max = math.min((int3)math.ceil(center + radius), dims - 1);
 
         int fragmentHits = DamageFragments(worldCenter, worldRadius, debrisPower);
-        int removed = 0;
-        float radiusSq = radius * radius;
-        removedVoxels.Clear();
-
-        for (int y = min.y; y <= max.y; y++)
+        if (math.any(min > max)) return fragmentHits;
+        var cut = new VoxelExcavationJob
         {
-            for (int z = min.z; z <= max.z; z++)
-            {
-                for (int x = min.x; x <= max.x; x++)
-                {
-                    var cell = new float3(x + 0.5f, y + 0.5f, z + 0.5f);
-                    if (math.distancesq(cell, center) > radiusSq)
-                        continue;
-
-                    if (maxDepth != int.MaxValue && y < columnHeight[z * dims.x + x] - maxDepth)
-                        continue;
-
-                    int index = VoxelIndex(x, y, z);
-                    byte block = voxels[index];
-                    if (block == VoxelBlocks.Air || VoxelBlocks.IsIndestructible(block))
-                        continue;
-
-                    voxels[index] = VoxelBlocks.Air;
-                    removedVoxels.Add(new RemovedVoxel { cell = new int3(x, y, z), block = block });
-                    removed++;
-                }
-            }
-        }
-
-        if (removed > 0)
-        {
-            MarkVoxelRangeDirty(min, max);
-            DetachUnsupported();
-            ReportDamage(worldCenter, removedVoxels, Matrix4x4.Translate(transform.position), debrisPower);
-        }
-
-        return removed + fragmentHits;
+            center = center, radiusSq = radius * radius, min = min, max = max, maxDepth = maxDepth
+        };
+        return fragmentHits + Excavate(cut, worldCenter, debrisPower);
     }
 
     /// <summary>Блок в вокселе; вне арены — Air</summary>
@@ -368,30 +341,9 @@ public partial class VoxelArena : MonoBehaviour
         // Пока идёт генерация, воксели пишут её джобы
         if (cells.Count == 0 || IsGenerating)
             return;
-        int3 min = dims, max = int3.zero;
-        removedVoxels.Clear();
-        foreach (var c in cells)
-        {
-            if (math.any(c < 0) || math.any(c >= dims))
-                continue;
-            int index = VoxelIndex(c.x, c.y, c.z);
-            if (voxels[index] != VoxelBlocks.Air)
-                removedVoxels.Add(new RemovedVoxel { cell = c, block = voxels[index] });
-            voxels[index] = VoxelBlocks.Air;
-            min = math.min(min, c);
-            max = math.max(max, c);
-        }
-        if (math.all(min <= max))
-        {
-            MarkVoxelRangeDirty(min, max);
-            // Обвал участка: куски разлетаются от его середины
-            if (removedVoxels.Count > 0)
-            {
-                DetachUnsupported();
-                ReportDamage(VoxelToWorld((float3)(min + max + 1) * 0.5f), removedVoxels,
-                    Matrix4x4.Translate(transform.position), 1f);
-            }
-        }
+        requestedCells.Clear();
+        for (int i = 0; i < cells.Count; i++) requestedCells.Add(cells[i]);
+        Excavate(new VoxelExcavationJob { byList = true }, default, 1f);
     }
 
     public float3 WorldToVoxel(Vector3 world)

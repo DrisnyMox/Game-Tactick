@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using Random = UnityEngine.Random;
@@ -46,9 +47,9 @@ public class VoxelDebris : MonoBehaviour
     [SerializeField] float blastPiecesDivisor = 3f;
 
     new ParticleSystem particleSystem;
-    Color32[] palette;
-    // Номера мест внутри вокселя (x + y·n + z·n²): перемешиваются, первые piecesPerVoxel выпускаются
-    int[] places = new int[0];
+    NativeArray<Color32> palette;
+    NativeList<ParticleSystem.Particle> particles;
+    readonly System.Diagnostics.Stopwatch timer = new();
 
     /// <summary>Сколько частиц выпущено последним выбиванием и за сколько мс (замер)</summary>
     public int LastEmitted { get; private set; }
@@ -57,83 +58,59 @@ public class VoxelDebris : MonoBehaviour
     void Awake()
     {
         particleSystem = GetComponent<ParticleSystem>();
-        arena.VoxelsRemoved += Arena_VoxelsRemoved;
+        particles = new NativeList<ParticleSystem.Particle>(Allocator.Persistent);
+        arena.NativeVoxelsRemoved += Arena_VoxelsRemoved;
         arena.Generated += Arena_Generated;
     }
 
     void OnDestroy()
     {
-        arena.VoxelsRemoved -= Arena_VoxelsRemoved;
+        arena.NativeVoxelsRemoved -= Arena_VoxelsRemoved;
         arena.Generated -= Arena_Generated;
+        if (palette.IsCreated) palette.Dispose();
+        particles.Dispose();
     }
 
     // Палитра меняется с биомом при каждой генерации
     void Arena_Generated()
     {
-        palette = ArenaBiomes.Palette(arena.Biome);
+        var colors = ArenaBiomes.Palette(arena.Biome);
+        if (!palette.IsCreated) palette = new NativeArray<Color32>(colors.Length, Allocator.Persistent);
+        palette.CopyFrom(colors);
         particleSystem.Clear();
     }
 
-    void Arena_VoxelsRemoved(Vector3 center, List<VoxelArena.RemovedVoxel> removed)
+    void Arena_VoxelsRemoved(Vector3 center, NativeArray<VoxelArena.RemovedVoxel> removed)
     {
-        var timer = System.Diagnostics.Stopwatch.StartNew();
-        // Места в вокселе: n на ребро, шаг cell; кубик размером pieceSize вокселя стоит посередине места
-        int n = Mathf.Max(1, Mathf.RoundToInt(1f / pieceSize));
-        float voxel = arena.VoxelSize;
-        float cell = voxel / n;
-        var emit = new ParticleSystem.EmitParams
-        {
-            startSize3D = Vector3.one * (voxel * pieceSize),
-            rotation3D = Vector3.zero,
-        };
-
-        int total = n * n * n;
-        if (places.Length != total)
-        {
-            places = new int[total];
-            for (int i = 0; i < total; i++)
-                places[i] = i;
-        }
-        // Взрыв: кубиков на воксель меньше, скорость разлёта и подброс умножаются на силу, кубики живут дольше
+        timer.Restart();
+        int n = math.max(1, (int)math.round(1f / pieceSize));
         float power = arena.DebrisPower;
-        bool blast = power > 1f;
-        int perVoxel = blast ? Mathf.Max(1, Mathf.RoundToInt(piecesPerVoxel / blastPiecesDivisor)) : piecesPerVoxel;
-        int count = Mathf.Min(perVoxel, total);
-        float life = 1f + lifetimePerPower * (power - 1f);
-
-        foreach (var voxelInfo in removed)
+        int perVoxel = power > 1f ? math.max(1, (int)math.round(piecesPerVoxel / blastPiecesDivisor)) : piecesPerVoxel;
+        perVoxel = math.min(perVoxel, n * n * n);
+        int alive = particleSystem.particleCount;
+        int available = math.max(0, particleSystem.main.maxParticles - alive);
+        int count = (int)System.Math.Min((long)removed.Length * perVoxel, available);
+        if (count > 0)
         {
-            var top = (Color)palette[VoxelBlocks.FaceSlot(voxelInfo.block, VoxelBlocks.FaceTop)];
-            var side = (Color)palette[VoxelBlocks.FaceSlot(voxelInfo.block, VoxelBlocks.FaceSide)];
-            var origin = (Vector3)(float3)voxelInfo.cell * voxel;
-
-            for (int i = 0; i < count; i++)
+            particles.ResizeUninitialized(count);
+            var job = new VoxelDebrisJob
             {
-                // Случайное место из ещё не занятых в этом вокселе (перемешивание первых count номеров)
-                int pick = Random.Range(i, total);
-                (places[i], places[pick]) = (places[pick], places[i]);
-                int place = places[i];
-                int x = place % n, y = place / n % n, z = place / (n * n);
+                removed = removed, palette = palette, faceSlots = arena.FaceSlots, particles = particles.AsArray(),
+                frame = arena.DamageFrame, center = center, voxelSize = arena.VoxelSize, pieceSize = pieceSize,
+                speed = speed, upSpeed = upSpeed, scatter = scatter, spin = spin, lifetime = lifetime,
+                power = power, lifeScale = 1f + lifetimePerPower * (power - 1f),
+                subdivisions = n, perVoxel = perVoxel, seed = (uint)Random.Range(0, int.MaxValue)
+            };
+            int voxels = (count - 1) / perVoxel + 1;
+            int batches = (voxels - 1) / VoxelDebrisJob.VoxelsPerBatch + 1;
+            if (batches == 1) job.Run(1);
+            else job.Schedule(batches, 1).Complete();
 
-                emit.startColor = y == n - 1 ? top : side;
-                var position = arena.DamageFrame.MultiplyPoint3x4(origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * cell);
-                var away = position - center;
-                // Граната лежит на земле, и почти вся воронка ниже неё: от центра кубики летели бы в грунт.
-                // У взрыва они вылетают из воронки вверх и в стороны
-                if (blast)
-                    away.y = Mathf.Abs(away.y);
-                away = away.sqrMagnitude > 1e-6f ? away.normalized : Random.onUnitSphere;
-                emit.position = position;
-                emit.velocity = (away * Random.Range(speed.x, speed.y) +
-                                 Vector3.up * Random.Range(upSpeed.x, upSpeed.y)) * power +
-                                Random.insideUnitSphere * scatter;
-                emit.angularVelocity3D = Random.insideUnitSphere * spin;
-                emit.startLifetime = Random.Range(lifetime.x, lifetime.y) * life;
-                particleSystem.Emit(emit, 1);
-            }
+            // Emit запускает симуляцию остановленной системы. Заполняем только новые места за живыми частицами.
+            particleSystem.Emit(count);
+            particleSystem.SetParticles(particles.AsArray(), count, alive);
         }
-
-        LastEmitted = removed.Count * count;
+        LastEmitted = count;
         LastEmitMs = timer.Elapsed.TotalMilliseconds;
     }
 }

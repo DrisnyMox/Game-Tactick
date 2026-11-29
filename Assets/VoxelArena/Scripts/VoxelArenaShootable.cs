@@ -19,16 +19,16 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
     void Awake()
     {
         arena = GetComponent<VoxelArena>();
-        arena.VoxelsRemoved += Arena_VoxelsRemoved;
+        arena.NativeVoxelsRemoved += Arena_VoxelsRemoved;
     }
 
     void OnDestroy()
     {
-        arena.VoxelsRemoved -= Arena_VoxelsRemoved;
+        arena.NativeVoxelsRemoved -= Arena_VoxelsRemoved;
     }
 
     // Выбитые пулей воксели — материалы в рюкзак стрелка
-    void Arena_VoxelsRemoved(Vector3 center, System.Collections.Generic.List<VoxelArena.RemovedVoxel> removed)
+    void Arena_VoxelsRemoved(Vector3 center, Unity.Collections.NativeArray<VoxelArena.RemovedVoxel> removed)
     {
         if (miner == null)
             return;

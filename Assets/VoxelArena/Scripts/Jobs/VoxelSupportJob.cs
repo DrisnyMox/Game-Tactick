@@ -17,6 +17,7 @@ internal struct VoxelSupportJob : IJob
 
     public void Execute()
     {
+        if (removed.IsEmpty) return;
         var known = new NativeHashSet<int3>(64, Allocator.Temp);
         var gaps = new NativeHashMap<int2, int>(64, Allocator.Temp);
         var seen = new NativeHashSet<int3>(64, Allocator.Temp);

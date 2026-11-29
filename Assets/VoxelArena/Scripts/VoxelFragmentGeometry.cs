@@ -15,8 +15,10 @@ internal struct VoxelFragmentGeometry : IJob
     [ReadOnly] public NativeArray<VertexAttributeDescriptor> layout;
     public Mesh.MeshData mesh;
     public float size;
+    [ReadOnly] public NativeArray<float> densities;
     public NativeList<Bounds> boxes;
-    // Центр массы в локальных метрах и границы меша.
+    // Масса в кг, центр массы в локальных метрах и границы меша.
+    public NativeReference<float> mass;
     public NativeReference<float3> center;
     public NativeReference<Bounds> bounds;
 
@@ -43,16 +45,21 @@ internal struct VoxelFragmentGeometry : IJob
         var index = new NativeHashMap<int3, int>(cells.Length, Allocator.Temp);
         var min = cells[0].cell;
         var max = min;
+        // Центр масс взвешен плотностью: у дерева он ближе к стволу, чем к кроне
         double3 sum = 0;
+        double weight = 0;
         for (int i = 0; i < cells.Length; i++)
         {
             var p = cells[i].cell;
             index.Add(p, i);
             min = math.min(min, p);
             max = math.max(max, p);
-            sum += p;
+            double density = densities[cells[i].block];
+            sum += (double3)p * density;
+            weight += density;
         }
-        center.Value = ((float3)(sum / cells.Length) + 0.5f) * size;
+        mass.Value = (float)(weight * size * size * size);
+        center.Value = ((float3)(sum / weight) + 0.5f) * size;
         bounds.Value = new Bounds((Vector3)((float3)(max + min + 1) * (0.5f * size)), (Vector3)((float3)(max - min + 1) * size));
 
         var mask = new NativeArray<byte>(cells.Length, Allocator.Temp);

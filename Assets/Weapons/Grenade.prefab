@@ -2329,10 +2329,10 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 566177887961634969}
+  - component: {fileID: 1750812862625817204}
   - component: {fileID: 1583912556928624266}
   - component: {fileID: 4880678822717704697}
   - component: {fileID: 1075157610691636167}
-  - component: {fileID: 1750812862625817204}
   m_Layer: 2
   m_Name: Grenade
   m_TagString: Untagged
@@ -2359,6 +2359,50 @@ Transform:
   - {fileID: 372707558602133961}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1750812862625817204
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2915470860251760534}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57d2db1ba7861ad44a673e082e4bdd83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Grenade
+  fuseTime: 3
+  fragmentBlastSpeed: 13
+  fragmentReferenceMassKg: 36
+  blockBreakThreshold: 10
+  debrisPower: 3.5
+  blastRadius: 7
+  damage: 120
+  knockSpeed: 39
+  knockLift: 1.5
+  firstImpactKeep: 0.45
+  groundDamping: 1.5
+  groundAngularDamping: 3
+  body: {fileID: 3519344047707502523}
+  explosionParticles:
+  - {fileID: 7597017271318961792}
+  - {fileID: 8461208016147697309}
+  flash: {fileID: 2571360507445065993}
+  flashTime: 0.35
+  explosionAudio: {fileID: 1075157610691636167}
+  afterlife: 3
+  softImpactClips:
+  - {fileID: 8300000, guid: 32d39bac906ef15448378c6c6f1da8c4, type: 3}
+  - {fileID: 8300000, guid: 660d956f5f4836840befd7b4ce3e61ad, type: 3}
+  - {fileID: 8300000, guid: 7d458c530a3fc3e48a4f392adcdb8412, type: 3}
+  woodImpactClips:
+  - {fileID: 8300000, guid: 5bb7a9d5a3e85ba4d933c5fa7d4261af, type: 3}
+  - {fileID: 8300000, guid: cf4125aabe016d44da710c55b3baf196, type: 3}
+  hardImpactClips:
+  - {fileID: 8300000, guid: 847eb62e66b9a1141a72f6deef2f5bad, type: 3}
+  quietImpactSpeed: 1.5
+  loudImpactSpeed: 12
+  impactVolume: 0.8
 --- !u!54 &1583912556928624266
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -2504,48 +2548,6 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
---- !u!114 &1750812862625817204
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2915470860251760534}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 57d2db1ba7861ad44a673e082e4bdd83, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Grenade
-  fuseTime: 3
-  craterRadius: 1.6
-  debrisPower: 3.5
-  blastRadius: 7
-  damage: 120
-  knockSpeed: 39
-  knockLift: 1.5
-  firstImpactKeep: 0.45
-  groundDamping: 1.5
-  groundAngularDamping: 3
-  body: {fileID: 3519344047707502523}
-  explosionParticles:
-  - {fileID: 7597017271318961792}
-  - {fileID: 8461208016147697309}
-  flash: {fileID: 2571360507445065993}
-  flashTime: 0.35
-  explosionAudio: {fileID: 1075157610691636167}
-  afterlife: 3
-  softImpactClips:
-  - {fileID: 8300000, guid: 32d39bac906ef15448378c6c6f1da8c4, type: 3}
-  - {fileID: 8300000, guid: 660d956f5f4836840befd7b4ce3e61ad, type: 3}
-  - {fileID: 8300000, guid: 7d458c530a3fc3e48a4f392adcdb8412, type: 3}
-  woodImpactClips:
-  - {fileID: 8300000, guid: 5bb7a9d5a3e85ba4d933c5fa7d4261af, type: 3}
-  - {fileID: 8300000, guid: cf4125aabe016d44da710c55b3baf196, type: 3}
-  hardImpactClips:
-  - {fileID: 8300000, guid: 847eb62e66b9a1141a72f6deef2f5bad, type: 3}
-  quietImpactSpeed: 1.5
-  loudImpactSpeed: 12
-  impactVolume: 0.8
 --- !u!1 &5982187062169541202
 GameObject:
   m_ObjectHideFlags: 0
