@@ -20,4 +20,5 @@ public enum GearKind
     AtlantisChest = 14,
     AtlantisHead = 15,
     AtlantisBoots = 16,
+    AtlantisGloves = 17,
 }

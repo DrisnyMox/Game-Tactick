@@ -5,6 +5,8 @@
 и предплечьях симметрично (проверяется). У SunGloves ещё: подгонка только в вершинах (object_matrix), сварка
 отрезанных треугольников (weld), пометка под цвет качества материалом (quality_material, маска по граням),
 чистка текстуры gear_texture.clean (texture; --texture-only --png - только снимки до и после), гладкость по классу.
+У AtlantisGloves (левая подогнана) ещё: карты нормалей и шероховатости модели на своей развёртке (model_maps), класс
+граней кисти - серебро, накладка или ткань (hand), предел сдвига граней от кожи (face_push_max).
 
 Запуск (из корня проекта):
     "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_gloves.py -- ^
@@ -76,6 +78,38 @@ PARTS = {
                     panel=(), fabric_pieces=('p00',),
                     brass_share=0.25, window_area=0.003, behind_reach=0.03, sun_clear=0.02,
                     sun_radius=0.01, sun_spacing=0.03, sun_alpha=0.0)),
+    # Корпорация «Атлантис»: тёмно-зелёная ткань, серебряный наруч со светящейся бирюзовой полосой до локтя, шестигранник
+    # со светящимся центром на тыльной стороне, серые накладки на пальцах, тёмные накладки на ладони. Подогнана левая,
+    # серая полоса наруча у локтя помечена '01 - Default'. У модели есть карты нормалей и шероховатости (model_maps):
+    # своя развёртка переносит их с поворотом осей (gear_texture.own_uv), гладкость - 1 - шероховатость
+    'atlantis': dict(side='Left', frame=Matrix.Rotation(math.radians(90), 4, 'X'), object_matrix=False, weld=True,
+                     quality_material='01 - Default', stray_faces=10, texture_size=1024, model_maps=True,
+                     # кисть (|x| от hand[1]): у модели на пальцах серые пластины и ткань пятнами, накладки на ладони
+                     # и подушечках - серые средней яркости (по цвету - серебро), на картинках - тёмно-серые. Грань кисти
+                     # берёт класс целиком: больше hand[2] пикселей почти без цвета - со стороны ладони (нормаль вниз
+                     # круче hand[0]) накладка (leather), иначе серебро; меньше - ткань. Грани со светом не трогаются
+                     hand=(0.3, 0.42, 0.5),
+                     # отодвигание граней от кожи - не больше 3 мм на вершину за все проходы: над костяшками
+                     # безымянного и мизинца сдвиг копился до 18 мм, пластину вытягивало шипом (форма пользователя)
+                     face_push_max=0.003,
+                     texture=dict(
+                         # медианы по картинкам генератора AtlantisGloves_front.webp и AtlantisGloves_back.webp (sRGB):
+                         # ткань темнее, чем у штанов; brass - серебро наруча, copper - бирюзовый свет, leather -
+                         # тёмные накладки на ладони и подушечках пальцев, grey - помеченная полоса у локтя
+                         palette=dict(fabric=(0.14, 0.27, 0.265), grey=(0.70, 0.70, 0.695), brass=(0.71, 0.72, 0.725),
+                                      leather=(0.23, 0.235, 0.235), copper=(0.30, 0.83, 0.83), sun=(0.14, 0.27, 0.265)),
+                         # накладки сглажены сильнее: у модели на подушечке большого пальца светлые крапины
+                         shade=dict(fabric=(2.0, 0.7, 1.25), grey=(0.8, 0.5, 1.35), brass=(0.8, 0.5, 1.4),
+                                    leather=(3.0, 0.7, 1.25), copper=(0.5, 0.7, 1.3)),
+                         # правила серебра и света - как у AtlantisPants: серебро модели тёплое и почти без цвета; но
+                         # серебро не темнее 0,30: ткань наруча снизу и сзади у модели почти чёрная, без цвета, и с порогом
+                         # штанов (0,12) становилась серыми полосами
+                         leather=False, brass_rule=(-0.06, -0.04, 0.30, 0.30), brass_sat=0.28,
+                         glow_rule=(0.30, 0.25, 0.35), detail_neutral=True, brass_faces_only=True,
+                         brassy_hard=False, grey_blobs=False, detail_classes=('brass', 'copper'), force_fill=True,
+                         hard=(), panel=(), fabric_pieces=('p00', 'p01', 'p02', 'p03', 'p04'),
+                         brass_share=0.25, window_area=0.003, behind_reach=0.03, sun_clear=0.02,
+                         sun_radius=0.01, sun_spacing=0.03, sun_alpha=0.0)),
 }
 GAP = 0.001         # вершина перчатки не ближе к коже, м (рост тела 1,088; в Unity умножается на 1,662)
 FACE_GAP = 0.0005   # точка внутри грани не ближе к коже
@@ -391,7 +425,7 @@ def bleed(img, good, steps):
 
 tex_nodes = {n.image.name: n for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image}
 kinds = {'base': next(k for k in tex_nodes if not any(s in k for s in ('normal', 'roughness', 'metallic')))}
-if 'texture' not in cfg:
+if 'texture' not in cfg or cfg.get('model_maps'):
     kinds.update(normal=next(k for k in tex_nodes if 'normal' in k), roughness=next(k for k in tex_nodes if 'roughness' in k))
 TEX_VIEWS = {'top': (0, 0.001, 1), 'palm': (0, 0.001, -1), 'front': (0, -1, 0), 'back': (0, 1, 0),
              'persp': (0.35 * sgn, -0.6, 0.7), 'cuff': (-0.5 * sgn, -0.6, 0.6)}
@@ -435,7 +469,12 @@ def mesh_co():
 
 if args.png and 'texture' in cfg:
     texture_shots('tex_model')  # исходная развёртка, текстура 4096
-baked, face_of = rebake(me, [image_array(tex_nodes[kinds[k]].image) for k in kinds], TEXTURE_SIZE)
+if cfg.get('model_maps'):
+    # atlantis: карта нормалей - в осях развёртки, при переносе на свою развёртку она поворачивается вместе с ними
+    baked, face_of = gear_texture.own_uv(glove, [image_array(tex_nodes[kinds[k]].image) for k in kinds], TEXTURE_SIZE,
+                                         tag='[Gloves]', normal=list(kinds).index('normal'))
+else:
+    baked, face_of = rebake(me, [image_array(tex_nodes[kinds[k]].image) for k in kinds], TEXTURE_SIZE)
 baked = dict(zip(kinds, baked))
 
 
@@ -502,24 +541,96 @@ if 'texture' in cfg:
         show_texture(baked['base'], 'own_uv')
         texture_shots('tex_before')
     tcfg = dict(cfg['texture'], hard=tuple(n for n in piece_names if n not in cfg['texture']['fabric_pieces']))
-    flat_normal = np.zeros((S_, S_, 4), np.float32)
-    flat_normal[...] = (0.5, 0.5, 1.0, 1.0)
-    rough = np.full((S_, S_, 4), 0.8, np.float32)
-    rough[..., 3] = 1.0
-    # серое без пометки - только на обмотке (пометка): белёсые пятна на пальцах - мусор генератора
-    cleaned, _, _ = gear_texture.clean(me, mesh_co(), poly_piece, quality_poly, baked['base'], flat_normal, rough, S_,
-                                       tcfg, tag='[Gloves]', grey_poly=np.zeros(len(me.polygons), bool))
+    if cfg.get('model_maps'):
+        normal_in, rough = baked['normal'], baked['roughness']
+    else:
+        normal_in = np.zeros((S_, S_, 4), np.float32)
+        normal_in[...] = (0.5, 0.5, 1.0, 1.0)
+        rough = np.full((S_, S_, 4), 0.8, np.float32)
+        rough[..., 3] = 1.0
+    force_poly = None
+    if 'hand' in cfg:
+        # кисть (atlantis): класс грани - по большинству её пикселей
+        nz_min, x_min, share_min = cfg['hand']
+        lt_of, _, _, lt_poly = gear_texture.texel_map(me, S_)
+        pid_ = lt_poly[np.maximum(lt_of, 0)][lt_of >= 0]
+        _, _, _, lum_px, sat_px = gear_texture.features(baked['base'][lt_of >= 0, :3])
+        n_px = np.bincount(pid_, minlength=len(me.polygons))
+        # накладка - пиксели без цвета любой яркости (на ладони серые 0,23-0,4), пластина - только светлые: тёмные пальцы
+        # сзади без цвета - ткань в тени
+        neutral_any = (sat_px < 0.25) & (lum_px > 0.12)
+        palm = np.array([p.normal.z < -nz_min for p in me.polygons])
+        neutral = np.where(palm[pid_], neutral_any, neutral_any & (lum_px > 0.3))
+        neutral = np.bincount(pid_, weights=neutral.astype(float), minlength=len(me.polygons)) / np.maximum(n_px, 1)
+        glow = np.bincount(pid_, weights=gear_texture.copper_mask(baked['base'][lt_of >= 0, :3], tcfg).astype(float),
+                           minlength=len(me.polygons)) / np.maximum(n_px, 1)
+        on_hand = np.array([abs(p.center.x - plane_x) > x_min for p in me.polygons]) & ~quality_poly & (glow < 0.05)
+        any_share = np.bincount(pid_, weights=neutral_any.astype(float), minlength=len(me.polygons)) / np.maximum(n_px, 1)
+        pad = on_hand & palm & (neutral > share_min)
+        # накладка выпуклая: её боковые грани смотрят вбок, а не вниз. Накладка растёт на соседние грани без цвета,
+        # смотрящие вниз хоть немного
+        # накладка у запястья заходит за x_min на 1-2 см: растёт и туда
+        on_hand = np.array([abs(p.center.x - plane_x) > x_min - 0.02 for p in me.polygons]) & ~quality_poly & \
+            (glow < 0.05)
+        grow_ok = on_hand & (any_share > share_min) & np.array([p.normal.z < 0 for p in me.polygons])
+        faces_of_edge = {}
+        for p in me.polygons:
+            for ek in p.edge_keys:
+                faces_of_edge.setdefault(ek, []).append(p.index)
+        n0 = int(pad.sum())
+        front = list(np.flatnonzero(pad))
+        while front:
+            a = front.pop()
+            for ek in me.polygons[a].edge_keys:
+                for b in faces_of_edge[ek]:
+                    if grow_ok[b] and not pad[b]:
+                        pad[b] = True
+                        front.append(b)
+        n1 = int(pad.sum())
+        # дыры в накладке: грань, у которой две соседние по рёбрам грани - накладка, или все (у вывернутой грани
+        # нормаль смотрит вверх)
+        down = np.array([p.normal.z < 0 for p in me.polygons]) & on_hand
+        for _ in range(3):
+            nb_pad = [[pad[b] for ek in p.edge_keys for b in faces_of_edge[ek] if b != p.index] for p in me.polygons]
+            pad |= on_hand & np.array([sum(n) >= 2 for n in nb_pad]) & (down | np.array([all(n) for n in nb_pad]))
+        print(f'[Gloves] palm pads {n0} faces, grown over their sides to {n1}, holes filled to {int(pad.sum())}')
+        palm = palm | pad
+        force_poly = {'leather': pad,
+                      'brass': on_hand & ~palm & (neutral > share_min),
+                      'fabric': on_hand & (neutral <= share_min) & ~pad}
+        print('[Gloves] hand faces by class: ' + ', '.join(f'{k} {int(v.sum())}' for k, v in force_poly.items()) +
+              f'; with glow left as is {int((np.array([abs(p.center.x - plane_x) > x_min for p in me.polygons]) & (glow >= 0.05)).sum())}')
+    # серое без пометки - нигде (SunGloves: белёсые пятна на пальцах - мусор генератора)
+    cleaned, normal_out, rough_out = gear_texture.clean(me, mesh_co(), poly_piece, quality_poly, baked['base'], normal_in,
+                                                        rough, S_, tcfg, tag='[Gloves]',
+                                                        grey_poly=np.zeros(len(me.polygons), bool),
+                                                        force_poly=force_poly)
     cls = gear_texture.DEBUG['cls']
     inside_ = gear_texture.DEBUG['inside']
     hard_ = gear_texture.DEBUG['hard']
-    sm = cfg['smoothness']
-    smooth_map = np.full((S_, S_), sm['fabric'], np.float32)
-    smooth_map[inside_ & (cls == gear_texture.LEATHER)] = sm['leather']
-    smooth_map[inside_ & (hard_ & gear_texture.brass_mask(cleaned[..., :3], tcfg, lum_min=True) |
-                          (cls == gear_texture.BRASS))] = sm['brass']
-    smooth_map = gear_texture.bleed(smooth_map[..., None].repeat(3, -1), inside_, BLEED)[..., 0]
+    if cfg.get('model_maps'):
+        smooth_map = 1.0 - rough_out[..., 0]  # шероховатость модели, у ткани сглажена чисткой
+    else:
+        sm = cfg['smoothness']
+        smooth_map = np.full((S_, S_), sm['fabric'], np.float32)
+        smooth_map[inside_ & (cls == gear_texture.LEATHER)] = sm['leather']
+        smooth_map[inside_ & (hard_ & gear_texture.brass_mask(cleaned[..., :3], tcfg, lum_min=True) |
+                              (cls == gear_texture.BRASS))] = sm['brass']
+        smooth_map = gear_texture.bleed(smooth_map[..., None].repeat(3, -1), inside_, BLEED)[..., 0]
+        normal_out = normal_in
     quality_tex = gear_texture.face_mask(me, quality_poly, S_)
-    baked = {'base': cleaned, 'normal': flat_normal}
+    baked = {'base': cleaned, 'normal': normal_out}
+    if args.png:
+        # классы пикселей: ткань, серое, серебро (латунь), накладки, свет, чёрное; плохие - красным, детали темнее
+        pal = np.array([(0.1, 0.3, 0.3), (0.8, 0.8, 0.8), (0.9, 0.7, 0.2), (0.5, 0.3, 0.1), (0.2, 0.9, 1.0),
+                        (0, 0, 0), (1, 0, 0)], np.float32)
+        cl_ = cls.astype(int)
+        dbg = np.ones((S_, S_, 4), np.float32)
+        dbg[..., :3] = pal[np.where(cl_ < 0, 6, cl_)]
+        dbg[~inside_, :3] = 0
+        dbg[hard_, :3] *= 0.5
+        show_texture(dbg, 'classes')
+        texture_shots('tex_classes')
     show_texture(cleaned, 'clean')
     if args.png:
         texture_shots('tex_after')
@@ -597,9 +708,12 @@ edges = np.array([tuple(e.vertices) for e in me.edges])
 push_off(co, edges)
 me.calc_loop_triangles()
 tris = [tuple(lt.vertices) for lt in me.loop_triangles]
-push_faces_off_skin(co, tris, skin_bvh, FACE_GAP, tag='[Gloves]', what='glove faces')
+push_faces_off_skin(co, tris, skin_bvh, FACE_GAP, tag='[Gloves]', what='glove faces', max_total=cfg.get('face_push_max'))
 moved = np.linalg.norm(co - given, axis=1)
-print(f'[Gloves] moved off the skin: {int((moved > 1e-5).sum())} verts, up to {moved.max() * 1000:.2f} mm')
+print(f'[Gloves] moved off the skin: {int((moved > 1e-5).sum())} verts, up to {moved.max() * 1000:.2f} mm; '
+      f'more than 1 mm {int((moved > 0.001).sum())}, 3 mm {int((moved > 0.003).sum())}')
+for i in np.argsort(-moved)[:6]:
+    print(f'[Gloves]     moved {moved[i] * 1000:.1f} mm at ({co[i, 0] * 1000:.0f} {co[i, 1] * 1000:.0f} {co[i, 2] * 1000:.0f})')
 set_co(co)
 report(co, 'placed')
 

@@ -34,5 +34,7 @@ public sealed class GearRecipe
         new() { result = GearKind.AtlantisHead, cost = new[] { (ItemId.Wood, 1), (ItemId.Scrap, 6), (ItemId.Tech, 4) } },
         // серебра меньше, чем у штанов: пластины на подъёме, носке и пятке; свет - одна полоса по подошве
         new() { result = GearKind.AtlantisBoots, cost = new[] { (ItemId.Wood, 2), (ItemId.Scrap, 5), (ItemId.Tech, 2) } },
+        // серебряный наруч до локтя и пластины на пальцах - металлолом; свет - полоса на наруче и шестигранник
+        new() { result = GearKind.AtlantisGloves, cost = new[] { (ItemId.Wood, 2), (ItemId.Scrap, 5), (ItemId.Tech, 3) } },
     };
 }
