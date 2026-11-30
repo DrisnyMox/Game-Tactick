@@ -18,6 +18,8 @@ internal struct VoxelExcavationJob : IJob
     public float3 center;
     public float radiusSq;
     public int maxDepth;
+    // Только листья: их сминает упавший обломок (VoxelArena.CrushLeaves)
+    public bool leavesOnly;
 
     public void Execute()
     {
@@ -54,6 +56,7 @@ internal struct VoxelExcavationJob : IJob
         int index = (cell.y * dims.z + cell.z) * dims.x + cell.x;
         byte block = voxels[index];
         if (block == VoxelBlocks.Air || (protect && VoxelBlocks.IsIndestructible(block))) return;
+        if (leavesOnly && block != VoxelBlocks.Leaves && block != VoxelBlocks.LeavesAlt) return;
         removed.Add(new VoxelArena.RemovedVoxel { cell = cell, block = block });
         voxels[index] = VoxelBlocks.Air;
     }

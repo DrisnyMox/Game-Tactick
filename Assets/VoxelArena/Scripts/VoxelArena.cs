@@ -41,6 +41,15 @@ public partial class VoxelArena : MonoBehaviour
     [SerializeField] int cellVoxels = 1;
     [SerializeField] ArenaGenSettings generation = ArenaGenSettings.Default;
 
+    [Header("Листва при ударе обломка")]
+    [Tooltip("С какой скорости в точке касания, м/с, удар обломка сминает листья у этой точки: у самого обломка и у листвы карты")]
+    [Min(0f)] [SerializeField] float leafCrushSpeed = 3f;
+    [Tooltip("Радиус смятия листьев, м, при ударе со скоростью leafCrushSpeed: шар вокруг точки касания и слой этой глубины " +
+             "у ударившейся коробки обломка. Растёт как скорость удара")]
+    [Min(0f)] [SerializeField] float leafCrushRadius = 0.6f;
+    [Tooltip("Предел радиуса смятия листьев, м: самый сильный удар не сминает дальше")]
+    [Min(0f)] [SerializeField] float leafCrushMaxRadius = 2.5f;
+
     /// <summary>Меши чанка изменились: форма суши, форма воды (null — пусто), матрица чанка.</summary>
     public event Action<int, Mesh, Mesh, Matrix4x4> ChunkMeshChanged;
     public event Action Generated;
@@ -81,6 +90,9 @@ public partial class VoxelArena : MonoBehaviour
     public int ChunkTotal => chunks.Length;
     public float VoxelSize => voxelSize;
     public int CellVoxels => cellVoxels;
+    public float LeafCrushSpeed => leafCrushSpeed;
+    public float LeafCrushRadius => leafCrushRadius;
+    public float LeafCrushMaxRadius => leafCrushMaxRadius;
     public NativeArray<byte> Voxels => voxels;
     public ArenaLayout Layout { get; private set; }
     public ArenaBiome Biome { get; private set; }
