@@ -5,7 +5,10 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-/// <summary>Собственная сетка подвижного тела. Джобы возвращают геометрию, здесь она передаётся Unity и PhysX.</summary>
+/// <summary>
+/// Собственная сетка подвижного тела. Джобы возвращают геометрию, здесь она передаётся Unity и PhysX.
+/// При сильном ударе листья у точек касания рассыпаются: упавшее дерево ложится стволом, а не стоит на кроне.
+/// </summary>
 [RequireComponent(typeof(Rigidbody), typeof(MeshFilter), typeof(MeshRenderer))]
 public sealed class VoxelFragment : MonoBehaviour, IShootable
 {
@@ -23,6 +26,12 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     bool building;
     readonly List<BoxCollider> boxes = new();
     readonly List<VoxelFragment> splitPieces = new();
+    // Одно падение даёт много касаний подряд: листья сминаются не чаще этого, с
+    const float CrushInterval = 0.1f;
+    const int MapCrushesPerHit = 4;
+    Vector3 lastVelocity, lastSpin;
+    float nextCrush;
+    bool hasLeaves;
 
     internal void Initialize(VoxelArena owner, NativeArray<VoxelArena.RemovedVoxel> blocks)
     {
@@ -76,7 +85,95 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         body.centerOfMass = centerOfMass.Value;
         body.ResetInertiaTensor();
         body.WakeUp();
+        hasLeaves = false;
+        foreach (var voxel in cells)
+            if (IsLeaves(voxel.block)) { hasLeaves = true; break; }
+        // Скорость до удара: новая часть раскола летит со скоростью, которую ей дал FinishSplit
+        lastVelocity = body.linearVelocity;
+        lastSpin = body.angularVelocity;
     }
+
+    // Скорость тела до шага физики: в OnCollisionEnter она уже погашена ударом
+    void FixedUpdate()
+    {
+        lastVelocity = body.linearVelocity;
+        lastSpin = body.angularVelocity;
+    }
+
+    void OnCollisionEnter(Collision collision) => CrushLeaves(collision);
+
+    // Смятые листья опускают тело на оставшиеся: новый удар часто идёт по тем же коллайдерам без нового Enter
+    void OnCollisionStay(Collision collision) => CrushLeaves(collision);
+
+    // Листва не держит упавшее дерево: при касании быстрее LeafCrushSpeed листья рассыпаются осколками,
+    // у самого обломка и у листвы карты, о которую он ударился. Ствол и другие блоки не трогаются
+    void CrushLeaves(Collision collision)
+    {
+        if (Time.time < nextCrush) return;
+        float threshold = arena.LeafCrushSpeed;
+        // Ни одна точка тела не движется быстрее порога: покоящиеся обломки выходят сразу
+        if (lastVelocity.magnitude + lastSpin.magnitude * mesh.bounds.size.magnitude < threshold) return;
+        var pose = GridPose;
+        var com = body.worldCenterOfMass;
+        var other = collision.rigidbody;
+        float size = arena.VoxelSize;
+        // Радиус смятия растёт как скорость удара: крона, ударившаяся с размаху, осыпается вокруг места удара,
+        // лёгкое касание сминает слой у грани. PhysX касается коробки углами, а коробка склеена из многих вокселей,
+        // поэтому кроме шара у точки сминается и вся ударившаяся грань коробки на ту же глубину
+        var planes = new FixedList512Bytes<VoxelFragmentDamageJob.CrushPlane>();
+        var inverse = Quaternion.Inverse(pose.rotation);
+        Vector3 first = default;
+        bool fast = false;
+        int crushed = 0, mapCrushes = 0;
+        for (int i = 0; i < collision.contactCount; i++)
+        {
+            var contact = collision.GetContact(i);
+            var velocity = lastVelocity + Vector3.Cross(lastSpin, contact.point - com);
+            if (other != null) velocity -= other.GetPointVelocity(contact.point);
+            float speed = Mathf.Abs(Vector3.Dot(velocity, contact.normal));
+            if (speed < threshold) continue;
+            if (!fast) first = contact.point;
+            fast = true;
+            float radius = Mathf.Min(arena.LeafCrushMaxRadius, arena.LeafCrushRadius * speed / threshold);
+            if (hasLeaves)
+            {
+                var box = (BoxCollider)contact.thisCollider;
+                float r = radius / size;
+                var place = new VoxelFragmentDamageJob.CrushPlane
+                {
+                    point = (float3)LocalPoint(pose, contact.point) / size, normal = inverse * contact.normal,
+                    min = (float3)(box.center - box.size * 0.5f) / size, max = (float3)(box.center + box.size * 0.5f) / size,
+                    radiusSq = r * r
+                };
+                // Одна коробка — одно место удара, с самым сильным касанием
+                int known = -1;
+                for (int j = 0; j < planes.Length; j++)
+                    if (planes[j].min.Equals(place.min)) known = j;
+                if (known < 0 && planes.Length < planes.Capacity) planes.Add(place);
+                else if (known >= 0 && planes[known].radiusSq < place.radiusSq) planes[known] = place;
+            }
+            // Листва карты: у неё нет своего тела и своего удара. Обломки сминают свою листву сами
+            // Касаний бывает десятки, на каждое — выемка с пересборкой чанков: хватает нескольких
+            if (other == null && mapCrushes < MapCrushesPerHit && contact.otherCollider.GetComponentInParent<VoxelArena>() == arena)
+            {
+                mapCrushes++;
+                crushed += arena.CrushLeaves(contact.point, radius);
+            }
+        }
+        if (planes.Length > 0)
+        {
+            using var work = new PendingDamage(this, new VoxelFragmentDamageJob
+            {
+                leavesOnly = true, planes = planes
+            }, pose);
+            work.PrepareGeometry();
+            work.ApplyGeometry();
+            crushed += work.Report(first, 1f);
+        }
+        if (crushed > 0) nextCrush = Time.time + CrushInterval;
+    }
+
+    static bool IsLeaves(byte block) => block == VoxelBlocks.Leaves || block == VoxelBlocks.LeavesAlt;
 
     void OnDestroy()
     {

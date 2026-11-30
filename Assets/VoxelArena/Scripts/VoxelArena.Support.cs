@@ -56,6 +56,22 @@ public partial class VoxelArena
         VoxelsRemoved.Invoke(center, removedVoxels);
     }
 
+    /// <summary>Выбивает только листья карты в шаре: о них ударился обломок (VoxelFragment). Осколки — как от пули</summary>
+    internal int CrushLeaves(Vector3 worldCenter, float worldRadius)
+    {
+        if (IsGenerating) return 0;
+        float3 center = WorldToVoxel(worldCenter);
+        float radius = worldRadius / voxelSize;
+        int3 min = math.max((int3)math.floor(center - radius), new int3(0, 1, 0));
+        int3 max = math.min((int3)math.ceil(center + radius), dims - 1);
+        if (math.any(min > max)) return 0;
+        var cut = new VoxelExcavationJob
+        {
+            center = center, radiusSq = radius * radius, min = min, max = max, maxDepth = int.MaxValue, leavesOnly = true
+        };
+        return Excavate(cut, worldCenter, 1f);
+    }
+
     int Excavate(VoxelExcavationJob cut, Vector3 worldCenter, float power)
     {
         support.removed.Clear();

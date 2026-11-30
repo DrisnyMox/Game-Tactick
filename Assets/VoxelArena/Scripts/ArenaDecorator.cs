@@ -312,6 +312,7 @@ public static class ArenaDecorator
     // и 7–9 листьев длиной 2,5–3,4 м, которые свисают к концам
     static void Palm(ref Writer w, int3 root, ref DotNetRandom rnd)
     {
+        w.BeginTree();
         int height = 28 + rnd.Next(13);
         double angle = rnd.NextDouble() * math.PI * 2;
         var lean = new float2((float)math.cos(angle), (float)math.sin(angle)) * (0.15f + (float)rnd.NextDouble() * 0.2f) * height;
@@ -364,12 +365,14 @@ public static class ArenaDecorator
             }
         }
         // Листья лежат от 3 ниже до 2 выше макушки и не дальше 17 от ствола
+        w.SeparateTree();
         PruneLeaves(ref w, top - new int3(19, 4, 19), top + new int3(20, 4, 20));
     }
 
     // Лиственное дерево джунглей 4,5–7 м: ствол 2×2 (у земли 4×4), широкая плоская крона радиусом 2–2,5 м
     static void JungleTree(ref Writer w, int3 root, ref DotNetRandom rnd)
     {
+        w.BeginTree();
         int height = 20 + rnd.Next(12);
         for (int y = -1; y < height; y++)
         {
@@ -392,12 +395,14 @@ public static class ArenaDecorator
                     w.SetIfAir(center + new int3(dx, dy, dz), rnd.Next(4) == 0 ? LeavesAlt : Leaves);
                 }
         // Край кроны прорежен случайно: часть листьев остаётся без соседа по грани
+        w.SeparateTree();
         PruneLeaves(ref w, center - new int3(r2 + 1, 4, r2 + 1), center + new int3(r2 + 2, 6, r2 + 2));
     }
 
     // Куст по пояс (3–5 вокселей): укрытие
     static void Bush(ref Writer w, int3 root, ref DotNetRandom rnd)
     {
+        w.BeginTree();
         float radius = 2.5f + (float)rnd.NextDouble() * 1.5f;
         int r = (int)math.ceil(radius);
         for (int dy = 0; dy <= r; dy++)
@@ -409,6 +414,7 @@ public static class ArenaDecorator
                         continue;
                     w.SetIfAir(root + new int3(dx, dy, dz), rnd.Next(3) == 0 ? LeavesAlt : Leaves);
                 }
+        w.SeparateTree();
         PruneLeaves(ref w, root - new int3(r + 1, 0, r + 1), root + new int3(r + 1, r + 1, r + 1));
     }
 
@@ -468,6 +474,31 @@ public static class ArenaDecorator
                 }
         group.Dispose();
         visited.Dispose();
+    }
+
+    // Убирает группу листьев, связанную гранями с клеткой start, если она не касается другого твёрдого блока
+    static void PruneLeafGroup(ref Writer w, int3 start, NativeHashSet<int3> seen, NativeList<int3> group)
+    {
+        if (!IsLeaves(w.Get(start)) || !seen.Add(start)) return;
+        group.Clear();
+        group.Add(start);
+        bool supported = false;
+        for (int i = 0; i < group.Length; i++)
+            for (int d = 0; d < 6; d++)
+            {
+                var next = group[i];
+                next[d >> 1] += (d & 1) * 2 - 1;
+                byte block = w.Get(next);
+                if (!IsLeaves(block))
+                {
+                    supported |= block != Air && block != Water;
+                    continue;
+                }
+                if (seen.Add(next)) group.Add(next);
+            }
+        if (supported) return;
+        foreach (var cell in group)
+            w.Set(cell, Air);
     }
 
     static bool IsLeaves(byte block) => block == Leaves || block == LeavesAlt;
@@ -616,12 +647,17 @@ public static class ArenaDecorator
         NativeArray<byte> voxels;
         readonly int3 dims;
         readonly int scale;
+        // Клетки дерева, которое сейчас строится (BeginTree): по ним SeparateTree отличает своё дерево от соседних
+        NativeHashSet<int3> own;
+        bool tracking;
 
         public Writer(NativeArray<byte> voxels, int3 dims, int scale)
         {
             this.voxels = voxels;
             this.dims = dims;
             this.scale = scale;
+            own = default;
+            tracking = false;
         }
 
         bool Inside(int3 v) => math.all(v >= new int3(0, 1, 0)) && math.all(v < dims);
@@ -634,6 +670,54 @@ public static class ArenaDecorator
 
         public void SetIfAir(int3 p, byte block) => Fill(p, block, true);
 
+        /// <summary>Дальше пишется новое дерево: его клетки запоминаются до SeparateTree</summary>
+        public void BeginTree()
+        {
+            if (!own.IsCreated) own = new NativeHashSet<int3>(2048, Allocator.Temp);
+            own.Clear();
+            tracking = true;
+        }
+
+        // Опора (VoxelSupportJob) идёт через любой твёрдый блок, и листья тоже: дерево, касающееся листьями
+        // соседнего, после среза ствола висело бы на нём. Убирает листья на стыке нового дерева с прежними:
+        // свои листья у чужого дерева и чужие листья у своего ствола. Ствол со стволом не разводится
+        public void SeparateTree()
+        {
+            tracking = false;
+            var cut = new NativeList<int3>(64, Allocator.Temp);
+            foreach (var p in own)
+            {
+                byte block = Get(p);
+                if (!IsTree(block)) continue;
+                for (int d = 0; d < 6; d++)
+                {
+                    var next = p;
+                    next[d >> 1] += (d & 1) * 2 - 1;
+                    byte other = Get(next);
+                    if (!IsTree(other) || own.Contains(next)) continue;
+                    if (IsLeaves(block)) { cut.Add(p); break; }
+                    if (IsLeaves(other)) cut.Add(next);
+                }
+            }
+            foreach (var p in cut)
+                Fill(p, Air, false);
+            // Новый ствол прошёл сквозь чужую крону: срез мог отделить её кусок, он висел бы в воздухе
+            var seen = new NativeHashSet<int3>(256, Allocator.Temp);
+            var group = new NativeList<int3>(256, Allocator.Temp);
+            foreach (var p in cut)
+                for (int d = 0; d < 6; d++)
+                {
+                    var next = p;
+                    next[d >> 1] += (d & 1) * 2 - 1;
+                    PruneLeafGroup(ref this, next, seen, group);
+                }
+            group.Dispose();
+            seen.Dispose();
+            cut.Dispose();
+        }
+
+        static bool IsTree(byte block) => block == Wood || IsLeaves(block);
+
         void Fill(int3 p, byte block, bool onlyAir)
         {
             var origin = p * scale;
@@ -643,7 +727,10 @@ public static class ArenaDecorator
                     {
                         var v = origin + new int3(x, y, z);
                         if (Inside(v) && (!onlyAir || voxels[Index(v)] == Air))
+                        {
                             voxels[Index(v)] = block;
+                            if (tracking) own.Add(p);
+                        }
                     }
         }
     }
