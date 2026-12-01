@@ -98,6 +98,8 @@ public class SurvivorShooter : MonoBehaviour
     [SerializeField] float recoilReturn = 6f;
     [Tooltip("Как быстро корпус возвращается после выстрела (1/с)")]
     [SerializeField] float kickRecovery = 18f;
+    [Tooltip("Разброс силы и направления вздрагивания за выстрел. При нуле каждый выстрел выглядит одинаково")]
+    [Range(0f, 1f)] [SerializeField] float shotPoseVariation = 0.35f;
 
     [Header("Прицеливание")]
     [Tooltip("Насколько быстро поднимается винтовка и подъезжает камера (1/с)")]
@@ -112,6 +114,7 @@ public class SurvivorShooter : MonoBehaviour
     [Range(0, 1)] [SerializeField] float aimCameraSide = 1f;
 
     Animator animator;
+    int shotLayer;
     Transform hips;
     Transform leftThigh, leftShin, leftFoot, rightThigh, rightShin, rightFoot;
     float groundLoad;
@@ -145,8 +148,8 @@ public class SurvivorShooter : MonoBehaviour
     int ammo;
     float nextShotTime;
     float reloadEndTime = -1f;
-    // Текущий вздрог корпуса от выстрелов, градусы: растёт на kickAngle ствола за выстрел и гаснет
-    float kick;
+    // Накопленный вздрог в локальных осях персонажа (градусы).
+    Vector3 kickEuler;
     // Отдача камеры, градусы (x - вверх-вниз, y - вбок): куда она тянет и сколько уже приложено к камере.
     // Цель растёт с каждым выстрелом и гаснет к нулю, приложенное догоняет цель - камера плавно уходит и возвращается
     Vector2 recoilTarget;
@@ -193,6 +196,7 @@ public class SurvivorShooter : MonoBehaviour
         // HUD рисуется только GUI.*, без GUILayout: без раскладки Unity не гоняет OnGUI лишний раз и не выделяет под неё память
         useGUILayout = false;
         animator = GetComponent<Animator>();
+        shotLayer = animator.GetLayerIndex("Rifle Shot");
         controller = GetComponent<ThirdPersonController>();
         input = GetComponent<StarterAssetsInputs>();
         health = GetComponent<CharacterHealth>();
@@ -370,7 +374,7 @@ public class SurvivorShooter : MonoBehaviour
 
     Vector3 AimDirection() => botControlled ? (AimTarget - eye.position).normalized : cam.forward;
 
-    void PlaceAtHip(Vector3 look)
+    void PlaceAtHip(Vector3 look, Quaternion kickRotation)
     {
         // Запястье следует за тазом при шаге. Обе кисти догоняют рукояти после постановки ствола.
         Vector3 wristOffset = new Vector3(0.225f, 0.155f, 0.10f);
@@ -390,7 +394,7 @@ public class SurvivorShooter : MonoBehaviour
                 facing = Quaternion.LookRotation(Vector3.Slerp(carry, toTarget.normalized, aimWeight), transform.up);
         }
         carryInertia.Apply(transform, aimWeight, Time.deltaTime, ref wrist, ref facing);
-        root.rotation = facing * Quaternion.Euler(-kick, 0f, 0f) * Quaternion.Inverse(localBarrel);
+        root.rotation = facing * kickRotation * Quaternion.Inverse(localBarrel);
         root.position += wrist - weapon.RightHandGrip.position;
     }
 
@@ -410,13 +414,18 @@ public class SurvivorShooter : MonoBehaviour
         rightFoot.rotation = rightRotation;
     }
 
-    void OnDisable() => carryInertia.Reset();
+    void OnDisable()
+    {
+        carryInertia.Reset();
+        kickEuler = Vector3.zero;
+    }
 
     void LateUpdate()
     {
         if (health.KnockedDown)
         {
             carryInertia.Reset();
+            kickEuler = Vector3.zero;
             return;
         }
         // Винтовку держит кисть из анимации: её положение задаёт, куда смотрит ствол. Прошлый кадр сдвинул
@@ -466,14 +475,19 @@ public class SurvivorShooter : MonoBehaviour
 
         // Отдача: корпус с винтовкой вздрагивает вверх (после доворота к прицелу, иначе доворот её съест).
         // Пуля летит по прицелу, вздрог только виден
-        kick *= Mathf.Exp(-kickRecovery * Time.deltaTime);
-        if (kick > 0.01f)
-            chest.rotation = Quaternion.AngleAxis(-kick, transform.right) * chest.rotation;
+        kickEuler *= Mathf.Exp(-kickRecovery * Time.deltaTime);
+        var kickRotation = Quaternion.identity;
+        if (kickEuler.sqrMagnitude > 0.0001f)
+        {
+            kickRotation = Quaternion.Euler(kickEuler);
+            var facing = transform.rotation;
+            chest.rotation = facing * kickRotation * Quaternion.Inverse(facing) * chest.rotation;
+        }
 
         // Позы Invector сделаны под другую винтовку и другие руки: кисть из анимации не обхватывает рукоять.
         // Винтовка уже стоит где надо, кисть переносится на рукоять (точка rightHandIK), а винтовка остаётся на месте
         if (weapon.HipCarry)
-            PlaceAtHip(look);
+            PlaceAtHip(look, kickRotation);
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
         TwoBoneIK.Solve(rightUpperArm, rightLowerArm, rightHand, weapon.RightHandGrip.position, 1f);
         var rightGripRotation = weapon.RightHandGrip.rotation;
@@ -544,7 +558,10 @@ public class SurvivorShooter : MonoBehaviour
         if (weapon != null && weapon != next)
             weapon.gameObject.SetActive(false);
         if (weapon != next)
+        {
             carryInertia.Reset();
+            kickEuler = Vector3.zero;
+        }
         weapon = next;
         weapon.gameObject.SetActive(true);
         weapon.Paint(qualityColor);
@@ -588,7 +605,11 @@ public class SurvivorShooter : MonoBehaviour
         Noise.Make(transform.position, Noise.ShotRadius, health);
         animator.SetTrigger(ShootId);
         weapon.PlayShot();
-        kick += weapon.KickAngle;
+        float impulse = Random.value;
+        animator.SetLayerWeight(shotLayer, Mathf.Lerp(1f - shotPoseVariation, 1f, impulse));
+        float strength = Mathf.Lerp(1f - shotPoseVariation, 1f + shotPoseVariation, impulse);
+        Vector2 tilt = Random.insideUnitCircle * shotPoseVariation;
+        kickEuler += weapon.KickAngle * new Vector3(-strength, tilt.x, tilt.y);
         recoilTarget += new Vector2(-weapon.RecoilPitch, Random.Range(-weapon.RecoilYaw, weapon.RecoilYaw));
 
         var origin = AimOrigin();
