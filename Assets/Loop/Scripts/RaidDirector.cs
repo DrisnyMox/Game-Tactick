@@ -9,15 +9,17 @@ using UnityEngine.SceneManagement;
 ///
 /// Начало: снаряжение из Profile.Carried ложится в рюкзак игрока (бронежилет — больше здоровья, большой магазин —
 /// больше патронов в магазине), перезарядка берёт патроны из рюкзака. Надетое снаряжение (Profile.TakeWornForRaid)
-/// видно на игроке; эвакуировался — возвращается на базу надетым, уничтожен — потеряно, кроме базового набора.
+/// видно на игроке, надетый ствол — в руках; эвакуировался — возвращается на базу надетым, уничтожен — потеряно,
+/// кроме базового набора.
 /// После генерации карты: игрок встаёт на базу один, рейдеры — по карте не ближе minRaiderDistance от него.
 /// Остров (IslandLayout): база один — причал высадки, лучи эвакуации — на трёх дальних причалах, ящики — в руинах
 /// и остовах, за краем карты океан, глубже мелководья игрока не пускает. Арена RTS: лучи — база два и две
 /// дальние точки захвата, ящики — у остальных точек. В двух ящиках чертежи.
 ///
 /// Во время вылазки: выпавший рюкзак становится мешком (Pickup) на месте; уничтоженный или эвакуированный
-/// рейдер через raiderRespawnDelay выходит на карту новым, с аптечкой и двумя гранатами. H — аптечка, G — граната
-/// (GrenadeThrower берёт гранаты из рюкзака). Бег игрока шумит (Noise).
+/// рейдер через raiderRespawnDelay выходит на карту новым, с аптечкой, двумя гранатами и стволом: ScrapRifle
+/// или, с долей raiderCarbineShare, карабин кочевника. H — аптечка, G — граната (GrenadeThrower берёт гранаты
+/// из рюкзака). Бег игрока шумит (Noise).
 /// Игрок эвакуировался — рюкзак уходит на склад (Profile.Extract), уничтожен — рюкзак потерян, кроме защищённого
 /// кармана (ProtectedPocket, Profile.Lose).
 /// Итог на экране, затем сцена Base.
@@ -42,7 +44,10 @@ public class RaidDirector : MonoBehaviour
     [SerializeField] Material oceanMaterial;
     [Header("Правила")]
     [SerializeField] float armorHealth = 150f;
-    [SerializeField] int bigMagazineSize = 45;
+    [Tooltip("Большой магазин: во сколько раз больше патронов в магазине любого ствола")]
+    [SerializeField] float bigMagazineScale = 1.5f;
+    [Tooltip("Доля рейдеров, которые выходят на карту с карабином кочевника, остальные — с ScrapRifle")]
+    [Range(0f, 1f)] [SerializeField] float raiderCarbineShare = 0.3f;
     [SerializeField] float raiderRespawnDelay = 60f;
     [Tooltip("Ближе этого к игроку рейдеры на карту не выходят, м")]
     [SerializeField] float minRaiderDistance = 50f;
@@ -128,7 +133,7 @@ public class RaidDirector : MonoBehaviour
         if (carried[ItemId.Armor] > 0)
             player.SetMaxHealth(armorHealth);
         if (carried[ItemId.BigMagazine] > 0)
-            playerShooter.MagazineSize = bigMagazineSize;
+            playerShooter.MagazineScale = bigMagazineScale;
         playerShooter.Reserve = playerBackpack;
         player.GetComponent<GrenadeThrower>().Supply = playerBackpack;
 
@@ -331,6 +336,9 @@ public class RaidDirector : MonoBehaviour
         kit[ItemId.Medkit] = 1;
         kit[ItemId.Grenade] = RaiderGrenades;
         raider.GetComponent<Backpack>().Load(kit);
+        // Ствол нового рейдера: его узнают издалека по силуэту и по звуку очереди
+        var weapon = UnityEngine.Random.value < raiderCarbineShare ? GearKind.NomadCarbine : GearKind.ScrapRifle;
+        raider.GetComponent<SurvivorShooter>().SetWeapon(Gear.Model(weapon), Gear.QualityColor(GearQuality.Gray));
         raider.Revive(position + Vector3.up * lift, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
         raider.GetComponent<ShooterBot>().BeginRaid();
     }

@@ -16,6 +16,8 @@ public sealed class GearRecipe
         new() { result = GearKind.NomadBoots, cost = new[] { (ItemId.Wood, 4), (ItemId.Scrap, 3) } },
         new() { result = GearKind.NomadPants, cost = new[] { (ItemId.Wood, 5), (ItemId.Scrap, 3) } },
         new() { result = GearKind.NomadGloves, cost = new[] { (ItemId.Wood, 3), (ItemId.Scrap, 2) } },
+        // ствол старого мира: металл и электроника прицела и светящихся линий, дороже любой части кочевников
+        new() { result = GearKind.NomadCarbine, cost = new[] { (ItemId.Scrap, 10), (ItemId.Tech, 3) } },
         // Культ Солнца: латунь и солнечные панели старого мира - металлолом и электроника
         new() { result = GearKind.SunPants, cost = new[] { (ItemId.Wood, 4), (ItemId.Scrap, 4), (ItemId.Tech, 2) } },
         // латуни и панелей больше, чем у штанов: два диска, ворот и наплечник
@@ -26,6 +28,9 @@ public sealed class GearRecipe
         new() { result = GearKind.SunHead, cost = new[] { (ItemId.Wood, 2), (ItemId.Scrap, 4), (ItemId.Tech, 1) } },
         // ткани больше, чем у кочевника, латунь - панель на тыльной стороне, бляха и кант
         new() { result = GearKind.SunGloves, cost = new[] { (ItemId.Wood, 3), (ItemId.Scrap, 3), (ItemId.Tech, 1) } },
+        // гранатомёт: латунный корпус и барабан - металлолом, солнечные панели, прицел и светящиеся снаряды -
+        // электроника; дороже карабина кочевника
+        new() { result = GearKind.SunLauncher, cost = new[] { (ItemId.Scrap, 12), (ItemId.Tech, 4) } },
         // Корпорация «Атлантис» - самый дорогой комплект: серебряные пластины - металлолом, бирюзовый свет - электроника
         new() { result = GearKind.AtlantisPants, cost = new[] { (ItemId.Wood, 3), (ItemId.Scrap, 6), (ItemId.Tech, 4) } },
         // серебра больше, чем у штанов: две пластины и два наплечника; свет - линии по всему жилету и круг на груди

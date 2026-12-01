@@ -76,18 +76,7 @@ public class GrenadeThrower : MonoBehaviour
     {
         if (!CanThrow)
             return false;
-        var delta = target - ThrowOrigin();
-        var flat = new Vector3(delta.x, 0f, delta.z);
-        float x = Mathf.Max(flat.magnitude, 0.1f);
-        float g = -Physics.gravity.y;
-        float v = throwSpeed, v2 = v * v;
-        // Угол броска по дальности x и высоте delta.y: из уравнения полёта тела без сопротивления воздуха
-        float discriminant = v2 * v2 - g * (g * x * x + 2f * delta.y * v2);
-        float angle = discriminant < 0f
-            ? 45f * Mathf.Deg2Rad
-            : Mathf.Atan((v2 + (high ? 1f : -1f) * Mathf.Sqrt(discriminant)) / (g * x));
-        var direction = flat / x;
-        Throw(direction * (Mathf.Cos(angle) * v) + Vector3.up * (Mathf.Sin(angle) * v));
+        Throw(Ballistics.LaunchVelocity(target - ThrowOrigin(), throwSpeed, high));
         return true;
     }
 

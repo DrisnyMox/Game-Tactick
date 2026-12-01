@@ -16,6 +16,7 @@ using UnityEngine.UI;
 //  3. иконки частей в Assets/Loop/UI/Icons (<часть>_<цвет качества>.png): каждая часть с варианта
 //     PlayerSurvivor8b8745d5 снимается одна в позе покоя на прозрачном фоне в каждом цвете качества, какой у неё
 //     бывает (в пустой сцене, поэтому открытая сцена не должна быть изменённой);
+//     Ствол (слот Weapon) снимается из своего префаба в Assets/Weapons сбоку справа, дулом вправо;
 //  4. камеры окна: CinemachineCamera «Outfit Camera» (приоритет выше камеры игры, мгновенный переход
 //     в Assets/Loop/UI/OutfitBlends.asset у CinemachineBrain: облёт игрока делает OutfitPreview) с подсветкой и Overlay-камера «Outfit Overlay Camera»
 //     в стеке Main Camera;
@@ -27,6 +28,7 @@ public static class SetupEquipment
 {
     const string ScenePath = "Assets/Scenes/Base.unity";
     const string VariantPath = "Assets/Characters/Survivor/PlayerSurvivor8b8745d5.prefab";
+    const string WeaponFolder = "Assets/Weapons/";
     const string SpriteFolder = "Assets/Loop/UI/Sprites/";
     const string IconFolder = "Assets/Loop/UI/Icons/";
     const string DisplayFontPath = "Assets/ThirdParty/Invector/Basic Locomotion/Resources/BebasKai-Regular.otf";
@@ -39,6 +41,9 @@ public static class SetupEquipment
     const string AnyCamera = "**ANY CAMERA**";
     const int PreviewLayer = 7;
     const int IconSize = 256;
+    // Карточка слота и зазор между карточками в столбце слотов
+    const float SlotHeight = 96f;
+    const float SlotSpacing = 10f;
 
     static readonly Color Accent = new Color32(0x3C, 0xCF, 0xC4, 0xFF);
     static readonly Color Risk = new(1f, 0.55f, 0.45f);
@@ -204,6 +209,11 @@ public static class SetupEquipment
         var block = new MaterialPropertyBlock();
         foreach (var kind in Gear.All)
         {
+            if (Gear.IsWeapon(kind))
+            {
+                WeaponIcons(kind, camera, big, small, block, sprites, log);
+                continue;
+            }
             var smr = character.transform.Find(Gear.Model(kind)).GetComponent<SkinnedMeshRenderer>();
             var (pitch, yaw, oneSide) = View(kind);
             // Часть в позе покоя переводится в обычный меш в координатах мира: у перчатки и ботинка остаются
@@ -271,6 +281,39 @@ public static class SetupEquipment
         big.Release();
         small.Release();
         return sprites;
+    }
+
+    // Ствол из префаба: сбоку справа (дуло вправо, как на картинке генератора), чуть сверху и спереди. Свет вспышки
+    // выключен, частицы выстрела в редакторе не играют
+    static void WeaponIcons(GearKind kind, Camera camera, RenderTexture big, RenderTexture small, MaterialPropertyBlock block,
+                            Sprite[] sprites, StringBuilder log)
+    {
+        var weapon = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(WeaponFolder + Gear.Model(kind) + ".prefab"));
+        foreach (var light in weapon.GetComponentsInChildren<Light>(true))
+            light.enabled = false;
+        var renderers = weapon.GetComponentsInChildren<MeshRenderer>();
+        var model = weapon.transform.Find("Model");
+        var rotation = Quaternion.LookRotation(-model.right, model.up) * Quaternion.Euler(12f, -14f, 0f);
+        var inverse = Quaternion.Inverse(rotation);
+        var local = renderers.SelectMany(r => r.GetComponent<MeshFilter>().sharedMesh.vertices.Select(v => inverse * r.transform.TransformPoint(v))).ToArray();
+        var min = local.Aggregate(Vector3.positiveInfinity, Vector3.Min);
+        var max = local.Aggregate(Vector3.negativeInfinity, Vector3.Max);
+        var mid = rotation * ((min + max) * 0.5f);
+        float extent = Mathf.Max(max.x - min.x, max.y - min.y);
+        camera.orthographicSize = extent * 0.5f * 1.04f;
+        camera.transform.SetPositionAndRotation(mid - rotation * Vector3.forward * 5f, rotation);
+        for (int q = 0; q < Gear.QualityCount; q++)
+        {
+            var quality = (GearQuality)q;
+            block.SetColor("_QualityColor", Gear.QualityColor(quality));
+            foreach (var r in renderers)
+                r.SetPropertyBlock(block);
+            camera.Render();
+            Graphics.Blit(big, small);
+            sprites[(int)kind * Gear.QualityCount + q] = SaveIcon($"{Gear.Model(kind)}_{quality}", small);
+        }
+        Object.DestroyImmediate(weapon);
+        log.AppendLine($"иконки {Gear.Model(kind)}: {extent:0.000} м, цветов {Gear.QualityCount}");
     }
 
     static void Light(Vector3 euler, float intensity, Color color)
@@ -430,19 +473,21 @@ public static class SetupEquipment
         // Слоты
         var slotColumn = new GameObject("Slots", typeof(RectTransform), typeof(VerticalLayoutGroup)).GetComponent<RectTransform>();
         slotColumn.SetParent(window, false);
-        Place(slotColumn, new Vector2(0f, 1f), new Vector2(96f, -240f), new Vector2(440f, 616f));
+        // Шесть слотов (с оружием): карточки ниже, чем были у пяти (112), столбец почти той же высоты
+        float columnHeight = Gear.SlotCount * SlotHeight + (Gear.SlotCount - 1) * SlotSpacing;
+        Place(slotColumn, new Vector2(0f, 1f), new Vector2(96f, -240f), new Vector2(440f, columnHeight));
         var slotLayout = slotColumn.GetComponent<VerticalLayoutGroup>();
-        slotLayout.spacing = 14f;
+        slotLayout.spacing = SlotSpacing;
         slotLayout.childControlWidth = slotLayout.childControlHeight = false;
         slotLayout.childForceExpandWidth = slotLayout.childForceExpandHeight = false;
         var slots = new GearSlotView[Gear.SlotCount];
         for (int i = 0; i < slots.Length; i++)
             slots[i] = BuildSlot(slotColumn, (GearSlot)i);
 
-        // все пять слотов в цвете - пять строк (с перчатками Культа Солнца): подпись «I или Esc» справа внизу, под
+        // все слоты в цвете - пять-шесть строк (с перчатками Культа Солнца): подпись «I или Esc» справа внизу, под
         // карточкой, слева строка наезжала на неё
         var riskSummary = Label("Risk Summary", window, body, "", 20, Risk, TextAnchor.UpperLeft);
-        Place(riskSummary.rectTransform, new Vector2(0f, 1f), new Vector2(98f, -876f), new Vector2(436f, 160f));
+        Place(riskSummary.rectTransform, new Vector2(0f, 1f), new Vector2(98f, -240f - columnHeight - 20f), new Vector2(436f, 160f));
         riskSummary.horizontalOverflow = HorizontalWrapMode.Wrap;
         var footer = Label("Footer", window, body, "I  или  Esc  —  закрыть", 22, Muted, TextAnchor.LowerRight);
         Place(footer.rectTransform, new Vector2(1f, 0f), new Vector2(-98f, 44f), new Vector2(600f, 30f), new Vector2(1f, 0f));
@@ -581,7 +626,7 @@ public static class SetupEquipment
     static GearSlotView BuildSlot(RectTransform parent, GearSlot slot)
     {
         var back = NewImage(slot + " Slot", parent, Card, rounded);
-        back.rectTransform.sizeDelta = new Vector2(440f, 112f);
+        back.rectTransform.sizeDelta = new Vector2(440f, SlotHeight);
         back.raycastTarget = true;
         var button = back.gameObject.AddComponent<Button>();
         Tint(button, back);
@@ -590,9 +635,9 @@ public static class SetupEquipment
         selection.enabled = false;
         var quality = QualityBar(back.rectTransform);
         var iconBack = NewImage("Icon Frame", back.rectTransform, IconBack, rounded);
-        Place(iconBack.rectTransform, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(88f, 88f), new Vector2(0f, 0.5f));
+        Place(iconBack.rectTransform, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(80f, 80f), new Vector2(0f, 0.5f));
         var icon = NewImage("Icon", iconBack.rectTransform, Color.white, null);
-        Place(icon.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(82f, 82f));
+        Place(icon.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(74f, 74f));
         icon.preserveAspect = true;
         var caption = Label("Slot", back.rectTransform, display, Gear.SlotName(slot).ToUpper(), 24, SlotCaption, TextAnchor.LowerLeft);
         Place(caption.rectTransform, new Vector2(0f, 0.5f), new Vector2(130f, 2f), new Vector2(200f, 30f), new Vector2(0f, 0f));

@@ -1,5 +1,5 @@
 /// <summary>
-/// Часть снаряжения — одна модель из Assets/Models/Gear. Номера лежат в сохранениях (Profile.gear): новые — в конец
+/// Часть снаряжения — одна модель из Assets/Models/Gear или ствол из Assets/Weapons. Номера лежат в сохранениях (Profile.gear): новые — в конец
 /// </summary>
 public enum GearKind
 {
@@ -21,4 +21,8 @@ public enum GearKind
     AtlantisHead = 15,
     AtlantisBoots = 16,
     AtlantisGloves = 17,
+    // Стволы (слот Weapon): модель — префаб в Assets/Weapons, а не часть на игроке
+    ScrapRifle = 18,
+    NomadCarbine = 19,
+    SunLauncher = 20,
 }

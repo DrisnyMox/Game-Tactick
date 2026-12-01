@@ -9,7 +9,7 @@ using UnityEngine;
 // Temp/EquipmentShots/<номер>_<шаг>.png и через кадр делает следующий шаг. Шаги: открыть окно (в профиль
 // добавляются зелёная туника, синие и оранжевые кеды, оранжевые колпак и перчатки Культа Солнца, надеваются зелёные штаны и фиолетовые перчатки
 // базового набора), выбрать нагрудник, надеть тунику, выбрать
-// оранжевые кеды, надеть их, выбрать шлем (камера к лицу) и колпак, надеть его, выбрать перчатки Культа Солнца, надеть их, закрыть окно. Последний запуск снимает игрока в мире и возвращает профиль, каким он был
+// оранжевые кеды, надеть их, выбрать шлем (камера к лицу) и колпак, надеть его, выбрать перчатки Культа Солнца, надеть их, выбрать оружие (в профиль добавлен синий карабин кочевника), надеть его, закрыть окно. Последний запуск снимает игрока в мире и возвращает профиль, каким он был
 // до первого шага (ключ Profile.v1 копируется в PlayerPrefs и обратно).
 // Перед запуском: editor_play, editor_focus, set_autotick --enable true (CLAUDE.md, «Проверка после правки кода»).
 // Запускать с паузой в секунду-две между шагами: окно проявляется, камера персонажа доезжает.
@@ -21,7 +21,7 @@ public static class ProbeEquipment
     const string Backup = "ProbeEquipment.backup";
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
-    static readonly string[] Steps = { "start", "open", "chest", "wear_tunic", "feet", "wear_boots", "head", "wear_head", "hands", "wear_hands", "closed" };
+    static readonly string[] Steps = { "start", "open", "chest", "wear_tunic", "feet", "wear_boots", "head", "wear_head", "hands", "wear_hands", "weapon", "wear_weapon", "closed" };
 
     public static string Main()
     {
@@ -35,8 +35,10 @@ public static class ProbeEquipment
 
         var worn = Object.FindAnyObjectByType<WornGear>();
         var shown = worn.GetComponentsInChildren<SkinnedMeshRenderer>().Skip(1).Select(r => r.name + (r.gameObject.layer == 7 ? "(Preview)" : ""));
+        var weapon = worn.GetComponent<SurvivorShooter>().Weapon;
+        var weaponShown = weapon.name + (weapon.GetComponentInChildren<MeshRenderer>().gameObject.layer == 7 ? "(Preview)" : "");
         string state = $"{step} {Steps[step]}: окно {LoopGui.ModalOpen}, надето в профиле [{string.Join(", ", Profile.Worn().Select(Gear.FullName))}], " +
-                       $"на игроке [{string.Join(", ", shown)}], частей в профиле {Profile.Current.gear.Count}";
+                       $"на игроке [{string.Join(", ", shown)}], в руках {weaponShown}, частей в профиле {Profile.Current.gear.Count}";
 
         bool last = step == Steps.Length - 1;
         if (last)
@@ -71,6 +73,7 @@ public static class ProbeEquipment
                 gear.Add(new GearPiece { kind = GearKind.SunShoes, quality = GearQuality.Orange });
                 gear.Add(new GearPiece { kind = GearKind.SunHead, quality = GearQuality.Orange });
                 gear.Add(new GearPiece { kind = GearKind.SunGloves, quality = GearQuality.Orange });
+                gear.Add(new GearPiece { kind = GearKind.NomadCarbine, quality = GearQuality.Blue });
                 // Скрафченный базовый набор в цвете: ремни штанов и манжета перчаток красятся по маске
                 var pants = new GearPiece { kind = GearKind.ClothPantsRope, quality = GearQuality.Green };
                 var gloves = new GearPiece { kind = GearKind.ClothGloves, quality = GearQuality.Purple };
@@ -107,6 +110,13 @@ public static class ProbeEquipment
                 Call(screen, "WearSelected");
                 break;
             case "wear_head":
+                Call(screen, "WearSelected");
+                break;
+            case "weapon":
+                Call(screen, "SelectSlot", GearSlot.Weapon);
+                Call(screen, "SelectCard", GearKind.NomadCarbine, GearQuality.Blue);
+                break;
+            case "wear_weapon":
                 Call(screen, "WearSelected");
                 break;
             case "closed":

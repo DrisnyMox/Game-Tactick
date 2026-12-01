@@ -12,7 +12,7 @@ using UnityEngine.AI;
 ///    или ближайший враг; выбор обновляется раз в targetCheckInterval;
 ///  * не видит цель - идёт по NavMesh арены к тому месту, где видел её последний раз, бегом;
 ///    не видит дольше chaseMemory - идёт прямо к ней;
-///  * видит и цель дальше keepDistance - идёт к ней с поднятой винтовкой и стреляет;
+///  * видит и цель дальше BotKeepDistance ствола - идёт к ней с поднятым стволом и стреляет с BotFireDistance;
 ///  * видит и цель ближе - стоит и шагает вбок, меняя сторону; совсем близко - отходит;
 ///  * стреляет очередями после задержки реакции, прицел плавно гуляет вокруг груди цели на spreadDegrees;
 ///  * упёрся в уступ (хочет идти, а стоит на месте) - прыгает;
@@ -35,9 +35,6 @@ public class ShooterBot : MonoBehaviour
     [Tooltip("Сколько секунд бот идёт туда, где видел цель последний раз, прежде чем идти прямо к ней")]
     [SerializeField] float chaseMemory = 4f;
     [SerializeField] float viewDistance = 70f;
-    [SerializeField] float fireDistance = 55f;
-    [Tooltip("Ближе этого бот к цели не подходит, а шагает вбок")]
-    [SerializeField] float keepDistance = 14f;
     [Tooltip("Сколько секунд бот видит цель, прежде чем начать стрелять")]
     [SerializeField] float reactionTime = 0.6f;
     [Tooltip("Насколько гуляет прицел вокруг груди цели, градусы")]
@@ -239,7 +236,7 @@ public class ShooterBot : MonoBehaviour
         shooter.AimInput = Time.time - lastSeenTime <= aimMemory;
 
         // Огонь очередями
-        bool canFire = sees && distance <= fireDistance && Time.time >= nextBurst;
+        bool canFire = sees && distance <= shooter.Weapon.BotFireDistance && Time.time >= nextBurst;
         if (canFire && Time.time >= burstEnd && burstEnd < nextBurst)
             burstEnd = Time.time + Random.Range(burstTime.x, burstTime.y);
         bool firing = canFire && Time.time < burstEnd;
@@ -250,6 +247,7 @@ public class ShooterBot : MonoBehaviour
 
         // Движение
         Vector3 move;
+        float keepDistance = shooter.Weapon.BotKeepDistance;
         if (sees && distance < keepDistance)
         {
             if (Time.time >= nextStrafeFlip)

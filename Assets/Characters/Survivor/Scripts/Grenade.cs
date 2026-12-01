@@ -7,12 +7,16 @@ using UnityEngine;
 /// (CharacterHealth.OnBlast): уничтоженный падает рэгдоллом, уцелевший тоже, а потом встаёт.
 /// Взрыв шумит (Noise), рейдеры идут проверить. Свои гранаты союзников не задевают, бросившего — задевают.
 /// Бросает GrenadeThrower, префаб собирает Tools/Unity/SetupGrenade.cs.
+/// Снаряд гранатомёта (SunLauncherShell, Tools/Unity/SetupSunLauncher.cs) — тот же компонент со взрывом от удара
+/// (explodeOnImpact): его пускает SurvivorShooter из дула ствола с ShooterWeapon.Projectile.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class Grenade : MonoBehaviour
 {
-    [Tooltip("Через сколько секунд после броска взрыв")]
+    [Tooltip("Через сколько секунд после броска взрыв (у снаряда со взрывом от удара — если он ни во что не попал)")]
     [SerializeField] float fuseTime = 3f;
+    [Tooltip("Снаряд гранатомёта: взрыв от первого удара обо что угодно, без отскока и стука")]
+    [SerializeField] bool explodeOnImpact;
     [Tooltip("Прибавка скорости для обломка базовой массы в центре взрыва, м/с. Импульс линейно спадает до нуля на blastRadius")]
     [Min(0f)] [SerializeField] float fragmentBlastSpeed = 13f;
     [Tooltip("Базовая масса обломка, кг. Удвоение значения удваивает импульс. Импульс тела другой массы — как масса в степени 2/3 (площадь). Ноль отключает отбрасывание обломков. Порог разрушения задаётся отдельно.")]
@@ -100,7 +104,9 @@ public class Grenade : MonoBehaviour
         foreach (var collider in ownerColliders)
             Physics.IgnoreCollision(own, collider);
         body3d.linearVelocity = velocity;
-        body3d.angularVelocity = Random.insideUnitSphere * 10f;
+        // Снаряд летит не кувыркаясь, гранату бросок закручивает
+        if (!explodeOnImpact)
+            body3d.angularVelocity = Random.insideUnitSphere * 10f;
         explodeTime = Time.time + fuseTime;
     }
 
@@ -108,6 +114,12 @@ public class Grenade : MonoBehaviour
     // а не отскакивает и не катится по уклону. Шар в PhysX катится без трения качения, торможение его останавливает
     void OnCollisionEnter(Collision collision)
     {
+        if (explodeOnImpact)
+        {
+            if (explodedAt < 0f)
+                Explode();
+            return;
+        }
         PlayImpact(collision);
         // Удар о другую гранату или кость рэгдолла — не земля
         if (landed || collision.rigidbody != null)

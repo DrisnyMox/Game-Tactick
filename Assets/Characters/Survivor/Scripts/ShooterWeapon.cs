@@ -2,13 +2,20 @@
 using UnityEngine.Serialization;
 
 /// <summary>
-/// Винтовка выжившего: точки на модели и эффекты выстрела.
-/// Стрельбу ведёт SurvivorShooter, а этот компонент только показывает выстрел: вспышку у дула, свет, гильзу и звук.
-/// Префаб собирает Tools/Unity/SetupSurvivorShooter.cs из винтовки Invector (точки, частицы, звук),
-/// а модель ScrapRifle вместо модели Invector ставит Tools/Unity/SetupScrapRifle.cs.
+/// Ствол выжившего: свойства ствола (магазин, темп, урон и его спад с дальностью, отдача, ход), точки на модели
+/// и эффекты выстрела. Стрельбу ведёт SurvivorShooter по свойствам надетого ствола, а этот компонент показывает
+/// выстрел: вспышку у дула, свет, гильзу и звук. Цвет качества ствола красит места под него (шейдер
+/// Game Tactick/Gear, маска — Tools/Blender/quality_mask.py), как у частей снаряжения.
+/// Префаб ScrapRifle собирает Tools/Unity/SetupSurvivorShooter.cs из винтовки Invector (точки, частицы, звук),
+/// модель ставит Tools/Unity/SetupScrapRifle.cs; NomadCarbine — Tools/Unity/SetupNomadCarbine.cs из ScrapRifle,
+/// гранатомёт SunLauncher — Tools/Unity/SetupSunLauncher.cs. Ствол со снарядом (projectile) стреляет не пулей-лучом,
+/// а снарядом со взрывом (Grenade), урон и спад урона ему не нужны.
+/// Имя префаба — имя ствола в снаряжении (Gear.Model).
 /// </summary>
 public class ShooterWeapon : MonoBehaviour
 {
+    static readonly int QualityColorId = Shader.PropertyToID("_QualityColor");
+
     [Tooltip("Точка дула: от неё летит пуля")]
     [FormerlySerializedAs("Muzzle")]
     [SerializeField] Transform muzzle;
@@ -17,38 +24,152 @@ public class ShooterWeapon : MonoBehaviour
     [FormerlySerializedAs("LeftHandGrip")]
     [SerializeField] Transform leftHandGrip;
 
+    [Tooltip("Допустимый доворот левой ключицы, если рука не достаёт до цевья")]
+    [SerializeField, Range(0f, 45f)] float maxSupportShoulderAngle;
+
+    [Tooltip("Сдвиг оружия при упоре в открытое плечо, в локальных осях ствола")]
+    [SerializeField] Vector3 bareShoulderOffset;
+    [Tooltip("Поворот локтя вокруг оси от правого плеча до запястья при упоре без наплечника")]
+    [SerializeField, Range(-90f, 90f)] float bareShoulderElbowAngle;
+
     [Tooltip("Положение и поворот кости правой кисти на пистолетной рукояти: туда SurvivorShooter переносит кисть")]
     [SerializeField] Transform rightHandGrip;
 
     [Tooltip("Вспышка и дым у дула: перезапускаются на каждый выстрел")]
     [SerializeField] ParticleSystem[] muzzleParticles;
 
-    [Tooltip("Гильза: одна частица на выстрел")]
+    [Tooltip("Гильза: одна частица на выстрел. Пусто — гильз нет (у гранатомёта они остаются в барабане)")]
     [SerializeField] ParticleSystem shellParticles;
 
     [SerializeField] Light flashLight;
     [SerializeField] float flashTime = 0.04f;
     [SerializeField] AudioSource audioSource;
     [SerializeField] AudioClip fireClip;
+    [Tooltip("Ещё варианты звука выстрела: каждый выстрел берёт случайный из fireClip и этих, иначе очередь звучит " +
+             "одной записью по кругу")]
+    [SerializeField] AudioClip[] fireVariants = System.Array.Empty<AudioClip>();
+    [Tooltip("Исключать предыдущий вариант при выборе звука следующего выстрела")]
+    [SerializeField] bool avoidRepeatFireClip;
+    [Tooltip("Каждый выстрел звучит выше или ниже на случайную долю до этой: у очереди нет двух одинаковых выстрелов")]
+    [Range(0f, 0.1f)] [SerializeField] float firePitchJitter = 0.04f;
+    [Tooltip("Отзвук выстрела на открытом месте (раскат), длиннее самого выстрела. Играет одним голосом, после " +
+             "последнего выстрела звучит до конца. Без него — только fireClip (ScrapRifle: запись Invector короткая)")]
+    [SerializeField] AudioClip fireTailClip;
+    [Tooltip("Отрезок отзвука, где раскат громче всего, с: в очереди каждый выстрел переводит отзвук в случайное место " +
+             "этого отрезка, и раскат держится ровно")]
+    [SerializeField] float fireTailHoldFrom = 0.12f;
+    [SerializeField] float fireTailHoldTo = 0.3f;
     [SerializeField] AudioClip reloadClip;
     [SerializeField] AudioClip emptyClip;
 
+    [Header("Стрельба")]
+    [SerializeField] int magazineSize = 30;
+    [SerializeField] float fireInterval = 0.1f;
+    [SerializeField] float reloadTime = 2.6f;
+    [SerializeField] float range = 200f;
+    [Tooltip("Урон одной пули вблизи (CharacterHealth умножает его при попадании в голову)")]
+    [SerializeField] float damage = 20f;
+    [Tooltip("С этой дальности урон пули начинает падать, м")]
+    [SerializeField] float falloffStart = 200f;
+    [Tooltip("К этой дальности урон падает до доли farDamageShare и дальше не меняется, м")]
+    [SerializeField] float falloffEnd = 200f;
+    [Range(0f, 1f)] [SerializeField] float farDamageShare = 1f;
+    [Tooltip("Толчок телам с Rigidbody от попадания")]
+    [SerializeField] float hitImpulse = 4f;
+
+    [Header("Снаряд (гранатомёт)")]
+    [Tooltip("Снаряд вместо пули: летит дугой из дула в точку под прицелом и взрывается от удара. " +
+             "Пусто — пуля-луч с уроном damage")]
+    [SerializeField] Grenade projectile;
+    [Tooltip("Скорость снаряда при вылете, м/с: от неё дуга и дальность (дальше v²/g снаряд не долетает)")]
+    [SerializeField] float projectileSpeed = 40f;
+
+    [Header("Отдача")]
+    [Tooltip("Камера игрока уходит вверх на столько градусов за выстрел")]
+    [SerializeField] float recoilPitch = 0.3f;
+    [Tooltip("И вбок на случайный угол до стольких градусов")]
+    [SerializeField] float recoilYaw = 0.08f;
+    [Tooltip("Корпус со стволом вздрагивает вверх на столько градусов за выстрел (виден и у ботов)")]
+    [SerializeField] float kickAngle = 2.5f;
+
+    [Header("Ход")]
+    [Tooltip("Скорость шага с прицелом, м/с")]
+    [SerializeField] float aimMoveSpeed = 1.8f;
+    [Tooltip("Множитель скорости шага и бега без прицела: лёгкий ствол — быстрее")]
+    [SerializeField] float moveSpeedScale = 1f;
+
+    [Header("Бот с этим стволом")]
+    [Tooltip("Дальше этого бот не стреляет, м")]
+    [SerializeField] float botFireDistance = 55f;
+    [Tooltip("Ближе этого бот не подходит, а ходит боком, м")]
+    [SerializeField] float botKeepDistance = 14f;
+
     float flashUntil;
+    float lastShotTime = float.NegativeInfinity;
+    int lastFireClipIndex = -1;
+    MeshRenderer[] renderers;
+    float basePitch;
+    MaterialPropertyBlock block;
 
     public Transform Muzzle => muzzle;
     public Transform LeftHandGrip => leftHandGrip;
+    public float MaxSupportShoulderAngle => maxSupportShoulderAngle;
+    public Vector3 BareShoulderOffset => bareShoulderOffset;
+    public float BareShoulderElbowAngle => bareShoulderElbowAngle;
     public Transform RightHandGrip => rightHandGrip;
     public AudioSource Audio => audioSource;
+
+    public int MagazineSize => magazineSize;
+    public float FireInterval => fireInterval;
+    public float ReloadTime => reloadTime;
+    public float Range => range;
+    public float HitImpulse => hitImpulse;
+    /// <summary>Снаряд гранатомёта; null — ствол стреляет пулей</summary>
+    public Grenade Projectile => projectile;
+    public float ProjectileSpeed => projectileSpeed;
+    public float RecoilPitch => recoilPitch;
+    public float RecoilYaw => recoilYaw;
+    public float KickAngle => kickAngle;
+    public float AimMoveSpeed => aimMoveSpeed;
+    public float MoveSpeedScale => moveSpeedScale;
+    public float BotFireDistance => botFireDistance;
+    public float BotKeepDistance => botKeepDistance;
+
+    /// <summary>Урон пули на этой дальности: полный до falloffStart, к falloffEnd падает до доли farDamageShare</summary>
+    public float DamageAt(float distance)
+    {
+        float t = falloffEnd > falloffStart ? Mathf.Clamp01((distance - falloffStart) / (falloffEnd - falloffStart)) : 0f;
+        return damage * Mathf.Lerp(1f, farDamageShare, t);
+    }
 
     void Awake()
     {
         flashLight.enabled = false;
+        // Только модель: частицы выстрела не красятся
+        renderers = GetComponentsInChildren<MeshRenderer>(true);
+        block = new MaterialPropertyBlock();
+        basePitch = audioSource.pitch;
+        audioSource.clip = fireTailClip;
     }
 
     void Update()
     {
         if (flashLight.enabled && Time.time >= flashUntil)
             flashLight.enabled = false;
+    }
+
+    /// <summary>
+    /// Цвет качества ствола: им шейдер Game Tactick/Gear красит места под него по маске. У ствола без маски
+    /// (материал URP Lit) цвет ни на что не влияет
+    /// </summary>
+    public void Paint(Color qualityColor)
+    {
+        foreach (var r in renderers)
+        {
+            r.GetPropertyBlock(block);
+            block.SetColor(QualityColorId, qualityColor);
+            r.SetPropertyBlock(block);
+        }
     }
 
     public void PlayShot()
@@ -58,19 +179,47 @@ public class ShooterWeapon : MonoBehaviour
             particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             particles.Play(true);
         }
-        shellParticles.Emit(1);
+        if (shellParticles != null)
+            shellParticles.Emit(1);
         flashLight.enabled = true;
         flashUntil = Time.time + flashTime;
-        audioSource.PlayOneShot(fireClip);
+        int clipCount = fireVariants.Length + 1;
+        bool skipLast = avoidRepeatFireClip && clipCount > 1 && lastFireClipIndex >= 0;
+        int pick = Random.Range(0, skipLast ? clipCount - 1 : clipCount);
+        if (skipLast && pick >= lastFireClipIndex)
+            pick++;
+        lastFireClipIndex = pick;
+        // Высота звука — у всего AudioSource: хвост прошлого выстрела тоже чуть сдвигается, на слух это незаметно
+        audioSource.pitch = basePitch * (1f + Random.Range(-firePitchJitter, firePitchJitter));
+        audioSource.PlayOneShot(pick == 0 ? fireClip : fireVariants[pick - 1]);
+        PlayTail();
+    }
+
+    // Отзвук — основной клип AudioSource, один голос на ствол: каждый PlayOneShot занимал бы свой, а у длинного
+    // отзвука при темпе 0,07 с их набралось бы два десятка. Отдельный выстрел начинает отзвук с начала, с тишиной
+    // до раската. В очереди отзвук не перезапускается: одни и те же первые доли секунды 14 раз в секунду звучат
+    // металлическим дребезгом. Вместо этого он переходит в случайное место громкого отрезка
+    void PlayTail()
+    {
+        if (fireTailClip == null)
+            return;
+        float since = Time.time - lastShotTime;
+        lastShotTime = Time.time;
+        if (!audioSource.isPlaying || since > fireTailHoldTo)
+            audioSource.Play();
+        else if (audioSource.time > fireTailHoldFrom)
+            audioSource.time = Random.Range(fireTailHoldFrom, fireTailHoldTo);
     }
 
     public void PlayReload()
     {
+        audioSource.pitch = basePitch;
         audioSource.PlayOneShot(reloadClip);
     }
 
     public void PlayEmpty()
     {
+        audioSource.pitch = basePitch;
         audioSource.PlayOneShot(emptyClip);
     }
 }

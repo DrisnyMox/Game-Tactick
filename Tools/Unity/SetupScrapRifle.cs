@@ -4,12 +4,12 @@ using System.Text;
 using UnityEditor;
 using UnityEngine;
 
-// Ставит модель ScrapRifle (винтовка из металлолома под лор) в префаб SurvivorRifle вместо модели Invector.
-// Запускать после SetupSurvivorShooter.cs: тот собирает SurvivorRifle заново из винтовки Invector.
+// Ставит модель ScrapRifle (винтовка из металлолома под лор) в префаб ScrapRifle вместо модели Invector.
+// Запускать после SetupSurvivorShooter.cs: тот собирает ScrapRifle.prefab заново из винтовки Invector. Следом — SetupNomadCarbine.cs.
 //  1. достаёт вшитые в FBX текстуры и собирает материал URP Lit, как ExtractSurvivorRiggedTextures.cs:
 //     металл и шероховатость в FBX отдельными картинками, а URP Lit ждёт одну (металл в красном, гладкость в альфе);
 //  2. текстуры в FBX 4096, для WebGL импорт ограничен 1024: оружие на экране мелкое;
-//  3. в SurvivorRifle у Model убирает меш Invector и ставит ScrapRifle дочерним объектом.
+//  3. в ScrapRifle.prefab у Model убирает меш Invector и ставит ScrapRifle дочерним объектом.
 //     Точки muzzle, leftHandIK, AimReference, частицы и свет остаются прежними, поэтому положение винтовки
 //     в руке (SurvivorShooter.weaponLocalPosition) пересчитывать не надо: новая модель подогнана под старую;
 //  4. считает хват кистей: точки rightHandIK (новая) и leftHandIK на Model хранят положение и поворот кости кисти,
@@ -26,7 +26,7 @@ public static class SetupScrapRifle
     const string TexturesFolder = Folder + "ScrapRifle_Textures";
     const string BaseName = "texture_pbr_20250901";
     const string MaterialPath = Folder + "ScrapRifle.mat";
-    const string RiflePath = Folder + "SurvivorRifle.prefab";
+    const string RiflePath = Folder + "ScrapRifle.prefab";
     const int MaxTextureSize = 1024;
     const string PlayerPath = "Assets/Characters/Survivor/PlayerSurvivor.prefab";
     const string PosesPath = "Assets/ThirdParty/Invector/Shooter/3DModels/Animations/Shooter_UpperBodyPoses.fbx";

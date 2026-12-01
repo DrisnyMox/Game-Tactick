@@ -96,12 +96,10 @@ public static class SetupHitFeedback
         so.FindProperty("hitMarkerClip").objectReferenceValue = Clip("HitMarker");
         so.FindProperty("headshotMarkerClip").objectReferenceValue = Clip("HitMarkerHead");
         so.FindProperty("killMarkerClip").objectReferenceValue = Clip("HitMarkerKill");
-        // Отдача: камера плавно уходит вверх на 0,3° за выстрел и возвращается; при очереди уходит ~на 0,7°
-        so.FindProperty("recoilPitch").floatValue = 0.3f;
-        so.FindProperty("recoilYaw").floatValue = 0.08f;
+        // Отдача: камера плавно уходит вверх и возвращается. На сколько за выстрел — свойство ствола (ShooterWeapon:
+        // у ScrapRifle 0,3° вверх, при очереди камера уходит ~на 0,7°)
         so.FindProperty("recoilRise").floatValue = 30f;
         so.FindProperty("recoilReturn").floatValue = 6f;
-        so.FindProperty("kickAngle").floatValue = 2.5f;
         so.ApplyModifiedPropertiesWithoutUndo();
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         PrefabUtility.UnloadPrefabContents(root);

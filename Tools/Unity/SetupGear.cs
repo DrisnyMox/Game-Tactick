@@ -141,6 +141,8 @@ public static class SetupGear
         {
             var item = list.GetArrayElementAtIndex(i);
             item.FindPropertyRelative("renderer").objectReferenceValue = pieces[i].renderer;
+            // У Nomad на правом плече накидка, у Atlantis — пластина. Наплечник Sun находится слева.
+            item.FindPropertyRelative("coversRightShoulder").boolValue = pieces[i].renderer.name is "NomadChest" or "AtlantisChest";
             var verts = item.FindPropertyRelative("hiddenVertices");
             verts.arraySize = pieces[i].hidden.Length;
             for (int k = 0; k < pieces[i].hidden.Length; k++)
