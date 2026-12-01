@@ -68,7 +68,7 @@
       }
     },
     "com.unity.cloud.gltfast": {
-      "version": "6.20.0",
+      "version": "6.21.0",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -99,7 +99,7 @@
       }
     },
     "com.unity.dt.app-ui": {
-      "version": "2.3.0",
+      "version": "2.3.2",
       "depth": 1,
       "source": "registry",
       "dependencies": {
@@ -233,7 +233,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.settings-manager": {
-      "version": "2.1.1",
+      "version": "2.1.2",
       "depth": 1,
       "source": "registry",
       "dependencies": {},
