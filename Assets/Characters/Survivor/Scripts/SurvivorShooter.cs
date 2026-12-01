@@ -116,6 +116,7 @@ public class SurvivorShooter : MonoBehaviour
     Transform leftThigh, leftShin, leftFoot, rightThigh, rightShin, rightFoot;
     float groundLoad;
     float heavyRunWeight;
+    readonly HeavyWeaponInertia carryInertia = new();
     ThirdPersonController controller;
     StarterAssetsInputs input;
     CharacterHealth health;
@@ -392,6 +393,7 @@ public class SurvivorShooter : MonoBehaviour
             if (Vector3.Dot(toTarget, look) > MinAimFixDistance)
                 facing = Quaternion.LookRotation(Vector3.Slerp(carry, toTarget.normalized, aimWeight), transform.up);
         }
+        carryInertia.Apply(transform, aimWeight, Time.deltaTime, ref wrist, ref facing);
         root.rotation = facing * Quaternion.Euler(-kick, 0f, 0f) * Quaternion.Inverse(localBarrel);
         root.position += wrist - weapon.RightHandGrip.position;
     }
@@ -412,10 +414,15 @@ public class SurvivorShooter : MonoBehaviour
         rightFoot.rotation = rightRotation;
     }
 
+    void OnDisable() => carryInertia.Reset();
+
     void LateUpdate()
     {
         if (health.KnockedDown)
+        {
+            carryInertia.Reset();
             return;
+        }
         // Винтовку держит кисть из анимации: её положение задаёт, куда смотрит ствол. Прошлый кадр сдвинул
         // кисть на рукоять (ниже), поэтому винтовку снова ставим по кисти из анимации этого кадра
         float bareAim = wornGear != null && wornGear.RightShoulderCovered ? 0f : aimWeight;
@@ -539,6 +546,8 @@ public class SurvivorShooter : MonoBehaviour
                    ?? throw new System.ArgumentException($"{name}: нет ствола {model} в arsenal (Tools/Unity/SetupNomadCarbine.cs)");
         if (weapon != null && weapon != next)
             weapon.gameObject.SetActive(false);
+        if (weapon != next)
+            carryInertia.Reset();
         weapon = next;
         weapon.gameObject.SetActive(true);
         weapon.Paint(qualityColor);
