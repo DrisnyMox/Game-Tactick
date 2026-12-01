@@ -14,8 +14,11 @@ using UnityEngine.InputSystem;
 ///    правую кисть на пистолетную рукоять, а левую на цевьё, с поворотом кисти из точек rightHandIK и leftHandIK;
 ///  * верх тела играет позы Invector на слое аниматора "Rifle", параметр Aiming переключает "держит" и "целится";
 ///  * при прицеливании персонаж поворачивается туда же, куда камера, а грудь наклоняется за камерой вверх и вниз;
-///  * пуля - луч из центра экрана; если между дулом и целью что-то есть, попадает в это;
-///  * камера при прицеливании подъезжает к плечу через CinemachineThirdPersonFollow.
+///  * пуля - луч из центра экрана; если между дулом и целью что-то есть, попадает в это. Гранатомёт
+///    (ShooterWeapon.Projectile) вместо пули пускает из дула снаряд дугой в ту же точку;
+///  * камера при прицеливании подъезжает к плечу через CinemachineThirdPersonFollow;
+///  * стволов несколько (arsenal), в руках один: магазин, темп, урон, отдача и ход берутся у него (ShooterWeapon).
+///    Какой ствол в руках, решает снаряжение (Gear.Dress, слот Weapon) или RaidDirector у рейдера (SetWeapon).
 /// Ввод как у StarterAssetsInputs: действия Aim, Fire, Reload в StarterAssets.inputactions,
 /// PlayerInput присылает их сообщениями OnAim, OnFire, OnReload и они ложатся в свойства AimInput, FireInput, ReloadInput.
 /// У бота (botControlled) свойства ввода и AimTarget ставит ShooterBot, а пуля летит из глаз в AimTarget.
@@ -51,19 +54,16 @@ public class SurvivorShooter : MonoBehaviour
              "в центр экрана, камеру к плечу не двигает и ничего не рисует на экране")]
     [SerializeField] bool botControlled;
 
-    [Header("Винтовка")]
+    [Header("Ствол")]
+    [Tooltip("Ствол в руках с начала (бесплатный ScrapRifle). Магазин, темп, урон, отдача и ход — свойства ствола (ShooterWeapon)")]
     [SerializeField] ShooterWeapon weaponPrefab;
-    [Tooltip("Положение винтовки относительно кости правой кисти")]
+    [Tooltip("Все стволы, которые можно взять в руки (SetWeapon выбирает по имени префаба). " +
+             "Каждый висит в правой кисти выключенным, в руках включён один")]
+    [SerializeField] ShooterWeapon[] arsenal;
+    [Tooltip("Положение ствола относительно кости правой кисти. Пистолетная рукоять и линия ствола у всех стволов " +
+             "в префабе на одном месте, поэтому положение одно на всех")]
     [SerializeField] Vector3 weaponLocalPosition;
     [SerializeField] Vector3 weaponLocalEuler;
-    [SerializeField] int magazineSize = 30;
-    [SerializeField] float fireInterval = 0.1f;
-    [SerializeField] float reloadTime = 2.6f;
-    [SerializeField] float range = 200f;
-    [Tooltip("Урон одной пули (CharacterHealth умножает его при попадании в голову)")]
-    [SerializeField] float damage = 20f;
-    [Tooltip("Толчок телам с Rigidbody от попадания")]
-    [SerializeField] float hitImpulse = 4f;
     [SerializeField] LayerMask hitLayers = ~0;
 
     [Header("Попадание")]
@@ -91,22 +91,15 @@ public class SurvivorShooter : MonoBehaviour
     [Tooltip("Сколько секунд видна отметка попадания")]
     [SerializeField] float markerTime = 0.25f;
 
-    [Header("Отдача")]
-    [Tooltip("Камера игрока уходит вверх на столько градусов за выстрел")]
-    [SerializeField] float recoilPitch = 0.3f;
-    [Tooltip("И вбок на случайный угол до стольких градусов")]
-    [SerializeField] float recoilYaw = 0.08f;
+    [Header("Отдача (на сколько за выстрел — свойство ствола)")]
     [Tooltip("Как быстро камера доходит до толчка отдачи (1/с): больше - резче")]
     [SerializeField] float recoilRise = 30f;
     [Tooltip("Как быстро камера возвращается назад после выстрелов (1/с)")]
     [SerializeField] float recoilReturn = 6f;
-    [Tooltip("Корпус с винтовкой вздрагивает вверх на столько градусов за выстрел (виден и у ботов)")]
-    [SerializeField] float kickAngle = 2.5f;
     [Tooltip("Как быстро корпус возвращается после выстрела (1/с)")]
     [SerializeField] float kickRecovery = 18f;
 
     [Header("Прицеливание")]
-    [SerializeField] float aimMoveSpeed = 1.8f;
     [Tooltip("Насколько быстро поднимается винтовка и подъезжает камера (1/с)")]
     [SerializeField] float aimBlendSpeed = 8f;
     [Tooltip("Доля наклона к камере на кости Spine, остаток идёт на Chest")]
@@ -122,14 +115,19 @@ public class SurvivorShooter : MonoBehaviour
     ThirdPersonController controller;
     StarterAssetsInputs input;
     CharacterHealth health;
+    WornGear wornGear;
     Transform cam;
     Transform eye;
     ShooterWeapon weapon;
-    Transform spine, chest, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand;
+    ShooterWeapon[] weapons;
+    // Большой магазин: размер магазина ствола умножается на это
+    float magazineScale = 1f;
+    Transform spine, chest, leftShoulder, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand;
     Quaternion weaponLocalRotation;
     Collider[] ownColliders;
 
     float defaultMoveSpeed;
+    float defaultSprintSpeed;
     float defaultCameraDistance;
     Vector3 defaultShoulderOffset;
     float defaultCameraSide;
@@ -142,7 +140,7 @@ public class SurvivorShooter : MonoBehaviour
     int ammo;
     float nextShotTime;
     float reloadEndTime = -1f;
-    // Текущий вздрог корпуса от выстрелов, градусы: растёт на kickAngle за выстрел и гаснет
+    // Текущий вздрог корпуса от выстрелов, градусы: растёт на kickAngle ствола за выстрел и гаснет
     float kick;
     // Отдача камеры, градусы (x - вверх-вниз, y - вбок): куда она тянет и сколько уже приложено к камере.
     // Цель растёт с каждым выстрелом и гаснет к нулю, приложенное догоняет цель - камера плавно уходит и возвращается
@@ -158,16 +156,20 @@ public class SurvivorShooter : MonoBehaviour
     /// и в бою на арене
     /// </summary>
     public IAmmoReserve Reserve { get; set; }
-    /// <summary>Сколько патронов в магазине (большой магазин — больше). Новый размер — магазин полный</summary>
-    public int MagazineSize
+    /// <summary>Сколько патронов в магазине ствола в руках (с большим магазином — больше)</summary>
+    public int MagazineSize => Mathf.RoundToInt(weapon.MagazineSize * magazineScale);
+    /// <summary>Во сколько раз больше магазин любого ствола (большой магазин). Новый размер — магазин полный</summary>
+    public float MagazineScale
     {
-        get => magazineSize;
+        get => magazineScale;
         set
         {
-            magazineSize = value;
+            magazineScale = value;
             Refill();
         }
     }
+    /// <summary>Ствол в руках</summary>
+    public ShooterWeapon Weapon => weapon;
     public bool Reloading => reloadEndTime >= 0f;
     public bool BotControlled => botControlled;
     /// <summary>Точка у глаз персонажа: из неё целится бот</summary>
@@ -189,12 +191,14 @@ public class SurvivorShooter : MonoBehaviour
         controller = GetComponent<ThirdPersonController>();
         input = GetComponent<StarterAssetsInputs>();
         health = GetComponent<CharacterHealth>();
+        wornGear = GetComponent<WornGear>();
         hud = new ShooterHud(this, health);
         ownColliders = GetComponentsInChildren<Collider>(true);
         eye = controller.CinemachineCameraTarget.transform;
 
         spine = animator.GetBoneTransform(HumanBodyBones.Spine);
         chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+        leftShoulder = animator.GetBoneTransform(HumanBodyBones.LeftShoulder);
         leftUpperArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
         leftLowerArm = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
         leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
@@ -202,20 +206,31 @@ public class SurvivorShooter : MonoBehaviour
         rightUpperArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
         rightLowerArm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
         rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-        weapon = Instantiate(weaponPrefab, rightHand);
         weaponLocalRotation = Quaternion.Euler(weaponLocalEuler);
-        weapon.transform.SetLocalPositionAndRotation(weaponLocalPosition, weaponLocalRotation);
+        // Все стволы сразу в кисти, выключенные: смена ствола только переключает их. Окно снаряжения
+        // (OutfitPreview) переводит отрисовщики игрока на свой слой, пока открыто, и включает и выключает их же
+        weapons = new ShooterWeapon[arsenal.Length];
+        for (int i = 0; i < arsenal.Length; i++)
+        {
+            var w = Instantiate(arsenal[i], rightHand);
+            w.name = arsenal[i].name;
+            w.transform.SetLocalPositionAndRotation(weaponLocalPosition, weaponLocalRotation);
+            w.gameObject.SetActive(false);
+            if (botControlled)
+            {
+                // Чужой выстрел слышно с той стороны, где стреляют, и тише издалека
+                w.Audio.spatialBlend = 1f;
+                w.Audio.minDistance = 4f;
+            }
+            weapons[i] = w;
+        }
 
         defaultMoveSpeed = controller.MoveSpeed;
-        ammo = magazineSize;
+        defaultSprintSpeed = controller.SprintSpeed;
+        SetWeapon(weaponPrefab.name, Color.white);
 
         if (botControlled)
-        {
-            // Чужой выстрел слышно с той стороны, где стреляют, и тише издалека
-            weapon.Audio.spatialBlend = 1f;
-            weapon.Audio.minDistance = 4f;
             return;
-        }
 
         // У игрока камера обязательна: её ставит Tools/Unity/SetupSurvivorShooter.cs
         defaultCameraDistance = followCamera.CameraDistance;
@@ -247,13 +262,13 @@ public class SurvivorShooter : MonoBehaviour
         if (Reloading && Time.time >= reloadEndTime)
         {
             reloadEndTime = -1f;
-            int need = magazineSize - ammo;
+            int need = MagazineSize - ammo;
             ammo += Reserve == null ? need : Reserve.TakeAmmo(need);
         }
         if (ReloadInput)
         {
             ReloadInput = false;
-            if (!Reloading && ammo < magazineSize && HasReserve)
+            if (!Reloading && ammo < MagazineSize && HasReserve)
                 StartReload();
         }
 
@@ -262,7 +277,8 @@ public class SurvivorShooter : MonoBehaviour
 
         if (aiming)
             input.sprint = false;
-        controller.MoveSpeed = aiming ? aimMoveSpeed : defaultMoveSpeed;
+        controller.MoveSpeed = aiming ? weapon.AimMoveSpeed : defaultMoveSpeed * weapon.MoveSpeedScale;
+        controller.SprintSpeed = defaultSprintSpeed * weapon.MoveSpeedScale;
 
         // Персонаж смотрит туда же, куда целится (игрок - куда камера). ThirdPersonController выше в этом кадре
         // повернул его по ходу движения, поэтому угол хранится здесь, догоняет прицел и ставится целиком,
@@ -287,7 +303,7 @@ public class SurvivorShooter : MonoBehaviour
         // Огонь только когда винтовка уже у плеча, иначе пуля летит из опущенного ствола
         if (fireHeld && aimWeight > 0.9f && Time.time >= nextShotTime && !Reloading)
         {
-            nextShotTime = Time.time + fireInterval;
+            nextShotTime = Time.time + weapon.FireInterval;
             if (ammo > 0)
                 Shoot();
             else
@@ -302,7 +318,7 @@ public class SurvivorShooter : MonoBehaviour
         {
             ApplyCameraRecoil();
             aimedCharacter = null;
-            if (aiming && Raycast(cam.position, cam.forward, range, out var aimed, true))
+            if (aiming && Raycast(cam.position, cam.forward, weapon.Range, out var aimed, true))
             {
                 var character = aimed.collider.GetComponentInParent<CharacterHealth>();
                 if (character != null && !character.IsDead)
@@ -351,7 +367,9 @@ public class SurvivorShooter : MonoBehaviour
             return;
         // Винтовку держит кисть из анимации: её положение задаёт, куда смотрит ствол. Прошлый кадр сдвинул
         // кисть на рукоять (ниже), поэтому винтовку снова ставим по кисти из анимации этого кадра
-        weapon.transform.SetLocalPositionAndRotation(weaponLocalPosition, weaponLocalRotation);
+        float bareAim = wornGear != null && wornGear.RightShoulderCovered ? 0f : aimWeight;
+        var mountPosition = weaponLocalPosition + weaponLocalRotation * (weapon.BareShoulderOffset * bareAim);
+        weapon.transform.SetLocalPositionAndRotation(mountPosition, weaponLocalRotation);
         var look = AimDirection();
 
         if (aimWeight > 0f)
@@ -384,13 +402,23 @@ public class SurvivorShooter : MonoBehaviour
         // Винтовка уже стоит где надо, кисть переносится на рукоять (точка rightHandIK), а винтовка остаётся на месте
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
         TwoBoneIK.Solve(rightUpperArm, rightLowerArm, rightHand, weapon.RightHandGrip.position, 1f);
-        rightHand.rotation = weapon.RightHandGrip.rotation;
+        var rightGripRotation = weapon.RightHandGrip.rotation;
+        float elbowAngle = weapon.BareShoulderElbowAngle * bareAim;
+        if (elbowAngle != 0f)
+        {
+            // Меняется плоскость сгиба руки. Запястье остаётся на рукояти, дельта плеча подходит к затыльнику.
+            var shoulderToWrist = rightHand.position - rightUpperArm.position;
+            rightUpperArm.rotation = Quaternion.AngleAxis(elbowAngle, shoulderToWrist) * rightUpperArm.rotation;
+        }
+        rightHand.rotation = rightGripRotation;
         weapon.transform.SetPositionAndRotation(weaponPosition, weaponRotation);
 
         // Во время перезарядки левая рука работает по анимации Reload_Rifle
         float gripWeight = Reloading ? 0f : 1f;
         if (gripWeight > 0f)
         {
+            if (weapon.MaxSupportShoulderAngle > 0f)
+                ReachWithShoulder(weapon.LeftHandGrip.position, weapon.MaxSupportShoulderAngle);
             TwoBoneIK.Solve(leftUpperArm, leftLowerArm, leftHand, weapon.LeftHandGrip.position, gripWeight);
             // Поворот кисти из анимации подходит под цевьё Invector, а не под эту винтовку.
             // Точка leftHandIK хранит и поворот кисти: ладонь снизу, пальцы обхватывают цевьё
@@ -398,17 +426,52 @@ public class SurvivorShooter : MonoBehaviour
         }
     }
 
+    void ReachWithShoulder(Vector3 grip, float maxAngle)
+    {
+        // Оставляем небольшой сгиб локтя. Длины берём из текущей позы Humanoid.
+        float reach = Vector3.Distance(leftUpperArm.position, leftLowerArm.position)
+                    + Vector3.Distance(leftLowerArm.position, leftHand.position) - 0.006f;
+        if ((grip - leftUpperArm.position).sqrMagnitude <= reach * reach)
+            return;
+
+        var clavicle = leftUpperArm.position - leftShoulder.position;
+        var toGrip = grip - leftShoulder.position;
+        // Угол между ключицей и направлением на рукоять, при котором рука уже достаёт.
+        float cosine = (clavicle.sqrMagnitude + toGrip.sqrMagnitude - reach * reach)
+                     / (2f * clavicle.magnitude * toGrip.magnitude);
+        float targetAngle = Mathf.Acos(Mathf.Clamp(cosine, -1f, 1f)) * Mathf.Rad2Deg;
+        float turn = Mathf.Clamp(Vector3.Angle(clavicle, toGrip) - targetAngle, 0f, maxAngle);
+        var rotation = Quaternion.FromToRotation(clavicle, toGrip);
+        leftShoulder.rotation = Quaternion.RotateTowards(Quaternion.identity, rotation, turn) * leftShoulder.rotation;
+    }
+
+    /// <summary>
+    /// Взять в руки ствол с этим именем префаба из arsenal (имя ствола в снаряжении — Gear.Model) в цвете качества.
+    /// Магазин нового ствола полный, перезарядка прервана
+    /// </summary>
+    public void SetWeapon(string model, Color qualityColor)
+    {
+        var next = System.Array.Find(weapons, w => w.name == model)
+                   ?? throw new System.ArgumentException($"{name}: нет ствола {model} в arsenal (Tools/Unity/SetupNomadCarbine.cs)");
+        if (weapon != null && weapon != next)
+            weapon.gameObject.SetActive(false);
+        weapon = next;
+        weapon.gameObject.SetActive(true);
+        weapon.Paint(qualityColor);
+        Refill();
+    }
+
     /// <summary>Полный магазин, перезарядка прервана (возрождение)</summary>
     public void Refill()
     {
-        ammo = magazineSize;
+        ammo = MagazineSize;
         reloadEndTime = -1f;
     }
 
     /// <summary>Сколько патронов в магазине сейчас (первый магазин вылазки берётся из рюкзака)</summary>
     public void SetLoaded(int count)
     {
-        ammo = Mathf.Clamp(count, 0, magazineSize);
+        ammo = Mathf.Clamp(count, 0, MagazineSize);
         reloadEndTime = -1f;
     }
 
@@ -416,17 +479,17 @@ public class SurvivorShooter : MonoBehaviour
 
     void StartReload()
     {
-        reloadEndTime = Time.time + reloadTime;
+        reloadEndTime = Time.time + weapon.ReloadTime;
         animator.SetTrigger(ReloadId);
         weapon.PlayReload();
     }
 
-    // Точка под прицелом: куда попадает луч прицела, а если никуда - точка на дальности range
+    // Точка под прицелом: куда попадает луч прицела, а если никуда - точка на дальности ствола
     Vector3 AimPoint()
     {
         var origin = AimOrigin();
         var direction = AimDirection();
-        return Raycast(origin, direction, range, out var hit) ? hit.point : origin + direction * range;
+        return Raycast(origin, direction, weapon.Range, out var hit) ? hit.point : origin + direction * weapon.Range;
     }
 
     void Shoot()
@@ -435,13 +498,18 @@ public class SurvivorShooter : MonoBehaviour
         Noise.Make(transform.position, Noise.ShotRadius, health);
         animator.SetTrigger(ShootId);
         weapon.PlayShot();
-        kick += kickAngle;
-        recoilTarget += new Vector2(-recoilPitch, Random.Range(-recoilYaw, recoilYaw));
+        kick += weapon.KickAngle;
+        recoilTarget += new Vector2(-weapon.RecoilPitch, Random.Range(-weapon.RecoilYaw, weapon.RecoilYaw));
 
         var origin = AimOrigin();
         var direction = AimDirection();
-        bool hasHit = Raycast(origin, direction, range, out var hit);
-        Vector3 target = hasHit ? hit.point : origin + direction * range;
+        bool hasHit = Raycast(origin, direction, weapon.Range, out var hit);
+        Vector3 target = hasHit ? hit.point : origin + direction * weapon.Range;
+        if (weapon.Projectile != null)
+        {
+            LaunchProjectile(target);
+            return;
+        }
 
         // Цель видна из камеры, но от дула её может закрывать стена или угол
         var muzzle = weapon.Muzzle.position;
@@ -462,7 +530,7 @@ public class SurvivorShooter : MonoBehaviour
         var victim = shootable as CharacterHealth;
         bool enemyHit = victim != null && victim.Team != health.Team && !victim.IsDead;
         var impactBody = hit.rigidbody;
-        bool leaveDecal = shootable == null || shootable.OnShot(hit, toTarget.normalized, damage, health);
+        bool leaveDecal = shootable == null || shootable.OnShot(hit, toTarget.normalized, weapon.DamageAt(Vector3.Distance(muzzle, hit.point)), health);
         if (enemyHit && !botControlled)
             ShowHitMarker(victim.IsHead(hit.collider), victim.IsDead);
         if (leaveDecal)
@@ -472,7 +540,18 @@ public class SurvivorShooter : MonoBehaviour
         }
 
         if (impactBody != null && impactBody.gameObject.activeInHierarchy)
-            impactBody.AddForceAtPosition(toTarget.normalized * hitImpulse, hit.point, ForceMode.Impulse);
+            impactBody.AddForceAtPosition(toTarget.normalized * weapon.HitImpulse, hit.point, ForceMode.Impulse);
+    }
+
+    // Снаряд гранатомёта летит из дула низкой дугой и падает в точку под прицелом: прицел тот же, что у пули,
+    // поправку на падение снаряда делает ствол. Точка дальше, чем долетает снаряд, — вылет под 45°, недолёт.
+    // Стена между дулом и целью снаряд останавливает сама: он взрывается от удара
+    void LaunchProjectile(Vector3 target)
+    {
+        var muzzle = weapon.Muzzle.position;
+        var velocity = Ballistics.LaunchVelocity(target - muzzle, weapon.ProjectileSpeed, false);
+        var projectile = Instantiate(weapon.Projectile, muzzle, Quaternion.LookRotation(velocity));
+        projectile.Launch(health, velocity, ownColliders);
     }
 
     // Эффект и случайный звук из строки impacts для этого вида поверхности (нет строки - строка Default)

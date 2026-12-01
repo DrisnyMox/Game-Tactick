@@ -8,6 +8,8 @@
 
 Читает готовую часть из Assets/Models/Gear: <часть>.fbx (развёртка и форма в позе покоя) и текстуру
 <часть>_Textures/<часть>.png. Пишет <часть>_Textures/<часть>_quality.png (белое — красится, серое — частично).
+Ствол (NomadCarbine) — так же, но из Assets/Weapons и со своей текстурой (folder и texture в правиле): серые места
+на рукояти, цевье и затыльнике приклада.
   1. Каждый пиксель текстуры относится к грани, чья развёртка его накрывает.
   2. Светлый пиксель — светлее light и почти без цвета (разница каналов меньше chroma), переход плавный.
      Маска идёт по рисунку, а не по граням: грани крупнее полосы, по граням край выходил пилой.
@@ -52,9 +54,14 @@ def cool(c):
     return c[:, :, 2] > c[:, :, 0] - 0.03
 
 
+def boxes(*limits):
+    """Грани в одном из боксов (x0, x1, z0, z1) по центрам в координатах Blender"""
+    return lambda c: np.any([(c[:, 0] > x0) & (c[:, 0] < x1) & (c[:, 2] > z0) & (c[:, 2] < z1) for x0, x1, z0, z1 in limits], axis=0)
+
+
 # Правила частей. light, chroma — пороги светлого пикселя (значения sRGB 0..1); keep(C) — какие грани годятся
 # по центрам C (координаты Blender: x влево персонажа, -y вперёд, z вверх, рост 1,088); uv(u, v) — место
-# пикселя в развёртке; px(rgb) — ещё условие на цвет пикселя
+# пикселя в развёртке; px(rgb) — ещё условие на цвет пикселя. light может быть функцией центров граней: порог по месту
 PARTS = {
     # Полоса на краю накидки — кольцо вокруг шарфа в развёртке (центр 0,530 0,458, полоса на радиусе 0,176–0,192).
     # Шарф и светлые складки подола такие же светло-серые, но в цвет качества не красятся
@@ -80,6 +87,19 @@ PARTS = {
     # Серая манжета на предплечье: на ней пятна розоватого отсвета, поэтому без условия на холодный цвет;
     # замша перчатки темнее и с цветом
     'ClothGloves': dict(light=0.55, chroma=0.10, keep=anywhere),
+    # Карабин (ствол в +x, верх +z, длина 1,17): вставки пистолетной рукояти, серая полоса и низ цевья, затыльник приклада.
+    # Перламутровые вставки на ствольной коробке и магазине и блики на металле такие же светлые и без цвета —
+    # их отсекают боксы по месту. Нижняя кромка цевья (x > 0) в тени темнее (0,35–0,45), но так же без цвета, а накладки
+    # там с цветом и металл темнее; на рукояти такой порог взял бы серые края металла, там он 0,45
+    'NomadCarbine': dict(light=lambda c: np.where(c[:, 0] > 0.0, 0.33, 0.45), chroma=0.07, folder='Assets/Weapons/',
+                         texture='NomadCarbine_Textures/texture_pbr_20260108.jpeg',
+                         keep=boxes((-0.35, -0.10, 0.0, 0.25), (0.15, 0.47, 0.15, 0.34), (-0.60, -0.48, 0.15, 0.45))),
+    # Гранатомёт (ствол в -x, верх +z, длина 1,17): вставки пистолетной рукояти, полоса на вертикальной передней
+    # рукояти, затыльник приклада. Блики на тёмном кожухе ствола, корпус прицела и снаряды в барабане такие же
+    # светлые и без цвета — их отсекают боксы по месту
+    'SunLauncher': dict(light=0.45, chroma=0.07, folder='Assets/Weapons/',
+                        texture='SunLauncher_Textures/texture_pbr_20260108.jpeg',
+                        keep=boxes((0.29, 0.42, 0.0, 0.19), (-0.34, -0.24, 0.06, 0.17), (0.60, 0.66, 0.15, 0.40))),
 }
 SOFT = 0.06
 GUTTER = 8
@@ -90,12 +110,13 @@ parser.add_argument('--part', required=True)
 parser.add_argument('--png', default='')
 args = parser.parse_args(argv)
 rule = PARTS[args.part]
+FOLDER = rule.get('folder', FOLDER)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=os.path.abspath(FOLDER + args.part + '.fbx'))
 meshes = [o for o in bpy.data.objects if o.type == 'MESH']
 
-tex_path = os.path.abspath(f'{FOLDER}{args.part}_Textures/{args.part}.png')
+tex_path = os.path.abspath(FOLDER + rule.get('texture', f'{args.part}_Textures/{args.part}.png'))
 image = bpy.data.images.load(tex_path)
 W, H = image.size
 rgb = np.array(image.pixels[:], dtype=np.float32).reshape(H, W, 4)[:, :, :3]
@@ -108,7 +129,7 @@ def smooth(edge0, edge1, x):
 
 value = rgb.max(axis=2)
 chroma = np.ptp(rgb, axis=2)
-light = smooth(rule['light'] - SOFT, rule['light'] + SOFT, value) * smooth(rule['chroma'] + 0.03, rule['chroma'] - 0.03, chroma)
+
 
 # Грани: треугольники развёртки и центр в мире
 tris_uv, centers = [], []
@@ -146,6 +167,8 @@ for i, t in enumerate(tris_uv):
 covered = owner >= 0
 
 kept = rule['keep'](centers)
+threshold = rule['light'](centers)[np.maximum(owner, 0)] if callable(rule['light']) else rule['light']
+light = smooth(threshold - SOFT, threshold + SOFT, value) * smooth(rule['chroma'] + 0.03, rule['chroma'] - 0.03, chroma)
 region = covered & kept[np.maximum(owner, 0)]
 if 'px' in rule:
     region &= rule['px'](rgb)

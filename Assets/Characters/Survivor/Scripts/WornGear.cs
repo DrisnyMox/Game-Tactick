@@ -14,6 +14,7 @@ public class WornGear : MonoBehaviour
     struct Piece
     {
         public SkinnedMeshRenderer renderer;
+        public bool coversRightShoulder;
         // Вершины тела под частью (номера в меше тела). Прячется треугольник, у которого все вершины под
         // надетыми частями вместе: у щиколотки треугольник кожи одной вершиной под штанами, другой под обувью,
         // и по отдельности его не прятала ни одна часть
@@ -30,6 +31,8 @@ public class WornGear : MonoBehaviour
     MaterialPropertyBlock block;
     readonly List<int> triangles = new();
     bool[] hidden;
+
+    public bool RightShoulderCovered { get; private set; }
 
     void Awake()
     {
@@ -73,14 +76,18 @@ public class WornGear : MonoBehaviour
     public void Refresh()
     {
         Array.Clear(hidden, 0, hidden.Length);
+        RightShoulderCovered = false;
         bool any = false;
         foreach (var piece in pieces)
             if (piece.renderer.gameObject.activeSelf)
+            {
+                RightShoulderCovered |= piece.coversRightShoulder;
                 foreach (int v in piece.hiddenVertices)
                 {
                     hidden[v] = true;
                     any = true;
                 }
+            }
         if (!any)
         {
             body.sharedMesh = sourceMesh;

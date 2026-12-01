@@ -6,10 +6,12 @@ using UnityEngine;
 /// Tools/Unity/SetupGear.cs), комплект, описание. Серый базовый набор есть у каждого бесплатно и при уничтожении
 /// не теряется (IsFree). Цвет качества (GearQuality) — у каждой части свой, на верстаке он зависит от уровня
 /// комплекта (Crafting); скрафченное, в том числе базовый набор, теряется. Цвет красит светлую полосу части на игроке (Dress).
+/// Ствол — тоже часть снаряжения, в слоте Weapon: его модель — префаб в Assets/Weapons (SurvivorShooter.arsenal),
+/// цвет качества красит серые места ствола. Бесплатный серый ствол — ScrapRifle.
 /// </summary>
 public static class Gear
 {
-    public const int SlotCount = 5;
+    public const int SlotCount = 6;
     public const int QualityCount = 6;
     public const int SetCount = 4;
 
@@ -60,6 +62,14 @@ public static class Gear
             about = "Высокое голенище из тёмно-зелёной ткани в шестигранник, серые ремни с пряжкой, серебряные пластины на подъёме, носке и пятке, бирюзовая полоса по подошве и серебряный знак-волна сбоку." },
         new() { name = "Перчатки «Атлантиса»", slot = GearSlot.Hands, set = GearSet.Atlantis,
             about = "Тёмно-зелёная ткань, серебряный наруч до локтя со светящейся полосой, шестигранник со светом на тыльной стороне, серебряные пластины на пальцах." },
+        new() { name = "Винтовка из металлолома", slot = GearSlot.Weapon, basic = true, set = GearSet.Basic,
+            about = "Островная самоделка из труб и листового железа. Бьёт ровно на любой дальности, магазин на 30 патронов." },
+        new() { name = "Карабин кочевника", slot = GearSlot.Weapon, set = GearSet.Nomads,
+            about = "Ствол старого мира в малиновых накладках с гравировкой волн. Быстрый темп и лёгкий ход, " +
+                    "но дальше 20 метров пуля слабеет." },
+        new() { name = "Гранатомёт Культа Солнца", slot = GearSlot.Weapon, set = GearSet.SunCult,
+            about = "Латунь с гравировкой солнц и барабан на шесть янтарных снарядов. " +
+                    "Снаряд летит дугой и взрывается от удара, вблизи задевает и стрелка." },
     };
 
     public static readonly GearKind[] All = (GearKind[])System.Enum.GetValues(typeof(GearKind));
@@ -78,7 +88,12 @@ public static class Gear
         GearSet.SunCult => "Культ Солнца",
         _ => "Корпорация «Атлантис»",
     };
-    /// <summary>Имя дочернего объекта игрока с моделью части — оно же имя FBX в Assets/Models/Gear</summary>
+    /// <summary>Ствол: надевается в слот Weapon, в руки, а не на тело</summary>
+    public static bool IsWeapon(GearKind kind) => Slot(kind) == GearSlot.Weapon;
+    /// <summary>
+    /// Имя дочернего объекта игрока с моделью части — оно же имя FBX в Assets/Models/Gear. У ствола — имя префаба
+    /// в Assets/Weapons
+    /// </summary>
     public static string Model(GearKind kind) => kind.ToString();
 
     public static string QualityName(GearQuality quality) => quality switch
@@ -116,15 +131,26 @@ public static class Gear
         GearSlot.Chest => "Нагрудник",
         GearSlot.Hands => "Перчатки",
         GearSlot.Legs => "Штаны",
-        _ => "Ботинки",
+        GearSlot.Feet => "Ботинки",
+        _ => "Оружие",
     };
 
-    /// <summary>Показать на игроке эти части в их цвете качества, остальные снять</summary>
+    /// <summary>
+    /// Показать на игроке эти части в их цвете качества, остальные снять, и дать в руки ствол из них
+    /// (SurvivorShooter на том же объекте). Без ствола в руках — бесплатный серый ScrapRifle
+    /// </summary>
     public static void Dress(WornGear worn, IEnumerable<GearPiece> pieces)
     {
         var colors = new Dictionary<string, Color>();
+        GearPiece weapon = null;
         foreach (var piece in pieces)
-            colors.Add(Model(piece.kind), QualityColor(piece.quality));
+        {
+            if (IsWeapon(piece.kind))
+                weapon = piece;
+            else
+                colors.Add(Model(piece.kind), QualityColor(piece.quality));
+        }
         worn.Show(colors);
+        worn.GetComponent<SurvivorShooter>().SetWeapon(Model(weapon?.kind ?? GearKind.ScrapRifle), QualityColor(weapon?.quality ?? GearQuality.Gray));
     }
 }

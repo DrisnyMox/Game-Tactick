@@ -214,6 +214,11 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
                 at = Vector3.Lerp(Bone(HumanBodyBones.Hips), (Bone(HumanBodyBones.LeftFoot) + Bone(HumanBodyBones.RightFoot)) * 0.5f, 0.42f);
                 height = 1.5f;
                 break;
+            case GearSlot.Weapon:
+                // Ствол в руках: от пистолетной рукояти до цевья
+                at = (Bone(HumanBodyBones.LeftHand) + Bone(HumanBodyBones.RightHand)) * 0.5f;
+                height = 1.1f;
+                break;
             case GearSlot.Feet:
                 at = (Bone(HumanBodyBones.LeftFoot) + Bone(HumanBodyBones.RightFoot)) * 0.5f + Vector3.up * 0.2f;
                 height = 1.05f;
