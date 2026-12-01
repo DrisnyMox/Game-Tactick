@@ -42,23 +42,23 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
         return BlockSurface(arena.GetBlock(cell));
     }
 
-    internal static HitSurface BlockSurface(byte block)
+    internal static HitSurface BlockSurface(byte block) => block switch
     {
-        switch (block)
-        {
-            case VoxelBlocks.Sand:
-            case VoxelBlocks.Dirt:
-            case VoxelBlocks.Grass:
-            case VoxelBlocks.Snow:
-                return HitSurface.Soft;
-            case VoxelBlocks.Wood:
-            case VoxelBlocks.Leaves:
-            case VoxelBlocks.LeavesAlt:
-                return HitSurface.Wood;
-            default:
-                return HitSurface.Hard;
-        }
-    }
+        VoxelBlocks.Bedrock or VoxelBlocks.Stone => HitSurface.Hard,
+        VoxelBlocks.Dirt => HitSurface.Soft,
+        VoxelBlocks.Grass => HitSurface.Grass,
+        VoxelBlocks.Sand => HitSurface.Sand,
+        VoxelBlocks.Snow => HitSurface.Snow,
+        VoxelBlocks.Wood => HitSurface.Wood,
+        VoxelBlocks.Leaves or VoxelBlocks.LeavesAlt => HitSurface.Foliage,
+        VoxelBlocks.GoldOre or VoxelBlocks.IronOre => HitSurface.Ore,
+        VoxelBlocks.Wall or VoxelBlocks.Marker => HitSurface.Masonry,
+        VoxelBlocks.Metal or VoxelBlocks.TeamOne or VoxelBlocks.TeamTwo
+            or VoxelBlocks.TeamOneDark or VoxelBlocks.TeamTwoDark => HitSurface.Metal,
+        VoxelBlocks.Rust => HitSurface.Rust,
+        VoxelBlocks.Tech => HitSurface.Tech,
+        _ => HitSurface.Default,
+    };
 
     public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f)
     {

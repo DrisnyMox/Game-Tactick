@@ -156,7 +156,7 @@ public class Grenade : MonoBehaviour
         {
             // Нормаль — от точки касания к середине гранаты: наружу из поверхности, как у луча пули
             var hit = new RaycastHit { point = contact, normal = (transform.position - contact).normalized };
-            surface = shootable.SurfaceAt(hit);
+            surface = SurfaceImpact.FamilyOf(shootable.SurfaceAt(hit));
         }
         var clips = surface == HitSurface.Soft ? softImpactClips : surface == HitSurface.Wood ? woodImpactClips : hardImpactClips;
         float volume = impactVolume * Mathf.InverseLerp(quietImpactSpeed, loudImpactSpeed, speed);

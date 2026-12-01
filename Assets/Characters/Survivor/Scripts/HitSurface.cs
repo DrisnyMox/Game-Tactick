@@ -3,13 +3,23 @@ public enum HitSurface
 {
     /// <summary>Всё, что не сказало о себе (не IShootable)</summary>
     Default,
-    /// <summary>Песок, земля, трава, снег</summary>
+    /// <summary>Земля и базовая группа рыхлых поверхностей</summary>
     Soft,
-    /// <summary>Камень, стены, руда</summary>
+    /// <summary>Камень и базовая группа твёрдых поверхностей</summary>
     Hard,
-    /// <summary>Дерево, листва, кактусы</summary>
+    /// <summary>Древесина</summary>
     Wood,
     /// <summary>Персонаж</summary>
     Body,
+
+    // Первые пять значений уже используются в сценах и префабах.
+    Sand,
+    Grass,
+    Snow,
+    Foliage,
+    Masonry,
+    Ore,
+    Metal,
+    Rust,
+    Tech,
 }
-

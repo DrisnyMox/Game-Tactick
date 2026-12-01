@@ -9,7 +9,7 @@ using UnityEngine;
 
 // Ощущение от стрельбы:
 //  1. генерирует короткие звуки в Assets/Audio/Generated: щелчок попадания, попадание в голову, убийство,
-//     удар пули в песок и в дерево (в ассетах Invector таких нет; есть только удар о кирпич и попадание в тело);
+//     старые стуки Soft / Wood / Hard для гранаты. Дубли пуль в Assets/Audio/BulletImpacts — готовые мастера;
 //     из звука Invector «удар о кирпич» вырезает сам удар (ImpactHard), без свиста перед ним;
 //  2. чинит эффект крови Invector bloodSplash: убирает пустые скрипты Invector, материал переводит на URP;
 //  3. на префабе PlayerSurvivor заполняет у SurvivorShooter эффекты и звуки попадания по видам поверхности
@@ -60,8 +60,6 @@ public static class SetupHitFeedback
 
         // 3.
         var brick = Clip("ImpactHard");
-        var soft = Enumerable.Range(1, 3).Select(i => Clip($"ImpactSoft_{i}")).ToArray();
-        var wood = Enumerable.Range(1, 2).Select(i => Clip($"ImpactWood_{i}")).ToArray();
         var flesh = new[] { "BloodHit_A", "BloodHit_B", "BloodHit_C" }
             .Select(n => AssetDatabase.LoadAssetAtPath<AudioClip>(BloodHitFolder + n + ".wav")).ToArray();
 
@@ -69,10 +67,19 @@ public static class SetupHitFeedback
         var impacts = new List<(HitSurface surface, string effect, float scale, AudioClip[] sounds, float volume)>
         {
             (HitSurface.Default, ImpactFolder + "impactConcrete.prefab", 1f, new[] { brick }, 0.5f),
-            (HitSurface.Soft, ImpactFolder + "impactDirt.prefab", 1f, soft, 0.8f),
-            (HitSurface.Hard, ImpactFolder + "impactConcrete.prefab", 1f, new[] { brick }, 0.5f),
-            (HitSurface.Wood, ImpactFolder + "impactWood.prefab", 1f, wood, 0.8f),
+            (HitSurface.Soft, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Earth"), 0.77f),
+            (HitSurface.Hard, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Stone"), 0.86f),
+            (HitSurface.Wood, ImpactFolder + "impactWood.prefab", 1f, BulletClips("Wood"), 0.84f),
             (HitSurface.Body, BloodPrefab, 0.35f, flesh, 0.9f),
+            (HitSurface.Sand, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Sand"), 0.75f),
+            (HitSurface.Grass, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Grass"), 0.76f),
+            (HitSurface.Snow, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Snow"), 0.72f),
+            (HitSurface.Foliage, ImpactFolder + "impactWood.prefab", 1f, BulletClips("Foliage"), 0.74f),
+            (HitSurface.Masonry, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Masonry"), 0.83f),
+            (HitSurface.Ore, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Ore"), 0.84f),
+            (HitSurface.Metal, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Metal"), 0.84f),
+            (HitSurface.Rust, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Rust"), 0.82f),
+            (HitSurface.Tech, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Tech"), 0.8f),
         };
 
         var root = PrefabUtility.LoadPrefabContents(PrefabPath);
@@ -119,6 +126,15 @@ public static class SetupHitFeedback
     }
 
     static AudioClip Clip(string name) => AssetDatabase.LoadAssetAtPath<AudioClip>($"{SoundFolder}/{name}.wav");
+
+    static AudioClip[] BulletClips(string material)
+    {
+        return Enumerable.Range(1, 5).Select(take =>
+        {
+            string path = $"Assets/Audio/BulletImpacts/{material}_{take:00}.wav";
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(path) ?? throw new FileNotFoundException(path);
+        }).ToArray();
+    }
 
     // Старые шейдеры частиц URP не рисует: Particles/Unlit, прозрачный, цвет и текстура как были
     static void ConvertParticleMaterial(Material material)
