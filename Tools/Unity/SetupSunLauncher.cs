@@ -368,6 +368,10 @@ public static class SetupSunLauncher
         // Дальше v²/g = 163 м снаряд не долетает; до 40 м дуга почти плоская
         weapon.FindProperty("projectileSpeed").floatValue = 40f;
         weapon.FindProperty("hitImpulse").floatValue = 0f;
+        weapon.FindProperty("spreadAngle").floatValue = 0f;
+        weapon.FindProperty("spreadBloomPerShot").floatValue = 0f;
+        weapon.FindProperty("maxSpreadAngle").floatValue = 0f;
+        weapon.FindProperty("spreadRecovery").floatValue = 1f;
         weapon.FindProperty("shellParticles").objectReferenceValue = null;
         weapon.FindProperty("recoilPitch").floatValue = 2.2f;
         weapon.FindProperty("recoilYaw").floatValue = 0.5f;

@@ -157,101 +157,129 @@ Shader "Game Tactick/Bullet Tracer"
                 float acrossMeters = across * localHalfWidth;
                 float pxMeters = max(pxAcross * localHalfWidth, 1e-4);
                 // Плавный край полигона исключает прямые границы квада LineRenderer при широком свечении.
-                float quadEdgeFade = smoothstep(1.0, 0.78, across);
+                float quadEdgeFade = smoothstep(1.0, 0.80, across);
 
                 float muzzleFade = smoothstep(0.03, 0.22, worldAlong);
-                float endFade = smoothstep(_HeadDist + 0.015, max(0.0, _HeadDist - 0.06), worldAlong);
-
-                // --- Горячий сердечник пули / осадного болида ---
-                float distBehind = _CoreHeadDist - worldAlong;
-                float coreLen = max(_CoreLength, 0.05);
-                float coreU = saturate(1.0 - distBehind / coreLen);
-                float coreMask = smoothstep(0.0, 0.08, coreU)
-                               * smoothstep(-0.02, 0.04, distBehind)
-                               * smoothstep(_HeadDist + 0.01, max(0.0, _HeadDist - 0.04), worldAlong)
-                               * muzzleFade;
+                float endFade = smoothstep(_HeadDist + 0.015, max(0.0, _HeadDist - 0.05), worldAlong);
 
                 bool siege = _MuzzleStyle > 1.5;
                 bool carbine = _MuzzleStyle > 0.5 && _MuzzleStyle < 1.5;
 
-                float bulletShape = lerp(0.42, 1.0, smoothstep(0.0, 0.74, coreU))
-                                  * lerp(1.0, 0.32, smoothstep(0.88, 1.0, coreU));
-                if (siege)
-                {
-                    float spear = smoothstep(0.54, 0.90, coreU) * smoothstep(1.0, 0.91, coreU);
-                    bulletShape = max(bulletShape * 0.80, 1.45 * spear);
-                }
-
-                // Реальный радиус сердечника в метрах у ствола без «мегафона», но не тоньше ~2.5 px вдали.
-                float baseCoreR = siege ? 0.0095 : (carbine ? 0.0055 : 0.0065);
-                float physCoreR = max(baseCoreR * bulletShape, 1e-4);
-                float coreRadiusM = max(physCoreR, (siege ? 1.5 : 1.25) * pxMeters);
-                float coreEnergy = pow(saturate(physCoreR / coreRadiusM), 0.32);
-                half coreDensity = AaBand(acrossMeters, coreRadiusM, pxMeters, 1.0) * coreEnergy * coreMask * quadEdgeFade;
-
-                float baseGlowR = siege ? 0.028 : (carbine ? 0.015 : 0.018);
-                float physGlowR = baseGlowR * lerp(0.55, 1.0, coreU);
-                float glowRadiusM = max(physGlowR, (siege ? 3.2 : 2.6) * pxMeters);
-                float glowNorm = acrossMeters / glowRadiusM;
-                float glowEnergy = pow(saturate(physGlowR / glowRadiusM), 0.28);
-                half glowDensity = exp2(-3.2 * glowNorm * glowNorm) * glowEnergy
-                                 * pow(max(coreU, 1e-4), 0.60) * coreMask * quadEdgeFade;
-
-                if (siege)
-                {
-                    float helix = 0.66 + 0.34 * sin(worldAlong * 9.5 - _Age * 68.0 + acrossSigned * 4.5 + _ShotSeed);
-                    coreDensity *= lerp(helix, 1.0, smoothstep(0.68, 0.92, coreU));
-                    glowDensity *= lerp(helix, 1.0, 0.45);
-                }
-
-                // --- Воздушно-дымный остаточный шлейф (узкий у пули, расширяется в вихри) ---
+                // --- Спиральная кинематика реактивного снаряда (как у болтов из Space Marine) ---
                 float expand = saturate(_Age / max(_WakeDuration, 0.05));
                 float expandSqrt = sqrt(expand);
-                float physSmokeR = lerp(siege ? 0.026 : (carbine ? 0.019 : 0.022),
-                                        siege ? 0.115 : (carbine ? 0.082 : 0.095),
+                float physSmokeR = lerp(siege ? 0.025 : (carbine ? 0.019 : 0.021),
+                                        siege ? 0.128 : (carbine ? 0.095 : 0.108),
                                         expandSqrt);
-                float smokeRadiusM = max(physSmokeR, 2.7 * pxMeters);
+                float smokeRadiusM = max(physSmokeR, 2.8 * pxMeters);
 
-                float noiseFreq = siege ? 2.5 : 3.2;
-                float n1 = Fbm2(float2(worldAlong * noiseFreq - _Age * 0.9 + _ShotSeed, acrossSigned * 1.7 + _ShotSeed * 0.7));
-                float n2 = Fbm2(float2(worldAlong * (noiseFreq * 2.4) + 5.7, acrossSigned * 2.9 - _Age * 1.6 + _ShotSeed));
+                float noiseFreq = siege ? 2.1 : 2.5;
+                float nWave = Fbm2(float2(worldAlong * noiseFreq - _Age * 0.75 + _ShotSeed, acrossSigned * 1.4 + _ShotSeed * 0.7));
+                float nFiber = Fbm2(float2(worldAlong * (noiseFreq * 1.95) + 5.7, acrossSigned * 3.6 - _Age * 1.35 + _ShotSeed));
+                float nEddy = Fbm2(float2(worldAlong * (noiseFreq * 3.8) - _Age * 1.9 + 11.3, acrossSigned * 2.5 + _ShotSeed));
 
-                float wavyMeters = abs(acrossSigned * localHalfWidth + (n1 - 0.5) * smokeRadiusM * (0.28 + 0.55 * expand));
-                float wisp = smoothstep(0.52 - _WakeAlpha * 0.78, 1.08 - _WakeAlpha * 0.72, n2 * 0.76 + 0.34);
-                float behindHead = smoothstep(_HeadDist, max(0.0, _HeadDist - 0.40), worldAlong);
-                float tailFade = smoothstep(_TailDist, _TailDist + min(0.70, 0.22 * max(_HeadDist - _TailDist, 0.01)), worldAlong);
+                // На больших дистанциях глушим амплитуду спирали, чтобы избежать стробирования/муара в пиксель.
+                float helixDetail = saturate(physSmokeR / max(pxMeters * 1.6, 1e-4));
+                float spinFreq = siege ? 3.4 : (carbine ? 3.8 : 3.2);
+                // Шум сбивает ровную синусоиду, превращая «зигзаг» в живой срывающийся вихрь вращающегося снаряда.
+                float helixPhase = worldAlong * spinFreq + (nWave - 0.5) * 3.8 - _Age * (siege ? 8.0 : 5.2) + _ShotSeed * 6.283;
+                float helixAmp = lerp(0.10, siege ? 0.30 : 0.25, expandSqrt) * lerp(0.45, 1.35, nFiber);
+                float helixOffset = sin(helixPhase) * smokeRadiusM * helixAmp * helixDetail;
+                float helixRidge = lerp(1.0, 0.78 + 0.22 * cos(helixPhase), helixDetail);
+
+                // --- Реактивный болт / осадный снаряд: плотная яркая головка + пламенный хвост сопла ---
+                float distBehind = _CoreHeadDist - worldAlong;
+                float coreLen = max(_CoreLength, 0.05);
+                float coreU = saturate(1.0 - distBehind / coreLen);
+                float coreMask = smoothstep(0.0, 0.07, coreU)
+                               * smoothstep(-0.02, 0.04, distBehind)
+                               * smoothstep(_HeadDist + 0.01, max(0.0, _HeadDist - 0.03), worldAlong)
+                               * muzzleFade;
+
+                float jetNoise = Fbm2(float2(worldAlong * 6.5 - _Age * 48.0 + _ShotSeed, acrossSigned * 2.2));
+                // Впереди плотное ядро боеголовки (coreU > 0.62), сзади — пульсирующий реактивный факел.
+                float boltHead = smoothstep(0.55, 0.90, coreU) * lerp(1.0, 0.36, smoothstep(0.92, 1.0, coreU));
+                float jetTail = lerp(0.32, 0.92, smoothstep(0.0, 0.70, coreU)) * lerp(0.75, 1.15, jetNoise);
+                float bulletShape = max(jetTail, (siege ? 1.45 : 1.25) * boltHead);
+
+                float baseCoreR = siege ? 0.010 : (carbine ? 0.0058 : 0.0070);
+                float physCoreR = max(baseCoreR * bulletShape, 1e-4);
+                float coreRadiusM = max(physCoreR, (siege ? 1.55 : 1.30) * pxMeters);
+                float coreEnergy = pow(saturate(physCoreR / coreRadiusM), 0.32);
+                // С лёгким смещением спирали в хвосте факела, тогда как сам снаряд спереди летит ровно по оси.
+                float coreAcrossM = abs(acrossSigned * localHalfWidth + helixOffset * 0.26 * (1.0 - boltHead));
+                half coreDensity = AaBand(coreAcrossM, coreRadiusM, pxMeters, 1.0) * coreEnergy * coreMask * quadEdgeFade;
+
+                float baseGlowR = siege ? 0.030 : (carbine ? 0.017 : 0.021);
+                float physGlowR = baseGlowR * lerp(0.50, 1.05, boltHead * 0.6 + coreU * 0.4);
+                float glowRadiusM = max(physGlowR, (siege ? 3.3 : 2.7) * pxMeters);
+                float glowNorm = coreAcrossM / glowRadiusM;
+                float glowEnergy = pow(saturate(physGlowR / glowRadiusM), 0.28);
+                half glowDensity = exp2(-3.1 * glowNorm * glowNorm) * glowEnergy
+                                 * lerp(0.45, 1.0, smoothstep(0.05, 0.75, coreU)) * coreMask * quadEdgeFade;
+
+                if (siege)
+                {
+                    float plasmaSpin = 0.65 + 0.35 * sin(worldAlong * 9.5 - _Age * 68.0 + acrossSigned * 4.5 + _ShotSeed);
+                    coreDensity *= lerp(plasmaSpin, 1.0, smoothstep(0.65, 0.92, coreU));
+                    glowDensity *= lerp(plasmaSpin, 1.0, 0.45);
+                }
+
+                // --- Рваный, слоистый инверсионный шлейф дыма ---
+                float totalShiftM = helixOffset + (nWave - 0.5) * smokeRadiusM * (0.28 + 0.58 * expand);
+                float wavyMeters = abs(acrossSigned * localHalfWidth + totalShiftM);
+
+                // Свежий шлейф плотный и волокнистый, к концу жизни распадается на отдельные дымные барашки.
+                float smokeStructure = nFiber * 0.60 + nEddy * 0.40;
+                float wisp = smoothstep(0.44 - _WakeAlpha * 0.76, 1.02 - _WakeAlpha * 0.66, smokeStructure * 0.84 + 0.28)
+                           * lerp(0.76, 1.16, helixRidge);
+                float behindHead = smoothstep(_HeadDist, max(0.0, _HeadDist - 0.32), worldAlong);
+                float tailFade = smoothstep(_TailDist, _TailDist + min(0.55, 0.20 * max(_HeadDist - _TailDist, 0.01)), worldAlong);
 
                 half smokeDensity = SoftSmokeBand(wavyMeters, smokeRadiusM, pxMeters)
                                   * quadEdgeFade * wisp * _WakeAlpha * _SmokeOpacity
                                   * behindHead * muzzleFade * tailFade * endFade;
 
-                float hotTip = smoothstep(0.58, 0.94, coreU) * smoothstep(coreRadiusM * 1.35, 0.0, acrossMeters);
-                half3 tipColor = siege ? half3(3.8, 2.2, 3.6) : half3(3.8, 3.1, 2.1);
-                half3 bodyColor = _BaseColor.rgb * (0.72 + 0.85 * coreU);
+                float hotTip = smoothstep(0.52, 0.90, coreU) * smoothstep(coreRadiusM * 1.45, 0.0, coreAcrossM);
+                half3 tipColor = siege ? half3(4.0, 2.4, 3.8) : half3(4.2, 3.7, 2.8);
+                half3 jetTailColor = siege
+                    ? half3(2.05, 0.55, 0.85)
+                    : lerp(half3(2.2, 0.62, 0.14), _BaseColor.rgb, smoothstep(0.15, 0.70, coreU));
+                half3 bodyColor = lerp(jetTailColor, _BaseColor.rgb * 1.25, smoothstep(0.35, 0.82, coreU));
                 if (siege)
                 {
                     float coralBlend = smoothstep(2.2, 0.15, worldAlong);
-                    half3 coralCore = half3(2.85, 0.90, 0.65);
-                    bodyColor = lerp(lerp(half3(1.95, 0.50, 0.84), _BaseColor.rgb, smoothstep(0.25, 0.85, coreU)), coralCore, coralBlend * 0.60);
+                    half3 coralCore = half3(2.95, 0.92, 0.66);
+                    bodyColor = lerp(lerp(half3(2.0, 0.52, 0.88), _BaseColor.rgb, smoothstep(0.25, 0.85, coreU)), coralCore, coralBlend * 0.58);
                 }
 
-                half3 coreLight = lerp(bodyColor, tipColor, hotTip * 0.84) * coreDensity * _CoreBoost;
-                half3 glowLight = _BaseColor.rgb * glowDensity * (siege ? 0.78 : 0.62) * _CoreBoost;
+                half3 coreLight = lerp(bodyColor, tipColor, hotTip * 0.88) * coreDensity * _CoreBoost;
+                half3 glowLight = _BaseColor.rgb * glowDensity * (siege ? 0.80 : 0.62) * _CoreBoost;
 
-                float smokeSpine = smoothstep(smokeRadiusM, 0.0, wavyMeters);
-                half3 shadedSmoke = lerp(_SmokeColor.rgb * 0.88, _SmokeColor.rgb * 1.18, smokeSpine);
-                half3 warmSmoke = lerp(shadedSmoke, _BaseColor.rgb * 0.42, saturate(1.0 - expand * 3.0) * 0.38);
+                // Двухтоновый дым (тёмная пороховая кайма + светлый пепельный гребень) читается и на ярком песке, и в тени.
+                float smokeEdgeProfile = smoothstep(smokeRadiusM * 1.05, smokeRadiusM * 0.28, wavyMeters);
+                float exhaustWakeHeat = saturate(1.0 - max(0.0, distBehind - coreLen * 0.65) / 2.8)
+                                      * smoothstep(-0.02, 0.05, distBehind) * saturate(1.0 - _Age * 3.2);
+                float muzzleSmokeGlow = smoothstep(2.4, 0.15, worldAlong) * saturate(1.0 - _Age * 5.0);
+                float smokeIgnite = max(exhaustWakeHeat, muzzleSmokeGlow * 0.65);
+
+                half3 outerSoot = _SmokeColor.rgb * 0.52;
+                half3 innerAsh = siege ? _SmokeColor.rgb * 1.32 : lerp(_SmokeColor.rgb * 1.15, half3(0.76, 0.74, 0.72), 0.55);
+                half3 shadedSmoke = lerp(outerSoot, innerAsh, smokeEdgeProfile * lerp(0.65, 1.0, nFiber));
+                half3 engineGlowTint = siege ? half3(1.55, 0.55, 2.2) : half3(2.2, 1.05, 0.35);
+                half3 warmSmoke = lerp(shadedSmoke, engineGlowTint * 0.55, saturate(smokeIgnite * 0.55 + (1.0 - expand * 3.2) * 0.16));
                 half3 smokeLight = warmSmoke * smokeDensity;
 
-                if (siege)
-                {
-                    float sparks = smoothstep(0.75, 0.93, n2) * saturate(1.0 - expand * 1.45)
-                                 * SoftSmokeBand(wavyMeters, smokeRadiusM * 0.85, pxMeters)
-                                 * quadEdgeFade * behindHead * muzzleFade * endFade;
-                    glowLight += half3(2.8, 1.0, 1.9) * sparks;
-                }
+                // Искры недогоревшего пороха / плазмы вдоль спирального реактивного коридора.
+                float sparkFade = siege ? saturate(1.0 - expand * 1.55) : saturate(1.0 - _Age * 3.4);
+                float sparkSample = ValueNoise(float2(worldAlong * 9.5 + _ShotSeed * 3.7, acrossSigned * 6.0 - _Age * 3.2));
+                float sparks = smoothstep(siege ? 0.76 : 0.83, 0.96, sparkSample) * sparkFade
+                             * SoftSmokeBand(wavyMeters, smokeRadiusM * 0.82, pxMeters)
+                             * quadEdgeFade * behindHead * muzzleFade * endFade;
+                half3 sparkColor = siege ? half3(3.0, 1.05, 2.1) : half3(3.5, 1.60, 0.44);
+                glowLight += sparkColor * sparks;
 
-                half coverage = saturate(smokeDensity * 1.18 + glowDensity * 0.58 + coreDensity * 0.92) * visibility;
+                half coverage = saturate(smokeDensity * 1.25 + glowDensity * 0.58 + coreDensity * 0.94 + sparks * 0.36) * visibility;
                 half3 totalLight = (smokeLight + glowLight + coreLight) * visibility;
                 return half4(totalLight, coverage);
             }

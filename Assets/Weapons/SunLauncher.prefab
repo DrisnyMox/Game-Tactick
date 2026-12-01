@@ -9741,8 +9741,6 @@ MonoBehaviour:
   bareShoulderOffset: {x: -0.014789166, y: 0.0018435684, z: -0.0016975931}
   bareShoulderElbowAngle: 45
   rightHandGrip: {fileID: 4735930884612254367}
-  muzzleStyle: 3
-  muzzleFlashSet: {fileID: 11400000, guid: 9e9d46816e0848409cbc47c70a30d4d6, type: 2}
   muzzleParticles:
   - {fileID: 8088029296331615175}
   - {fileID: 1666636686543255043}
@@ -9750,10 +9748,14 @@ MonoBehaviour:
   - {fileID: 3780783597682556044}
   - {fileID: 4861614342588909156}
   - {fileID: 6083931526435187574}
+  muzzleFlashSet: {fileID: 11400000, guid: 9e9d46816e0848409cbc47c70a30d4d6, type: 2}
+  tracerMaterial: {fileID: 0}
+  muzzleStyle: 3
   shellParticles: {fileID: 0}
   flashLight: {fileID: 4179207560317480809}
   flashTime: 0.04
   audioSource: {fileID: 4766190232573019099}
+  distantShotSource: {fileID: 0}
   fireClip: {fileID: 8300000, guid: 392f6bdda498c474c9fb687383472d35, type: 3}
   fireVariants:
   - {fileID: 8300000, guid: 698581bae61869a4980bb3f244e39b6d, type: 3}
@@ -9775,6 +9777,11 @@ MonoBehaviour:
   falloffEnd: 200
   farDamageShare: 1
   hitImpulse: 0
+  craterRadiusInVoxels: 1.3
+  spreadAngle: 0
+  spreadBloomPerShot: 0
+  maxSpreadAngle: 0
+  spreadRecovery: 1
   projectile: {fileID: 1750812862625817204, guid: 2afbd04eba6f86b4599bea9146dd8675, type: 3}
   projectileSpeed: 40
   recoilPitch: 2.2
@@ -9784,6 +9791,7 @@ MonoBehaviour:
   moveSpeedScale: 0.92
   botFireDistance: 45
   botKeepDistance: 14
+  hipCarry: 0
 --- !u!1 &6938152977648926721
 GameObject:
   m_ObjectHideFlags: 0
