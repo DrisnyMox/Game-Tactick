@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using StarterAssets;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -112,6 +112,10 @@ public class SurvivorShooter : MonoBehaviour
     [Range(0, 1)] [SerializeField] float aimCameraSide = 1f;
 
     Animator animator;
+    Transform hips;
+    Transform leftThigh, leftShin, leftFoot, rightThigh, rightShin, rightFoot;
+    float groundLoad;
+    float heavyRunWeight;
     ThirdPersonController controller;
     StarterAssetsInputs input;
     CharacterHealth health;
@@ -122,7 +126,7 @@ public class SurvivorShooter : MonoBehaviour
     ShooterWeapon[] weapons;
     // Большой магазин: размер магазина ствола умножается на это
     float magazineScale = 1f;
-    Transform spine, chest, leftShoulder, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand;
+    Transform spine, chest, head, leftShoulder, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand;
     Quaternion weaponLocalRotation;
     Collider[] ownColliders;
 
@@ -196,6 +200,14 @@ public class SurvivorShooter : MonoBehaviour
         ownColliders = GetComponentsInChildren<Collider>(true);
         eye = controller.CinemachineCameraTarget.transform;
 
+        head = animator.GetBoneTransform(HumanBodyBones.Head);
+        hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+        leftThigh = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+        leftShin = animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+        leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+        rightThigh = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+        rightShin = animator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+        rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
         spine = animator.GetBoneTransform(HumanBodyBones.Spine);
         chest = animator.GetBoneTransform(HumanBodyBones.Chest);
         leftShoulder = animator.GetBoneTransform(HumanBodyBones.LeftShoulder);
@@ -361,6 +373,45 @@ public class SurvivorShooter : MonoBehaviour
 
     Vector3 AimDirection() => botControlled ? (AimTarget - eye.position).normalized : cam.forward;
 
+    void PlaceAtHip(Vector3 look)
+    {
+        // Запястье следует за тазом при шаге. Обе кисти догоняют рукояти после постановки ствола.
+        Vector3 wristOffset = new Vector3(0.225f, 0.155f, 0.10f);
+        wristOffset.z += 0.055f * heavyRunWeight;
+        Vector3 wrist = hips.position + transform.TransformVector(wristOffset);
+        Vector3 carry = transform.TransformDirection(new Vector3(-0.22f, -0.1f, 1f)).normalized;
+        var root = weapon.transform;
+        var muzzle = weapon.Muzzle;
+        var localBarrel = Quaternion.Inverse(root.rotation) * muzzle.rotation;
+        Vector3 wristToMuzzle = Quaternion.Inverse(muzzle.rotation) * (muzzle.position - weapon.RightHandGrip.position);
+        Vector3 direction = Vector3.Slerp(carry, look, aimWeight);
+        var facing = Quaternion.LookRotation(direction, transform.up);
+        if (aimWeight > 0f)
+        {
+            var toTarget = AimPoint() - (wrist + facing * wristToMuzzle);
+            if (Vector3.Dot(toTarget, look) > MinAimFixDistance)
+                facing = Quaternion.LookRotation(Vector3.Slerp(carry, toTarget.normalized, aimWeight), transform.up);
+        }
+        root.rotation = facing * Quaternion.Euler(-kick, 0f, 0f) * Quaternion.Inverse(localBarrel);
+        root.position += wrist - weapon.RightHandGrip.position;
+    }
+
+    void ApplyLoadedStep()
+    {
+        // Стопы сохраняют траектории клипа. Проседает только таз, а колени принимают вес.
+        leftFoot.GetPositionAndRotation(out var leftPosition, out var leftRotation);
+        rightFoot.GetPositionAndRotation(out var rightPosition, out var rightRotation);
+        float moving = Mathf.Clamp01(input.move.magnitude);
+        float support = Mathf.Clamp(Vector3.Dot(leftPosition - rightPosition, transform.up) / 0.09f, -1f, 1f);
+        // Когда переносимая стопа опускается рядом с опорной, вес переходит на обе ноги.
+        float compression = 0.018f + 0.021f * moving * (1f - Mathf.Abs(support));
+        hips.position += groundLoad * (transform.right * (0.019f * moving * support) - transform.up * compression);
+        TwoBoneIK.Solve(leftThigh, leftShin, leftFoot, leftPosition, 1f);
+        TwoBoneIK.Solve(rightThigh, rightShin, rightFoot, rightPosition, 1f);
+        leftFoot.rotation = leftRotation;
+        rightFoot.rotation = rightRotation;
+    }
+
     void LateUpdate()
     {
         if (health.KnockedDown)
@@ -371,6 +422,21 @@ public class SurvivorShooter : MonoBehaviour
         var mountPosition = weaponLocalPosition + weaponLocalRotation * (weapon.BareShoulderOffset * bareAim);
         weapon.transform.SetLocalPositionAndRotation(mountPosition, weaponLocalRotation);
         var look = AimDirection();
+
+        bool heavyRun = weapon.HipCarry && input.sprint && input.move.sqrMagnitude > 0.01f && !aiming;
+        heavyRunWeight = Mathf.MoveTowards(heavyRunWeight, heavyRun ? 1f : 0f, 6f * Time.deltaTime);
+        groundLoad = Mathf.MoveTowards(groundLoad, weapon.HipCarry && controller.Grounded ? 1f : 0f, 9f * Time.deltaTime);
+        if (groundLoad > 0f)
+            ApplyLoadedStep();
+
+        if (weapon.HipCarry)
+        {
+            // Корпус служит противовесом стволу. Голова остаётся обращена к цели.
+            var axis = transform.right;
+            spine.rotation = Quaternion.AngleAxis(-9f - 4f * aimWeight, axis) * spine.rotation;
+            chest.rotation = Quaternion.AngleAxis(-4f, axis) * chest.rotation;
+            head.rotation = Quaternion.AngleAxis(10f, axis) * head.rotation;
+        }
 
         if (aimWeight > 0f)
         {
@@ -384,12 +450,15 @@ public class SurvivorShooter : MonoBehaviour
             // кисть на груди, поэтому поворот груди поворачивает ствол так же
             // У стены точка прицела оказывается рядом со стволом или за ним, и доворот развернул бы грудь
             // почти на 180°. Тогда ствол просто смотрит туда же, куда прицел
-            var muzzle = weapon.Muzzle;
-            var toTarget = AimPoint() - muzzle.position;
-            if (Vector3.Dot(toTarget, look) < MinAimFixDistance)
-                toTarget = look;
-            var fix = Quaternion.FromToRotation(muzzle.forward, toTarget);
-            chest.rotation = Quaternion.Slerp(Quaternion.identity, fix, aimWeight) * chest.rotation;
+            if (!weapon.HipCarry)
+            {
+                var muzzle = weapon.Muzzle;
+                var toTarget = AimPoint() - muzzle.position;
+                if (Vector3.Dot(toTarget, look) < MinAimFixDistance)
+                    toTarget = look;
+                var fix = Quaternion.FromToRotation(muzzle.forward, toTarget);
+                chest.rotation = Quaternion.Slerp(Quaternion.identity, fix, aimWeight) * chest.rotation;
+            }
         }
 
         // Отдача: корпус с винтовкой вздрагивает вверх (после доворота к прицелу, иначе доворот её съест).
@@ -400,6 +469,8 @@ public class SurvivorShooter : MonoBehaviour
 
         // Позы Invector сделаны под другую винтовку и другие руки: кисть из анимации не обхватывает рукоять.
         // Винтовка уже стоит где надо, кисть переносится на рукоять (точка rightHandIK), а винтовка остаётся на месте
+        if (weapon.HipCarry)
+            PlaceAtHip(look);
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
         TwoBoneIK.Solve(rightUpperArm, rightLowerArm, rightHand, weapon.RightHandGrip.position, 1f);
         var rightGripRotation = weapon.RightHandGrip.rotation;
@@ -420,10 +491,23 @@ public class SurvivorShooter : MonoBehaviour
             if (weapon.MaxSupportShoulderAngle > 0f)
                 ReachWithShoulder(weapon.LeftHandGrip.position, weapon.MaxSupportShoulderAngle);
             TwoBoneIK.Solve(leftUpperArm, leftLowerArm, leftHand, weapon.LeftHandGrip.position, gripWeight);
+            if (weapon.HipCarry && heavyRunWeight > 0f)
+                GuideRunningElbow();
             // Поворот кисти из анимации подходит под цевьё Invector, а не под эту винтовку.
             // Точка leftHandIK хранит и поворот кисти: ладонь снизу, пальцы обхватывают цевьё
             leftHand.rotation = Quaternion.Slerp(leftHand.rotation, weapon.LeftHandGrip.rotation, gripWeight);
         }
+    }
+
+    void GuideRunningElbow()
+    {
+        // Беговой клип раскачивает руки. Задаём локтю плоскость сгиба снаружи корпуса,
+        // поворачивая плечо вокруг линии до уже поставленной на рукоять кисти.
+        Vector3 axis = (leftHand.position - leftUpperArm.position).normalized;
+        Vector3 elbow = Vector3.ProjectOnPlane(leftLowerArm.position - leftUpperArm.position, axis);
+        Vector3 outward = Vector3.ProjectOnPlane(-transform.right + 0.45f * transform.forward - 0.55f * transform.up, axis);
+        float angle = Vector3.SignedAngle(elbow, outward, axis);
+        leftUpperArm.rotation = Quaternion.AngleAxis(angle * heavyRunWeight, axis) * leftUpperArm.rotation;
     }
 
     void ReachWithShoulder(Vector3 grip, float maxAngle)

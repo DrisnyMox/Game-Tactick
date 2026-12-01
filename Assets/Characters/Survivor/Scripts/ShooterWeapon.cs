@@ -111,6 +111,10 @@ public class ShooterWeapon : MonoBehaviour
     float basePitch;
     MaterialPropertyBlock block;
 
+    [Tooltip("Держать у бедра за верхнюю ручку, в том числе при прицеливании")]
+    [SerializeField] bool hipCarry;
+    public bool HipCarry => hipCarry;
+
     public Transform Muzzle => muzzle;
     public Transform LeftHandGrip => leftHandGrip;
     public float MaxSupportShoulderAngle => maxSupportShoulderAngle;
@@ -183,6 +187,11 @@ public class ShooterWeapon : MonoBehaviour
             shellParticles.Emit(1);
         flashLight.enabled = true;
         flashUntil = Time.time + flashTime;
+        if (fireClip == null && fireVariants.Length == 0)
+        {
+            PlayTail();
+            return;
+        }
         int clipCount = fireVariants.Length + 1;
         bool skipLast = avoidRepeatFireClip && clipCount > 1 && lastFireClipIndex >= 0;
         int pick = Random.Range(0, skipLast ? clipCount - 1 : clipCount);
