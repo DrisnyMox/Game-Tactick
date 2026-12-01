@@ -230,11 +230,7 @@ public class SurvivorShooter : MonoBehaviour
             w.transform.SetLocalPositionAndRotation(weaponLocalPosition, weaponLocalRotation);
             w.gameObject.SetActive(false);
             if (botControlled)
-            {
-                // Чужой выстрел слышно с той стороны, где стреляют, и тише издалека
-                w.Audio.spatialBlend = 1f;
-                w.Audio.minDistance = 4f;
-            }
+                w.ConfigureBotAudio();
             weapons[i] = w;
         }
 

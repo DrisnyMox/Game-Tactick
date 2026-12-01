@@ -9741,6 +9741,7 @@ MonoBehaviour:
   bareShoulderOffset: {x: -0.014789166, y: 0.0018435684, z: -0.0016975931}
   bareShoulderElbowAngle: 45
   rightHandGrip: {fileID: 4735930884612254367}
+  muzzleStyle: 3
   muzzleParticles:
   - {fileID: 8088029296331615175}
   - {fileID: 1666636686543255043}

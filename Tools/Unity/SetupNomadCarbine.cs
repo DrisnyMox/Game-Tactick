@@ -414,6 +414,7 @@ public static class SetupNomadCarbine
         // для средней и дальней дистанции. Урон в упор за секунду чуть выше, чем у ScrapRifle (16 / 0,07 против
         // 20 / 0,1), на 50 м — вдвое ниже
         weapon.FindProperty("magazineSize").intValue = 30;
+        weapon.FindProperty("muzzleStyle").enumValueIndex = (int)ShooterWeapon.MuzzleStyle.Carbine;
         weapon.FindProperty("fireInterval").floatValue = 0.07f;
         weapon.FindProperty("reloadTime").floatValue = 2f;
         weapon.FindProperty("range").floatValue = 200f;

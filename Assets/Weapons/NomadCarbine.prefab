@@ -12161,6 +12161,7 @@ MonoBehaviour:
   muzzle: {fileID: 6420910268444786795}
   leftHandGrip: {fileID: 4595544469940860115}
   rightHandGrip: {fileID: 4735930884612254367}
+  muzzleStyle: 1
   muzzleParticles:
   - {fileID: 8088029296331615175}
   - {fileID: 1666636686543255043}

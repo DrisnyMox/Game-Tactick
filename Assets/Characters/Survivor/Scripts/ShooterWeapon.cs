@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.Serialization;
 
 /// <summary>
@@ -37,6 +37,8 @@ public class ShooterWeapon : MonoBehaviour
 
     [Tooltip("Вспышка и дым у дула: перезапускаются на каждый выстрел")]
     [SerializeField] ParticleSystem[] muzzleParticles;
+    public enum MuzzleStyle { Rifle, Carbine, SiegeGun, Launcher }
+    [SerializeField] MuzzleStyle muzzleStyle;
 
     [Tooltip("Гильза: одна частица на выстрел. Пусто — гильз нет (у гранатомёта они остаются в барабане)")]
     [SerializeField] ParticleSystem shellParticles;
@@ -44,6 +46,9 @@ public class ShooterWeapon : MonoBehaviour
     [SerializeField] Light flashLight;
     [SerializeField] float flashTime = 0.04f;
     [SerializeField] AudioSource audioSource;
+    [SerializeField] AudioSource distantShotSource;
+    AudioSource shotSource;
+
     [SerializeField] AudioClip fireClip;
     [Tooltip("Ещё варианты звука выстрела: каждый выстрел берёт случайный из fireClip и этих, иначе очередь звучит " +
              "одной записью по кругу")]
@@ -152,11 +157,60 @@ public class ShooterWeapon : MonoBehaviour
     void Awake()
     {
         flashLight.enabled = false;
+        ConfigureMuzzle();
         // Только модель: частицы выстрела не красятся
         renderers = GetComponentsInChildren<MeshRenderer>(true);
         block = new MaterialPropertyBlock();
+        if (shotSource == null)
+            shotSource = audioSource;
         basePitch = audioSource.pitch;
         audioSource.clip = fireTailClip;
+    }
+
+    void ConfigureMuzzle()
+    {
+        switch (muzzleStyle)
+        {
+            case MuzzleStyle.Carbine:
+                ShapeMuzzle(new Color(1f, 0.95f, 0.74f), core: 0.72f, petals: 0.28f, smoke: 0.46f, duration: 0.56f, lightScale: 0.65f);
+                break;
+            case MuzzleStyle.SiegeGun:
+                ShapeMuzzle(new Color(1f, 0.38f, 0.26f), core: 1.25f, petals: 2.7f, smoke: 1.18f, duration: 1.15f, lightScale: 1.45f);
+                break;
+            case MuzzleStyle.Launcher:
+                ShapeMuzzle(new Color(1f, 0.72f, 0.26f), core: 1.65f, petals: 0.58f, smoke: 2f, duration: 1.35f, lightScale: 1.25f);
+                break;
+        }
+    }
+
+    void ShapeMuzzle(Color tint, float core, float petals, float smoke, float duration, float lightScale)
+    {
+        // У общего эффекта две передние вспышки, три боковых лепестка и отдельный полупрозрачный дым.
+        foreach (var particles in muzzleParticles)
+        {
+            var main = particles.main;
+            if (particles.name == "Smoke_1")
+            {
+                main.startSizeMultiplier *= smoke;
+                main.startLifetimeMultiplier *= Mathf.Sqrt(smoke);
+                continue;
+            }
+            bool front = particles.name == "Fire_1" || particles.name == "Fire_2";
+            main.startSizeMultiplier *= front ? core : petals;
+            main.startColor = tint;
+            main.startLifetimeMultiplier *= duration;
+        }
+        flashLight.color = tint;
+        flashLight.range *= lightScale;
+        flashLight.intensity *= lightScale;
+        flashTime *= duration;
+    }
+
+    public void ConfigureBotAudio()
+    {
+        audioSource.spatialBlend = 1f;
+        audioSource.minDistance = 4f;
+        shotSource = distantShotSource != null ? distantShotSource : audioSource;
     }
 
     void Update()
@@ -202,8 +256,8 @@ public class ShooterWeapon : MonoBehaviour
             pick++;
         lastFireClipIndex = pick;
         // Высота звука — у всего AudioSource: хвост прошлого выстрела тоже чуть сдвигается, на слух это незаметно
-        audioSource.pitch = basePitch * (1f + Random.Range(-firePitchJitter, firePitchJitter));
-        audioSource.PlayOneShot(pick == 0 ? fireClip : fireVariants[pick - 1]);
+        shotSource.pitch = basePitch * (1f + Random.Range(-firePitchJitter, firePitchJitter));
+        shotSource.PlayOneShot(pick == 0 ? fireClip : fireVariants[pick - 1]);
         PlayTail();
     }
 
