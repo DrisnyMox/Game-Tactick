@@ -39,6 +39,9 @@ public class SurvivorShooter : MonoBehaviour
     // Ближе этого (по направлению прицела от ствола) точку прицела грудь не доворачивает: у стены доворот к ней
     // разворачивает корпус
     const float MinAimFixDistance = 1f;
+    // Столько секунд после выстрела ствол сопровождает фактическую траекторию пули (включая небольшой разброс).
+    const float ShotBarrelTrackTime = 0.09f;
+    const float ShotTrackMaxAngle = 10f;
 
     /// <summary>Прицел зажат (ставит PlayerInput или ShooterBot)</summary>
     public bool AimInput { get; set; }
@@ -159,6 +162,8 @@ public class SurvivorShooter : MonoBehaviour
     Vector2 recoilApplied;
     // Текущее нарастание разброса при непрерывной стрельбе, градусы.
     float spreadBloom;
+    Vector3 lastShotEnd;
+    float lastShotTime = float.NegativeInfinity;
     // Живой персонаж под прицелом игрока (null - никого): по нему красится прицел
     CharacterHealth aimedCharacter;
     ShooterHud hud;
@@ -293,7 +298,8 @@ public class SurvivorShooter : MonoBehaviour
         }
 
         aiming = (AimInput || fireHeld) && !Reloading;
-        aimWeight = Mathf.MoveTowards(aimWeight, aiming ? 1f : 0f, aimBlendSpeed * Time.deltaTime);
+        float aimSpeed = fireHeld ? aimBlendSpeed * 2f : aimBlendSpeed;
+        aimWeight = Mathf.MoveTowards(aimWeight, aiming ? 1f : 0f, aimSpeed * Time.deltaTime);
 
         if (aiming)
             input.sprint = false;
@@ -320,8 +326,8 @@ public class SurvivorShooter : MonoBehaviour
         animator.SetFloat(AimXId, aimMove.x);
         animator.SetFloat(AimYId, aimMove.y);
 
-        // Огонь только когда винтовка уже у плеча, иначе пуля летит из опущенного ствола
-        if (fireHeld && aimWeight > 0.9f && Time.time >= nextShotTime && !Reloading)
+        // Огонь только после полного доведения ствола к плечу/прицелу, чтобы первый выстрел не уходил вбок.
+        if (fireHeld && aimWeight >= 0.99f && Time.time >= nextShotTime && !Reloading)
         {
             nextShotTime = Time.time + weapon.FireInterval;
             if (ammo > 0)
@@ -381,7 +387,7 @@ public class SurvivorShooter : MonoBehaviour
 
     Vector3 AimDirection() => botControlled ? (AimTarget - eye.position).normalized : cam.forward;
 
-    void PlaceAtHip(Vector3 look, Quaternion kickRotation)
+    void PlaceAtHip(Vector3 look, Vector3 aimGoal, float kickRoll, float inertiaRotationScale)
     {
         // Запястье следует за тазом при шаге. Обе кисти догоняют рукояти после постановки ствола.
         Vector3 wristOffset = new Vector3(0.225f, 0.155f, 0.10f);
@@ -396,12 +402,16 @@ public class SurvivorShooter : MonoBehaviour
         var facing = Quaternion.LookRotation(direction, transform.up);
         if (aimWeight > 0f)
         {
-            var toTarget = AimPoint() - (wrist + facing * wristToMuzzle);
-            if (Vector3.Dot(toTarget, look) > MinAimFixDistance)
-                facing = Quaternion.LookRotation(Vector3.Slerp(carry, toTarget.normalized, aimWeight), transform.up);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var toTarget = aimGoal - (wrist + facing * wristToMuzzle);
+                Vector3 aimedDir = Vector3.Dot(toTarget, look) > 0.25f ? toTarget.normalized : look;
+                facing = Quaternion.LookRotation(Vector3.Slerp(carry, aimedDir, aimWeight), transform.up);
+            }
         }
-        carryInertia.Apply(transform, aimWeight, Time.deltaTime, ref wrist, ref facing);
-        root.rotation = facing * kickRotation * Quaternion.Inverse(localBarrel);
+        carryInertia.Apply(transform, aimWeight, Time.deltaTime, ref wrist, ref facing, inertiaRotationScale);
+        // По оси ствола допустимо только продольное скручивание (roll), чтобы отдача не задирала ствол над линией пули.
+        root.rotation = facing * Quaternion.AngleAxis(kickRoll, Vector3.forward) * Quaternion.Inverse(localBarrel);
         root.position += wrist - weapon.RightHandGrip.position;
     }
 
@@ -429,6 +439,44 @@ public class SurvivorShooter : MonoBehaviour
         kickEuler = Vector3.zero;
         headKick = armKick = default;
         spreadBloom = 0f;
+        lastShotTime = float.NegativeInfinity;
+    }
+
+    Vector3 ResolveAimGoal(Vector3 look, out float shotTrack)
+    {
+        Vector3 basePoint = AimPoint();
+        shotTrack = Mathf.Clamp01(1f - (Time.time - lastShotTime) / ShotBarrelTrackTime);
+        if (shotTrack <= 0f)
+            return basePoint;
+
+        Vector3 fromMuzzle = lastShotEnd - weapon.Muzzle.position;
+        if (Vector3.Dot(fromMuzzle, look) <= 0.25f || Vector3.Angle(fromMuzzle, look) > ShotTrackMaxAngle)
+        {
+            shotTrack = 0f;
+            return basePoint;
+        }
+        return Vector3.Lerp(basePoint, lastShotEnd, shotTrack * shotTrack);
+    }
+
+    void AlignBarrelAroundGrip(Vector3 aimGoal, Vector3 look, float rollDeg, float weight)
+    {
+        var root = weapon.transform;
+        var muzzle = weapon.Muzzle;
+        Vector3 grip = weapon.RightHandGrip.position;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            Vector3 toGoal = aimGoal - muzzle.position;
+            if (Vector3.Dot(toGoal, look) <= 0.25f)
+                toGoal = look;
+            Quaternion fix = Quaternion.FromToRotation(muzzle.forward, toGoal);
+            root.rotation = Quaternion.Slerp(Quaternion.identity, fix, weight) * root.rotation;
+            root.position += grip - weapon.RightHandGrip.position;
+        }
+        if (rollDeg != 0f)
+        {
+            root.rotation = Quaternion.AngleAxis(rollDeg, muzzle.forward) * root.rotation;
+            root.position += grip - weapon.RightHandGrip.position;
+        }
     }
 
     void LateUpdate()
@@ -460,6 +508,9 @@ public class SurvivorShooter : MonoBehaviour
             head.rotation = Quaternion.AngleAxis(10f, axis) * head.rotation;
         }
 
+        float shotTrack = 0f;
+        Vector3 aimGoal = aimWeight > 0f ? ResolveAimGoal(look, out shotTrack) : AimPoint();
+
         if (aimWeight > 0f)
         {
             // Наклон корпуса вверх и вниз за камерой. Позы Invector держат ствол горизонтально
@@ -468,30 +519,28 @@ public class SurvivorShooter : MonoBehaviour
             spine.rotation = Quaternion.AngleAxis(pitch * spinePitchShare, axis) * spine.rotation;
             chest.rotation = Quaternion.AngleAxis(pitch * (1f - spinePitchShare), axis) * chest.rotation;
 
-            // Довернуть грудь, чтобы ствол смотрел в точку под прицелом. Винтовка висит на правой кисти,
-            // кисть на груди, поэтому поворот груди поворачивает ствол так же
-            // У стены точка прицела оказывается рядом со стволом или за ним, и доворот развернул бы грудь
-            // почти на 180°. Тогда ствол просто смотрит туда же, куда прицел
+            // Довернуть грудь в два прохода (учёт смещения дула на длинном стволе).
             if (!weapon.HipCarry)
             {
                 var muzzle = weapon.Muzzle;
-                var toTarget = AimPoint() - muzzle.position;
-                if (Vector3.Dot(toTarget, look) < MinAimFixDistance)
-                    toTarget = look;
-                var fix = Quaternion.FromToRotation(muzzle.forward, toTarget);
-                chest.rotation = Quaternion.Slerp(Quaternion.identity, fix, aimWeight) * chest.rotation;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    var toTarget = aimGoal - muzzle.position;
+                    if (Vector3.Dot(toTarget, look) < MinAimFixDistance)
+                        toTarget = look;
+                    var fix = Quaternion.FromToRotation(muzzle.forward, toTarget);
+                    chest.rotation = Quaternion.Slerp(Quaternion.identity, fix, aimWeight) * chest.rotation;
+                }
             }
         }
 
-        // Отдача: корпус с винтовкой вздрагивает вверх (после доворота к прицелу, иначе доворот её съест).
-        // Пуля летит по прицелу, вздрог только виден
+        // Отдача груди и головы остаётся живой, а ствол перед IK доворачивается на цель: линия ствола и следа совпадают.
         kickEuler *= Mathf.Exp(-kickRecovery * Time.deltaTime);
-        var kickRotation = Quaternion.identity;
         if (kickEuler.sqrMagnitude > 0.0001f)
         {
-            kickRotation = Quaternion.Euler(kickEuler);
+            var chestKick = Quaternion.Euler(kickEuler.x * 0.6f, kickEuler.y * 0.6f, 0f);
             var facing = transform.rotation;
-            chest.rotation = facing * kickRotation * Quaternion.Inverse(facing) * chest.rotation;
+            chest.rotation = facing * chestKick * Quaternion.Inverse(facing) * chest.rotation;
         }
 
         // Голова чуть запаздывает за руками. Поворот накладывается поверх уже выставленной позы корпуса.
@@ -506,10 +555,12 @@ public class SurvivorShooter : MonoBehaviour
         // Позы Invector сделаны под другую винтовку и другие руки: кисть из анимации не обхватывает рукоять.
         // Винтовка уже стоит где надо, кисть переносится на рукоять (точка rightHandIK), а винтовка остаётся на месте
         if (weapon.HipCarry)
-            PlaceAtHip(look, kickRotation);
-        // Откат двигает обе точки хвата вместе до решения IK, в том числе при стрельбе от бедра.
+            PlaceAtHip(look, aimGoal, kickEuler.z, 1f - shotTrack);
+        else if (aimWeight > 0f)
+            AlignBarrelAroundGrip(aimGoal, look, kickEuler.z, aimWeight);
+        // Продольный откат назад строго вдоль оси дула даёт сочный удар в плечо/бедро без увода линии ствола.
         if (armKick.Offset.z != 0f)
-            weapon.transform.position -= weapon.Muzzle.forward * (0.01f * armKick.Offset.z);
+            weapon.transform.position -= weapon.Muzzle.forward * (0.015f * armKick.Offset.z);
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
         TwoBoneIK.Solve(rightUpperArm, rightLowerArm, rightHand, weapon.RightHandGrip.position, 1f);
         var rightGripRotation = weapon.RightHandGrip.rotation;
@@ -641,7 +692,7 @@ public class SurvivorShooter : MonoBehaviour
             headKick.Velocity = poseImpulse * new Vector3(
                 Random.Range(35f, 80f), Random.Range(-55f, 55f), Random.Range(-65f, 65f));
             armKick.Velocity = poseImpulse * new Vector3(
-                Random.Range(-230f, 230f), Random.Range(-230f, 230f), Random.Range(26f, 42f));
+                Random.Range(-230f, 230f), Random.Range(-230f, 230f), Random.Range(38f, 58f));
         }
 
         var origin = AimOrigin();
@@ -651,8 +702,10 @@ public class SurvivorShooter : MonoBehaviour
         spreadBloom = Mathf.Min(Mathf.Max(0f, maxTotal - weapon.SpreadAngle), spreadBloom + weapon.SpreadBloomPerShot);
         bool hasHit = Raycast(origin, direction, weapon.Range, out var hit);
         Vector3 target = hasHit ? hit.point : origin + direction * weapon.Range;
+        lastShotTime = Time.time;
         if (weapon.Projectile != null)
         {
+            lastShotEnd = target;
             LaunchProjectile(target);
             return;
         }
@@ -665,7 +718,9 @@ public class SurvivorShooter : MonoBehaviour
             hit = blocked;
             hasHit = true;
         }
-        weapon.RecordBullet(hasHit ? hit.point : target);
+        Vector3 shotEnd = hasHit ? hit.point : target;
+        lastShotEnd = shotEnd;
+        weapon.RecordBullet(shotEnd);
         if (!hasHit)
             return;
 

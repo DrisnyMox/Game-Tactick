@@ -9,7 +9,7 @@ internal sealed class HeavyWeaponInertia
 
     public void Reset() => initialized = false;
 
-    public void Apply(Transform body, float aimWeight, float dt, ref Vector3 wrist, ref Quaternion facing)
+    public void Apply(Transform body, float aimWeight, float dt, ref Vector3 wrist, ref Quaternion facing, float rotationScale = 1f)
     {
         Vector3 forward = facing * Vector3.forward;
         Vector3 travel = wrist - previousWrist;
@@ -50,6 +50,6 @@ internal sealed class HeavyWeaponInertia
         // При прицеливании хват жёстче, но приземление и перенос веса по-прежнему видны.
         float response = Mathf.Lerp(1f, 0.32f, aimWeight);
         wrist += body.TransformDirection(wristSpring.Offset * response);
-        facing *= Quaternion.Euler(rotationSpring.Offset * response);
+        facing *= Quaternion.Euler(rotationSpring.Offset * (response * rotationScale));
     }
 }
