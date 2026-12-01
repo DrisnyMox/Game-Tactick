@@ -7,7 +7,11 @@ using UnityEngine;
 /// <summary>Связность твёрдых вокселей после выемки и переход от статической карты к отдельным телам.</summary>
 public partial class VoxelArena
 {
+    const int MaxPooledFragments = 256;
+    const int LargeFragmentCellThreshold = 12;
+
     readonly List<VoxelFragment> fragments = new();
+    readonly List<VoxelFragment> fragmentPool = new();
     readonly HashSet<VoxelFragment> nearbyFragments = new();
     Collider[] nearbyColliders = new Collider[32];
     VoxelSupportJob support;
@@ -32,6 +36,12 @@ public partial class VoxelArena
 
     void DisposeSupportBuffers()
     {
+        foreach (var fragment in fragments)
+            if (fragment != null) fragment.DisposeResources();
+        foreach (var fragment in fragmentPool)
+            if (fragment != null) fragment.DisposeResources();
+        fragments.Clear();
+        fragmentPool.Clear();
         excavationBounds.Dispose();
         requestedCells.Dispose();
         support.removed.Dispose();
@@ -121,20 +131,82 @@ public partial class VoxelArena
 
     internal VoxelFragment SpawnFragment(NativeArray<RemovedVoxel> cells, Vector3 origin, Quaternion rotation)
     {
-        var root = new GameObject("Voxel Fragment");
-        root.layer = gameObject.layer;
-        root.transform.SetParent(transform, true);
-        root.transform.SetPositionAndRotation(origin, rotation);
-        var fragment = root.AddComponent<VoxelFragment>();
-        fragment.Initialize(this, cells);
+        if (TryTakePooledFragment(cells.Length, out var fragment))
+        {
+            fragment.gameObject.layer = gameObject.layer;
+            // Ставим в конец детей арены, как только что созданный объект.
+            fragment.transform.SetAsLastSibling();
+            fragment.transform.SetPositionAndRotation(origin, rotation);
+            fragment.Reuse(cells);
+        }
+        else
+        {
+            var root = new GameObject("Voxel Fragment");
+            // Выключенным добавляем Rigidbody, Mesh и все BoxCollider до первого включения в сцену,
+            // чтобы PhysX не перестраивал тело и broadphase на каждом коллайдере поштучно.
+            root.SetActive(false);
+            root.layer = gameObject.layer;
+            root.transform.SetParent(transform, false);
+            root.transform.SetPositionAndRotation(origin, rotation);
+            fragment = root.AddComponent<VoxelFragment>();
+            fragment.Initialize(this, cells);
+        }
         fragments.Add(fragment);
         return fragment;
     }
 
+    bool TryTakePooledFragment(int cellCount, out VoxelFragment fragment)
+    {
+        if (fragmentPool.Count == 0)
+        {
+            fragment = null;
+            return false;
+        }
+        // Мелким кускам отдаём контейнер с минимумом коробок, чтобы крупные заготовки деревьев не тратились на одиночные блоки.
+        int best = FindPoolIndexByCapacity(cellCount > LargeFragmentCellThreshold);
+        int last = fragmentPool.Count - 1;
+        fragment = fragmentPool[best];
+        fragmentPool[best] = fragmentPool[last];
+        fragmentPool.RemoveAt(last);
+        return true;
+    }
+
+    int FindPoolIndexByCapacity(bool preferMax)
+    {
+        int best = 0;
+        int bestBoxes = fragmentPool[0].BoxCapacity;
+        for (int i = 1; i < fragmentPool.Count; i++)
+        {
+            int capacity = fragmentPool[i].BoxCapacity;
+            if (preferMax ? capacity > bestBoxes : capacity < bestBoxes)
+            {
+                best = i;
+                bestBoxes = capacity;
+            }
+        }
+        return best;
+    }
+
     internal void RetireFragment(VoxelFragment fragment)
     {
-        fragments.Remove(fragment);
+        if (!fragments.Remove(fragment))
+            return;
+        fragment.CancelPendingBuild();
         fragment.gameObject.SetActive(false);
+        if (fragmentPool.Count < MaxPooledFragments)
+        {
+            fragmentPool.Add(fragment);
+            return;
+        }
+        // При заполнении пула вытесняем контейнер с наименьшим числом коллайдеров, сохраняя крупные.
+        int smallest = FindPoolIndexByCapacity(false);
+        if (fragment.BoxCapacity > fragmentPool[smallest].BoxCapacity)
+        {
+            var evicted = fragmentPool[smallest];
+            fragmentPool[smallest] = fragment;
+            Destroy(evicted.gameObject);
+            return;
+        }
         Destroy(fragment.gameObject);
     }
 
