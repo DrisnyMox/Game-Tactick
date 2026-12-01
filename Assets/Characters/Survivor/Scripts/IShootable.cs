@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// То, что по-своему отвечает на попадание пули: например, воксельная арена выбивает воксели,
@@ -15,5 +15,5 @@ public interface IShootable
     /// <summary>
     /// Попадание пули с уроном damage от стрелка attacker. Вернуть true, если на месте попадания нужен след от пули.
     /// </summary>
-    bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker);
+    bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f);
 }

@@ -12158,6 +12158,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bbfc54a5b7e92684ebbb783b736ea139, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ShooterWeapon
+  craterRadiusInVoxels: 1.3
   muzzle: {fileID: 6420910268444786795}
   leftHandGrip: {fileID: 4595544469940860115}
   rightHandGrip: {fileID: 4735930884612254367}

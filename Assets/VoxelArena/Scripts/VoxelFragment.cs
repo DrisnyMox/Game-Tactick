@@ -220,21 +220,24 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         return VoxelArenaShootable.BlockSurface(index < 0 ? VoxelBlocks.Air : cells[index].block);
     }
 
-    public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker)
+    public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f)
     {
         var pose = GridPose;
         int index = HitIndex(hit, pose);
         if (index < 0) return false;
         var voxel = cells[index];
-        if (attacker != null && attacker.TryGetComponent<Backpack>(out var pack)) pack.Mine(voxel.block);
+        var pack = attacker != null ? attacker.GetComponent<Backpack>() : null;
         var damageJob = new VoxelFragmentDamageJob
         {
-            single = true, hit = voxel.cell, center = (float3)LocalPoint(pose, hit.point) / arena.VoxelSize
+            single = shotRadius <= 0f, hit = voxel.cell,
+            center = shotRadius > 0f ? (float3)voxel.cell + 0.5f : (float3)LocalPoint(pose, hit.point) / arena.VoxelSize, radiusSq = shotRadius * shotRadius
         };
         using var work = new PendingDamage(this, damageJob, pose);
         work.PrepareGeometry();
-        work.ApplyGeometry();
-        work.Report(hit.point, 1f);
+        using var lease = UnityEngine.Pool.ListPool<VoxelFragment>.Get(out var struckPieces);
+        work.ApplyGeometry(struckPieces);
+        PushNearest(struckPieces, hit.point, direction * hitImpulse);
+        work.Report(hit.point, 1f, pack);
         return false;
     }
 
@@ -295,15 +298,21 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
                 source.ScheduleSplit(job.survivors.AsArray(), job.ends, pose);
         }
 
-        internal void ApplyGeometry()
+        internal void ApplyGeometry(List<VoxelFragment> struckPieces = null)
         {
             if (job.removed.IsEmpty) return;
             if (job.ends.IsEmpty) source.arena.RetireFragment(source);
-            else source.FinishSplit(oldCenter, velocity, spin);
+            else
+            {
+                struckPieces?.AddRange(source.splitPieces);
+                source.FinishSplit(oldCenter, velocity, spin);
+            }
         }
 
-        internal int Report(Vector3 center, float power)
+        internal int Report(Vector3 center, float power, Backpack miner = null)
         {
+            if (miner != null)
+                foreach (var voxel in job.removed) miner.Mine(voxel.block);
             if (!job.removed.IsEmpty)
                 source.arena.ReportDamage(center, job.removed.AsArray(), Matrix4x4.TRS(pose.position, pose.rotation, Vector3.one), power);
             return job.removed.Length;
@@ -316,6 +325,41 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             if (job.survivors.IsCreated) job.survivors.Dispose();
             if (job.ends.IsCreated) job.ends.Dispose();
         }
+    }
+
+    // Один выстрел толкает ближайший уцелевший кусок в точке на его поверхности.
+    internal static void PushNearest(List<VoxelFragment> pieces, Vector3 hit, Vector3 impulse)
+    {
+        if (impulse == Vector3.zero) return;
+        Rigidbody target = null;
+        Vector3 contact = default;
+        float nearest = float.PositiveInfinity;
+        foreach (var piece in pieces)
+        {
+            foreach (var box in piece.boxes)
+            {
+                var point = ClosestPoint(piece.body, box, hit);
+                float distance = (point - hit).sqrMagnitude;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                contact = point;
+                target = piece.body;
+            }
+        }
+        if (target == null) return;
+        // hitImpulse задаёт прибавку скорости куску массой 12 кг. Тяжёлые куски сдвигаются слабее.
+        const float referenceMass = 12f;
+        float speedScale = Mathf.Min(1f, Mathf.Pow(referenceMass / target.mass, 1f / 3f));
+        target.AddForceAtPosition(impulse * (target.mass * speedScale), contact, ForceMode.Impulse);
+    }
+
+    internal static Vector3 ClosestPoint(Rigidbody body, BoxCollider box, Vector3 world)
+    {
+        var rotation = body.rotation.normalized;
+        var local = Quaternion.Inverse(rotation) * (world - body.position);
+        var half = box.size * 0.5f;
+        local = Vector3.Max(box.center - half, Vector3.Min(box.center + half, local));
+        return body.position + rotation * local;
     }
 
     void ScheduleSplit(NativeArray<VoxelArena.RemovedVoxel> blocks, NativeList<int> ends, Pose pose)

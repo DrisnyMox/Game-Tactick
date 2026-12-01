@@ -12192,6 +12192,7 @@ MonoBehaviour:
   falloffEnd: 50
   farDamageShare: 0.5
   hitImpulse: 3
+  craterRadiusInVoxels: 0.8
   recoilPitch: 0.22
   recoilYaw: 0.15
   kickAngle: 1.8

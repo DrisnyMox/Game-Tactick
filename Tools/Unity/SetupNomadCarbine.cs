@@ -422,6 +422,7 @@ public static class SetupNomadCarbine
         weapon.FindProperty("falloffEnd").floatValue = 50f;
         weapon.FindProperty("farDamageShare").floatValue = 0.5f;
         weapon.FindProperty("hitImpulse").floatValue = 3f;
+        weapon.FindProperty("craterRadiusInVoxels").floatValue = 0.8f;
         // Вверх уводит слабее, зато вбок гуляет сильнее: очередь кучная вблизи, вдаль расползается
         weapon.FindProperty("recoilPitch").floatValue = 0.22f;
         weapon.FindProperty("recoilYaw").floatValue = 0.15f;
