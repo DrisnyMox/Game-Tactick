@@ -12263,6 +12263,11 @@ MonoBehaviour:
   bareShoulderElbowAngle: 0
   rightHandGrip: {fileID: 4735930884612254367}
   muzzleStyle: 2
+  muzzleFlashSheets:
+  - {fileID: 2800000, guid: 2d53cb41186c73e4785778cf54111d12, type: 3}
+  - {fileID: 2800000, guid: a60e9ec811664d47a629926df1b6ba54, type: 3}
+  - {fileID: 2800000, guid: e37f3ce5feaa42b88d96fe3f3e4e62b6, type: 3}
+  - {fileID: 2800000, guid: 93ec9a9c0a044a128db9e79d04c18099, type: 3}
   muzzleParticles:
   - {fileID: 8088029296331615175}
   - {fileID: 1666636686543255043}
