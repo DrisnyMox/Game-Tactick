@@ -37,9 +37,26 @@ public class ShooterWeapon : MonoBehaviour
 
     [Tooltip("Вспышка и дым у дула: перезапускаются на каждый выстрел")]
     [SerializeField] ParticleSystem[] muzzleParticles;
-    [Tooltip("Полные анимации пламени, каждая на сетке 5 × 4. Дым использует собственный материал.")]
-    [SerializeField] Texture2D[] muzzleFlashSheets;
-    ParticleSystemRenderer[] flameRenderers;
+    [System.Serializable]
+    struct FlashVariant
+    {
+        public Texture2D sheet;
+        public bool rounded;
+        [Tooltip("Направления боковых выбросов: угол вокруг ствола и отклонение от оси, в градусах. Пусто — исходная композиция.")]
+        public Vector2[] directions;
+    }
+
+    [SerializeField] FlashVariant[] muzzleFlashes;
+    struct FlashEmitter
+    {
+        public ParticleSystem particles;
+        public ParticleSystemRenderer flame;
+        public int side;
+        public Quaternion originalRotation;
+        public ParticleSystemRenderMode originalMode;
+    }
+
+    FlashEmitter[] flashEmitters;
     MaterialPropertyBlock flameProperties;
     static readonly int FlameMapId = Shader.PropertyToID("_BaseMap");
     int lastFlashSheet = -1;
@@ -166,14 +183,7 @@ public class ShooterWeapon : MonoBehaviour
     {
         flashLight.enabled = false;
         ConfigureMuzzle();
-        flameRenderers = new ParticleSystemRenderer[muzzleParticles.Length];
-        flameProperties = new MaterialPropertyBlock();
-        for (int i = 0; i < muzzleParticles.Length; i++)
-        {
-            var particles = muzzleParticles[i];
-            if (particles.name.StartsWith("Fire_", System.StringComparison.Ordinal))
-                flameRenderers[i] = particles.GetComponent<ParticleSystemRenderer>();
-        }
+        PrepareFlashEmitters();
         baseFlashIntensity = flashLight.intensity;
         // Только модель: частицы выстрела не красятся
         renderers = GetComponentsInChildren<MeshRenderer>(true);
@@ -182,6 +192,42 @@ public class ShooterWeapon : MonoBehaviour
             shotSource = audioSource;
         basePitch = audioSource.pitch;
         audioSource.clip = fireTailClip;
+    }
+
+    void PrepareFlashEmitters()
+    {
+        flameProperties = new MaterialPropertyBlock();
+        var emitters = new System.Collections.Generic.List<FlashEmitter>();
+        ParticleSystem sideTemplate = null;
+        foreach (var particles in muzzleParticles)
+        {
+            int side = particles.name switch { "Fire_3" => 0, "Fire_4" => 1, "Fire_5" => 2, _ => -1 };
+            if (side == 0)
+                sideTemplate = particles;
+            var flame = particles.name.StartsWith("Fire_", System.StringComparison.Ordinal)
+                ? particles.GetComponent<ParticleSystemRenderer>() : null;
+            emitters.Add(new FlashEmitter
+            {
+                particles = particles, flame = flame, side = side,
+                originalRotation = particles.transform.localRotation,
+                originalMode = flame != null ? flame.renderMode : ParticleSystemRenderMode.Billboard
+            });
+        }
+
+        if (sideTemplate != null && muzzleFlashes != null)
+        {
+            int capacity = 3;
+            foreach (var variant in muzzleFlashes)
+                capacity = Mathf.Max(capacity, variant.directions?.Length ?? 0);
+            for (int side = 3; side < capacity; side++)
+            {
+                var extra = Instantiate(sideTemplate, sideTemplate.transform.parent, false);
+                var flame = extra.GetComponent<ParticleSystemRenderer>();
+                emitters.Add(new FlashEmitter { particles = extra, flame = flame, side = side,
+                    originalRotation = extra.transform.localRotation, originalMode = flame.renderMode });
+            }
+        }
+        flashEmitters = emitters.ToArray();
     }
 
     void ConfigureMuzzle()
@@ -252,23 +298,41 @@ public class ShooterWeapon : MonoBehaviour
 
     void PlayMuzzleFlash()
     {
-        int count = muzzleFlashSheets?.Length ?? 0;
+        int count = muzzleFlashes?.Length ?? 0;
+        FlashVariant variant = default;
         if (count > 0)
         {
             lastFlashSheet = lastFlashSheet >= 0 && count > 1
                 ? (lastFlashSheet + Random.Range(1, count)) % count
                 : Random.Range(0, count);
+            variant = muzzleFlashes[lastFlashSheet];
         }
 
-        for (int i = 0; i < muzzleParticles.Length; i++)
+        int directions = variant.directions?.Length ?? 0;
+        foreach (var emitter in flashEmitters)
         {
-            var particles = muzzleParticles[i];
+            var particles = emitter.particles;
             particles.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var flame = flameRenderers[i];
-            if (flame != null && count > 0)
+            var flame = emitter.flame;
+            if (emitter.side >= 0)
+            {
+                if (emitter.side >= (directions == 0 ? 3 : directions))
+                    continue;
+                Quaternion rotation = emitter.originalRotation;
+                if (directions > 0)
+                {
+                    Vector2 angles = variant.directions[emitter.side];
+                    // Fire_1 и Fire_2 смотрят вдоль локальной Z общего держателя эффекта.
+                    rotation = Quaternion.AngleAxis(angles.x, Vector3.forward)
+                        * Quaternion.AngleAxis(angles.y, Vector3.up);
+                }
+                particles.transform.localRotation = rotation;
+                flame.renderMode = variant.rounded ? ParticleSystemRenderMode.Billboard : emitter.originalMode;
+            }
+            if (flame != null && variant.sheet != null)
             {
                 flame.GetPropertyBlock(flameProperties);
-                flameProperties.SetTexture(FlameMapId, muzzleFlashSheets[lastFlashSheet]);
+                flameProperties.SetTexture(FlameMapId, variant.sheet);
                 flame.SetPropertyBlock(flameProperties);
             }
             particles.Play(false);
