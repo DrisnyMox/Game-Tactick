@@ -157,6 +157,8 @@ public class SurvivorShooter : MonoBehaviour
     // Цель растёт с каждым выстрелом и гаснет к нулю, приложенное догоняет цель - камера плавно уходит и возвращается
     Vector2 recoilTarget;
     Vector2 recoilApplied;
+    // Текущее нарастание разброса при непрерывной стрельбе, градусы.
+    float spreadBloom;
     // Живой персонаж под прицелом игрока (null - никого): по нему красится прицел
     CharacterHealth aimedCharacter;
     ShooterHud hud;
@@ -188,6 +190,7 @@ public class SurvivorShooter : MonoBehaviour
 
     // Для ShooterHud
     internal float AimWeight => aimWeight;
+    internal float SpreadBloomDegrees => spreadBloom;
     internal CharacterHealth AimedCharacter => aimedCharacter;
     internal float CrosshairGap => crosshairGap;
     internal float CrosshairSize => crosshairSize;
@@ -274,6 +277,7 @@ public class SurvivorShooter : MonoBehaviour
         if (health.KnockedDown)
             return;
         bool fireHeld = FireInput;
+        spreadBloom = Mathf.Max(0f, spreadBloom - weapon.SpreadRecovery * Time.deltaTime);
 
         if (Reloading && Time.time >= reloadEndTime)
         {
@@ -424,6 +428,7 @@ public class SurvivorShooter : MonoBehaviour
         carryInertia.Reset();
         kickEuler = Vector3.zero;
         headKick = armKick = default;
+        spreadBloom = 0f;
     }
 
     void LateUpdate()
@@ -640,7 +645,10 @@ public class SurvivorShooter : MonoBehaviour
         }
 
         var origin = AimOrigin();
-        var direction = AimDirection();
+        float maxTotal = Mathf.Max(weapon.SpreadAngle, weapon.MaxSpreadAngle);
+        float spread = Mathf.Min(maxTotal, weapon.SpreadAngle + spreadBloom);
+        var direction = ApplySpread(AimDirection(), spread);
+        spreadBloom = Mathf.Min(Mathf.Max(0f, maxTotal - weapon.SpreadAngle), spreadBloom + weapon.SpreadBloomPerShot);
         bool hasHit = Raycast(origin, direction, weapon.Range, out var hit);
         Vector3 target = hasHit ? hit.point : origin + direction * weapon.Range;
         if (weapon.Projectile != null)
@@ -680,6 +688,17 @@ public class SurvivorShooter : MonoBehaviour
 
         if (shootable is not VoxelFragment && impactBody != null && impactBody.gameObject.activeInHierarchy)
             impactBody.AddForceAtPosition(toTarget.normalized * weapon.HitImpulse, hit.point, ForceMode.Impulse);
+    }
+
+    static Vector3 ApplySpread(Vector3 direction, float angleDegrees)
+    {
+        if (angleDegrees <= 0f)
+            return direction;
+        Vector2 offset = Random.insideUnitCircle * Mathf.Tan(angleDegrees * Mathf.Deg2Rad);
+        Vector3 fallbackUp = Mathf.Abs(direction.y) < 0.99f ? Vector3.up : Vector3.right;
+        Vector3 right = Vector3.Cross(fallbackUp, direction).normalized;
+        Vector3 up = Vector3.Cross(direction, right);
+        return (direction + right * offset.x + up * offset.y).normalized;
     }
 
     // Снаряд гранатомёта летит из дула низкой дугой и падает в точку под прицелом: прицел тот же, что у пули,

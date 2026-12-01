@@ -108,6 +108,16 @@ public class ShooterWeapon : MonoBehaviour
     [Tooltip("Радиус пробоины от пули в вокселях")]
     [Min(0.75f)] [SerializeField] float craterRadiusInVoxels = 1.3f;
 
+    [Header("Разброс")]
+    [Tooltip("Базовый радиус конуса разброса пуль при одиночном выстреле, градусы")]
+    [Min(0f)] [SerializeField] float spreadAngle = 0.25f;
+    [Tooltip("Добавка к разбросу за каждый выстрел в очереди, градусы")]
+    [Min(0f)] [SerializeField] float spreadBloomPerShot = 0.18f;
+    [Tooltip("Предельный радиус разброса при непрерывной очереди, градусы")]
+    [Min(0f)] [SerializeField] float maxSpreadAngle = 0.65f;
+    [Tooltip("Скорость сужения разброса после выстрела, градусы/с")]
+    [Min(0.1f)] [SerializeField] float spreadRecovery = 1.2f;
+
     [Header("Снаряд (гранатомёт)")]
     [Tooltip("Снаряд вместо пули: летит дугой из дула в точку под прицелом и взрывается от удара. " +
              "Пусто — пуля-луч с уроном damage")]
@@ -159,6 +169,10 @@ public class ShooterWeapon : MonoBehaviour
     public float ReloadTime => reloadTime;
     public float Range => range;
     public float CraterRadiusInVoxels => craterRadiusInVoxels;
+    public float SpreadAngle => spreadAngle;
+    public float SpreadBloomPerShot => spreadBloomPerShot;
+    public float MaxSpreadAngle => maxSpreadAngle;
+    public float SpreadRecovery => spreadRecovery;
     public float HitImpulse => hitImpulse;
     /// <summary>Снаряд гранатомёта; null — ствол стреляет пулей</summary>
     public Grenade Projectile => projectile;

@@ -74,40 +74,40 @@ public sealed class BulletFlight : MonoBehaviour
     static StyleConfig ConfigFor(ShooterWeapon.MuzzleStyle style) => style switch
     {
         ShooterWeapon.MuzzleStyle.Carbine => new StyleConfig(
-            speed: 780f,
+            speed: 600f,
             initialLeadTime: 0.0055f,
-            coreLength: 7.5f,
+            coreLength: 5.5f,
             minCoreTime: 0.095f,
-            wakeDuration: 0.45f,
+            wakeDuration: 0.85f,
             smokeStartRadius: 0.019f,
-            smokeEndRadius: 0.082f,
-            smokeOpacity: 0.50f,
-            coreColor: new Color(3.6f, 2.10f, 0.55f, 1f),
-            smokeColor: new Color(0.54f, 0.51f, 0.49f, 1f)),
+            smokeEndRadius: 0.095f,
+            smokeOpacity: 0.58f,
+            coreColor: new Color(3.9f, 2.30f, 0.62f, 1f),
+            smokeColor: new Color(0.58f, 0.56f, 0.54f, 1f)),
 
         ShooterWeapon.MuzzleStyle.SiegeGun => new StyleConfig(
-            speed: 520f,
-            initialLeadTime: 0.0075f,
-            coreLength: 7.2f,
+            speed: 400f,
+            initialLeadTime: 0.0080f,
+            coreLength: 5.2f,
             minCoreTime: 0.155f,
-            wakeDuration: 0.72f,
-            smokeStartRadius: 0.026f,
-            smokeEndRadius: 0.115f,
-            smokeOpacity: 0.58f,
-            coreColor: new Color(2.35f, 0.70f, 3.55f, 1f),
-            smokeColor: new Color(0.44f, 0.33f, 0.56f, 1f)),
+            wakeDuration: 1.20f,
+            smokeStartRadius: 0.025f,
+            smokeEndRadius: 0.128f,
+            smokeOpacity: 0.66f,
+            coreColor: new Color(2.50f, 0.72f, 3.85f, 1f),
+            smokeColor: new Color(0.46f, 0.35f, 0.58f, 1f)),
 
         _ => new StyleConfig(
-            speed: 680f,
-            initialLeadTime: 0.0060f,
-            coreLength: 8.5f,
+            speed: 490f,
+            initialLeadTime: 0.0062f,
+            coreLength: 5.2f,
             minCoreTime: 0.115f,
-            wakeDuration: 0.55f,
-            smokeStartRadius: 0.022f,
-            smokeEndRadius: 0.095f,
-            smokeOpacity: 0.56f,
-            coreColor: new Color(3.4f, 1.50f, 0.36f, 1f),
-            smokeColor: new Color(0.52f, 0.49f, 0.47f, 1f)),
+            wakeDuration: 1.00f,
+            smokeStartRadius: 0.021f,
+            smokeEndRadius: 0.108f,
+            smokeOpacity: 0.64f,
+            coreColor: new Color(3.7f, 1.70f, 0.44f, 1f),
+            smokeColor: new Color(0.56f, 0.55f, 0.54f, 1f)),
     };
 
     public void Configure(ShooterWeapon.MuzzleStyle muzzleStyle, Material material)
@@ -117,7 +117,7 @@ public sealed class BulletFlight : MonoBehaviour
         wake.sharedMaterial = material;
         wake.useWorldSpace = true;
         wake.positionCount = 2;
-        float initialBand = config.SmokeStartRadius * 2.9f;
+        float initialBand = config.SmokeStartRadius * 3.6f;
         wake.startWidth = initialBand;
         wake.endWidth = initialBand;
         wake.textureMode = LineTextureMode.Stretch;
@@ -193,10 +193,10 @@ public sealed class BulletFlight : MonoBehaviour
     void UpdateVisual(float age)
     {
         float expand = Mathf.Clamp01(age / config.WakeDuration);
-        float wakeAlpha = (1f - expand) * (1f - expand);
+        float wakeAlpha = (1f - expand) * Mathf.Sqrt(1f - expand);
         float physSmokeR = Mathf.Lerp(config.SmokeStartRadius, config.SmokeEndRadius, Mathf.Sqrt(expand));
-        // Запас ×2.9 (диаметр 2R × 1.45) вмещает турбулентные вихри дыма и мягкий сход к границе ленты.
-        float physicalBand = physSmokeR * 2.9f;
+        // Запас ×3.6 (диаметр 2R × 1.80) вмещает спиральные витки реактивного следа и мягкий сход к краю ленты.
+        float physicalBand = physSmokeR * 3.6f;
 
         Vector3 tailPoint = origin + direction * tailTravel;
         Vector3 headPoint = origin + direction * headTravel;
@@ -206,9 +206,9 @@ public sealed class BulletFlight : MonoBehaviour
         var cam = Camera.main;
         if (cam != null && !cam.orthographic)
         {
-            // Независимая перспективная коррекция концов держит дальний край читаемым (≥10.5 px) и не раздувает ленту у ствола.
-            float startMinBand = Mathf.Min(physicalBand * 8f, 10.5f * PixelWorldSize(cam, tailPoint));
-            float endMinBand = Mathf.Min(physicalBand * 8f, 10.5f * PixelWorldSize(cam, headPoint));
+            // Независимая перспективная коррекция концов держит дальний край читаемым (≥11 px) и не раздувает ленту у ствола.
+            float startMinBand = Mathf.Min(physicalBand * 8f, 11f * PixelWorldSize(cam, tailPoint));
+            float endMinBand = Mathf.Min(physicalBand * 8f, 11f * PixelWorldSize(cam, headPoint));
             startBand = Mathf.Max(physicalBand, startMinBand);
             endBand = Mathf.Max(physicalBand, endMinBand);
         }

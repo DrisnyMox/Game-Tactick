@@ -12198,6 +12198,10 @@ MonoBehaviour:
   farDamageShare: 1
   hitImpulse: 4
   craterRadiusInVoxels: 1.3
+  spreadAngle: 0.25
+  spreadBloomPerShot: 0.18
+  maxSpreadAngle: 0.65
+  spreadRecovery: 1.2
   projectile: {fileID: 0}
   projectileSpeed: 40
   recoilPitch: 0.3

@@ -101,6 +101,10 @@ public static class SetupScrapRifle
             AssetDatabase.LoadAssetAtPath<Material>("Assets/Weapons/BulletTracer.mat");
         weapon.FindProperty("muzzleFlashSet").objectReferenceValue =
             AssetDatabase.LoadAssetAtPath<MuzzleFlashSet>("Assets/Weapons/MuzzleFlashes/ScrapRifle.asset");
+        weapon.FindProperty("spreadAngle").floatValue = 0.25f;
+        weapon.FindProperty("spreadBloomPerShot").floatValue = 0.18f;
+        weapon.FindProperty("maxSpreadAngle").floatValue = 0.65f;
+        weapon.FindProperty("spreadRecovery").floatValue = 1.2f;
         weapon.FindProperty("rightHandGrip").objectReferenceValue = model.Find("rightHandIK");
         weapon.ApplyModifiedPropertiesWithoutUndo();
         PrefabUtility.SaveAsPrefabAsset(root, RiflePath);
