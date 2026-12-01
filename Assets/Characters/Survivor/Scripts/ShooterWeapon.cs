@@ -37,6 +37,9 @@ public class ShooterWeapon : MonoBehaviour
 
     [Tooltip("Вспышка и дым у дула: перезапускаются на каждый выстрел")]
     [SerializeField] ParticleSystem[] muzzleParticles;
+    float[] muzzleBaseSizes;
+    float baseFlashIntensity;
+
     public enum MuzzleStyle { Rifle, Carbine, SiegeGun, Launcher }
     [SerializeField] MuzzleStyle muzzleStyle;
 
@@ -158,6 +161,10 @@ public class ShooterWeapon : MonoBehaviour
     {
         flashLight.enabled = false;
         ConfigureMuzzle();
+        muzzleBaseSizes = new float[muzzleParticles.Length];
+        for (int i = 0; i < muzzleParticles.Length; i++)
+            muzzleBaseSizes[i] = muzzleParticles[i].main.startSizeMultiplier;
+        baseFlashIntensity = flashLight.intensity;
         // Только модель: частицы выстрела не красятся
         renderers = GetComponentsInChildren<MeshRenderer>(true);
         block = new MaterialPropertyBlock();
@@ -235,15 +242,21 @@ public class ShooterWeapon : MonoBehaviour
 
     public void PlayShot()
     {
-        foreach (var particles in muzzleParticles)
+        float flashStrength = Random.Range(0.8f, 1.2f);
+        for (int i = 0; i < muzzleParticles.Length; i++)
         {
+            var particles = muzzleParticles[i];
             particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            // У каждого слоя свой размер: от выстрела к выстрелу меняется и силуэт вспышки.
+            var main = particles.main;
+            main.startSizeMultiplier = muzzleBaseSizes[i] * flashStrength * Random.Range(0.55f, 1.35f);
             particles.Play(true);
         }
         if (shellParticles != null)
             shellParticles.Emit(1);
+        flashLight.intensity = baseFlashIntensity * flashStrength;
         flashLight.enabled = true;
-        flashUntil = Time.time + flashTime;
+        flashUntil = Time.time + flashTime * flashStrength;
         if (fireClip == null && fireVariants.Length == 0)
         {
             PlayTail();
