@@ -25,7 +25,9 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     Mesh.MeshDataArray meshData;
     bool building;
     readonly List<BoxCollider> boxes = new();
+    int activeBoxCount;
     readonly List<VoxelFragment> splitPieces = new();
+    internal int BoxCapacity => boxes.Count;
     // Одно падение даёт много касаний подряд: листья сминаются не чаще этого, с
     const float CrushInterval = 0.1f;
     const int MapCrushesPerHit = 4;
@@ -49,6 +51,18 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         ScheduleRebuild(blocks);
     }
 
+    internal void Reuse(NativeArray<VoxelArena.RemovedVoxel> blocks)
+    {
+        // Сбрасываем состояние прошлого тела из пула до запуска сборки новой геометрии.
+        nextCrush = 0f;
+        hasLeaves = false;
+        lastVelocity = Vector3.zero;
+        lastSpin = Vector3.zero;
+        splitPieces.Clear();
+        body.useGravity = true;
+        ScheduleRebuild(blocks);
+    }
+
     void ScheduleRebuild(NativeArray<VoxelArena.RemovedVoxel> blocks)
     {
         cells.Clear();
@@ -69,17 +83,38 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         Mesh.ApplyAndDisposeWritableMeshData(meshData, mesh, MeshUpdateFlags.DontRecalculateBounds);
         building = false;
         mesh.bounds = meshBounds.Value;
+
         for (int i = 0; i < shapes.Length; i++)
         {
-            if (i == boxes.Count) boxes.Add(gameObject.AddComponent<BoxCollider>());
-            boxes[i].center = shapes[i].center;
-            boxes[i].size = shapes[i].size;
+            BoxCollider box;
+            if (i == boxes.Count)
+            {
+                box = gameObject.AddComponent<BoxCollider>();
+                boxes.Add(box);
+            }
+            else
+            {
+                box = boxes[i];
+            }
+            box.center = shapes[i].center;
+            box.size = shapes[i].size;
+            if (!box.enabled)
+                box.enabled = true;
         }
-        for (int i = boxes.Count - 1; i >= shapes.Length; i--)
+        // Лишние BoxCollider остаются выключенными для повторного использования без AddComponent/Destroy.
+        for (int i = shapes.Length; i < boxes.Count; i++)
         {
-            boxes[i].enabled = false;
-            Destroy(boxes[i]);
-            boxes.RemoveAt(i);
+            if (boxes[i].enabled)
+                boxes[i].enabled = false;
+        }
+        activeBoxCount = shapes.Length;
+
+        bool wasActive = gameObject.activeSelf;
+        if (!wasActive)
+        {
+            gameObject.SetActive(true);
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
         }
         body.mass = massKg.Value;
         body.centerOfMass = centerOfMass.Value;
@@ -175,20 +210,35 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
 
     static bool IsLeaves(byte block) => block == VoxelBlocks.Leaves || block == VoxelBlocks.LeavesAlt;
 
-    void OnDestroy()
+    internal void CancelPendingBuild()
     {
-        if (building)
-        {
-            build.Complete();
-            meshData.Dispose();
-        }
+        if (!building) return;
+        build.Complete();
+        meshData.Dispose();
+        building = false;
+    }
+
+    internal void DisposeResources()
+    {
+        CancelPendingBuild();
         if (cells.IsCreated) cells.Dispose();
         if (shapes.IsCreated) shapes.Dispose();
         if (meshBounds.IsCreated) meshBounds.Dispose();
         if (massKg.IsCreated) massKg.Dispose();
         if (centerOfMass.IsCreated) centerOfMass.Dispose();
-        if (mesh != null) Destroy(mesh);
+        cells = default;
+        shapes = default;
+        meshBounds = default;
+        massKg = default;
+        centerOfMass = default;
+        if (mesh != null)
+        {
+            Destroy(mesh);
+            mesh = null;
+        }
     }
+
+    void OnDestroy() => DisposeResources();
 
     // Берём физическую позу: Transform может отставать на шаг. У поворота PhysX бывает
     // погрешность длины, которую Matrix4x4.TRS уже считает недопустимой.
@@ -336,9 +386,9 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         float nearest = float.PositiveInfinity;
         foreach (var piece in pieces)
         {
-            foreach (var box in piece.boxes)
+            for (int i = 0; i < piece.activeBoxCount; i++)
             {
-                var point = ClosestPoint(piece.body, box, hit);
+                var point = ClosestPoint(piece.body, piece.boxes[i], hit);
                 float distance = (point - hit).sqrMagnitude;
                 if (distance >= nearest) continue;
                 nearest = distance;
@@ -382,6 +432,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             var target = piece.body;
             target.angularVelocity = spin;
             target.linearVelocity = velocity + Vector3.Cross(spin, target.worldCenterOfMass - oldCenter);
+            piece.lastVelocity = target.linearVelocity;
+            piece.lastSpin = target.angularVelocity;
         }
         splitPieces.Clear();
     }
