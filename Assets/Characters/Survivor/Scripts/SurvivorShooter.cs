@@ -98,7 +98,7 @@ public class SurvivorShooter : MonoBehaviour
     [SerializeField] float recoilReturn = 6f;
     [Tooltip("Как быстро корпус возвращается после выстрела (1/с)")]
     [SerializeField] float kickRecovery = 18f;
-    [Tooltip("Разброс силы и направления вздрагивания за выстрел. При нуле каждый выстрел выглядит одинаково")]
+    [Tooltip("Разброс отдачи корпуса и амплитуда движений головы и рук при выстреле")]
     [Range(0f, 1f)] [SerializeField] float shotPoseVariation = 0.35f;
 
     [Header("Прицеливание")]
@@ -150,6 +150,9 @@ public class SurvivorShooter : MonoBehaviour
     float reloadEndTime = -1f;
     // Накопленный вздрог в локальных осях персонажа (градусы).
     Vector3 kickEuler;
+    DampedSpring headKick;
+    // X и Y — довороты правого и левого локтя в градусах, Z — откат обеих кистей в сантиметрах.
+    DampedSpring armKick;
     // Отдача камеры, градусы (x - вверх-вниз, y - вбок): куда она тянет и сколько уже приложено к камере.
     // Цель растёт с каждым выстрелом и гаснет к нулю, приложенное догоняет цель - камера плавно уходит и возвращается
     Vector2 recoilTarget;
@@ -414,18 +417,20 @@ public class SurvivorShooter : MonoBehaviour
         rightFoot.rotation = rightRotation;
     }
 
-    void OnDisable()
+    void OnDisable() => ResetWeaponMotion();
+
+    void ResetWeaponMotion()
     {
         carryInertia.Reset();
         kickEuler = Vector3.zero;
+        headKick = armKick = default;
     }
 
     void LateUpdate()
     {
         if (health.KnockedDown)
         {
-            carryInertia.Reset();
-            kickEuler = Vector3.zero;
+            ResetWeaponMotion();
             return;
         }
         // Винтовку держит кисть из анимации: её положение задаёт, куда смотрит ствол. Прошлый кадр сдвинул
@@ -484,20 +489,26 @@ public class SurvivorShooter : MonoBehaviour
             chest.rotation = facing * kickRotation * Quaternion.Inverse(facing) * chest.rotation;
         }
 
+        // Голова чуть запаздывает за руками. Поворот накладывается поверх уже выставленной позы корпуса.
+        headKick.Advance(Time.deltaTime, 10f, 15f);
+        armKick.Advance(Time.deltaTime, 14f, 23f);
+        if (headKick.Offset != Vector3.zero)
+        {
+            var facing = transform.rotation;
+            head.rotation = facing * Quaternion.Euler(headKick.Offset) * Quaternion.Inverse(facing) * head.rotation;
+        }
+
         // Позы Invector сделаны под другую винтовку и другие руки: кисть из анимации не обхватывает рукоять.
         // Винтовка уже стоит где надо, кисть переносится на рукоять (точка rightHandIK), а винтовка остаётся на месте
         if (weapon.HipCarry)
             PlaceAtHip(look, kickRotation);
+        // Откат двигает обе точки хвата вместе до решения IK, в том числе при стрельбе от бедра.
+        if (armKick.Offset.z != 0f)
+            weapon.transform.position -= weapon.Muzzle.forward * (0.01f * armKick.Offset.z);
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
         TwoBoneIK.Solve(rightUpperArm, rightLowerArm, rightHand, weapon.RightHandGrip.position, 1f);
         var rightGripRotation = weapon.RightHandGrip.rotation;
-        float elbowAngle = weapon.BareShoulderElbowAngle * bareAim;
-        if (elbowAngle != 0f)
-        {
-            // Меняется плоскость сгиба руки. Запястье остаётся на рукояти, дельта плеча подходит к затыльнику.
-            var shoulderToWrist = rightHand.position - rightUpperArm.position;
-            rightUpperArm.rotation = Quaternion.AngleAxis(elbowAngle, shoulderToWrist) * rightUpperArm.rotation;
-        }
+        SwivelElbow(rightUpperArm, rightHand, weapon.BareShoulderElbowAngle * bareAim + armKick.Offset.x);
         rightHand.rotation = rightGripRotation;
         weapon.transform.SetPositionAndRotation(weaponPosition, weaponRotation);
 
@@ -510,10 +521,18 @@ public class SurvivorShooter : MonoBehaviour
             TwoBoneIK.Solve(leftUpperArm, leftLowerArm, leftHand, weapon.LeftHandGrip.position, gripWeight);
             if (weapon.HipCarry)
                 GuideCarryElbow();
+            SwivelElbow(leftUpperArm, leftHand, armKick.Offset.y);
             // Поворот кисти из анимации подходит под цевьё Invector, а не под эту винтовку.
             // Точка leftHandIK хранит и поворот кисти: ладонь снизу, пальцы обхватывают цевьё
             leftHand.rotation = Quaternion.Slerp(leftHand.rotation, weapon.LeftHandGrip.rotation, gripWeight);
         }
+    }
+
+    // Доворот вокруг линии плечо–запястье меняет плоскость сгиба, сохраняя кисть на рукояти.
+    static void SwivelElbow(Transform upperArm, Transform hand, float angle)
+    {
+        if (angle != 0f)
+            upperArm.rotation = Quaternion.AngleAxis(angle, hand.position - upperArm.position) * upperArm.rotation;
     }
 
     void GuideCarryElbow()
@@ -558,10 +577,7 @@ public class SurvivorShooter : MonoBehaviour
         if (weapon != null && weapon != next)
             weapon.gameObject.SetActive(false);
         if (weapon != next)
-        {
-            carryInertia.Reset();
-            kickEuler = Vector3.zero;
-        }
+            ResetWeaponMotion();
         weapon = next;
         weapon.gameObject.SetActive(true);
         weapon.Paint(qualityColor);
@@ -611,6 +627,16 @@ public class SurvivorShooter : MonoBehaviour
         Vector2 tilt = Random.insideUnitCircle * shotPoseVariation;
         kickEuler += weapon.KickAngle * new Vector3(-strength, tilt.x, tilt.y);
         recoilTarget += new Vector2(-weapon.RecoilPitch, Random.Range(-weapon.RecoilYaw, weapon.RecoilYaw));
+
+        // Новый выстрел меняет скорость, сохраняя текущее положение головы и рук посреди очереди.
+        float poseImpulse = shotPoseVariation * Mathf.Min(weapon.KickAngle, 4f);
+        if (poseImpulse > 0f)
+        {
+            headKick.Velocity = poseImpulse * new Vector3(
+                Random.Range(35f, 80f), Random.Range(-55f, 55f), Random.Range(-65f, 65f));
+            armKick.Velocity = poseImpulse * new Vector3(
+                Random.Range(-230f, 230f), Random.Range(-230f, 230f), Random.Range(26f, 42f));
+        }
 
         var origin = AimOrigin();
         var direction = AimDirection();
