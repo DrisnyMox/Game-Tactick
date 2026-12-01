@@ -526,6 +526,7 @@ public class SurvivorShooter : MonoBehaviour
             // Точка leftHandIK хранит и поворот кисти: ладонь снизу, пальцы обхватывают цевьё
             leftHand.rotation = Quaternion.Slerp(leftHand.rotation, weapon.LeftHandGrip.rotation, gripWeight);
         }
+        weapon.StartPendingTracer();
     }
 
     // Доворот вокруг линии плечо–запястье меняет плоскость сгиба, сохраняя кисть на рукояти.
@@ -656,6 +657,7 @@ public class SurvivorShooter : MonoBehaviour
             hit = blocked;
             hasHit = true;
         }
+        weapon.RecordBullet(hasHit ? hit.point : target);
         if (!hasHit)
             return;
 

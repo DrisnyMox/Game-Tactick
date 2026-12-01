@@ -229,16 +229,19 @@ public static class SetupSunLauncher
         model.localScale = Vector3.one * 0.07f;
         model.GetComponent<MeshRenderer>().sharedMaterial = ShellMaterial();
         model.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        // След: дугу снаряда видно, и видно, откуда стреляли
+        // След: дугу снаряда видно даже на светлом небе, и видно, откуда стреляли
         var trail = model.gameObject.AddComponent<TrailRenderer>();
-        trail.time = 0.3f;
-        trail.minVertexDistance = 0.2f;
-        trail.widthMultiplier = 0.07f;
-        trail.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+        trail.time = 0.65f;
+        trail.minVertexDistance = 0.12f;
+        trail.widthMultiplier = 0.24f;
+        trail.widthCurve = new AnimationCurve(
+            new Keyframe(0f, 0.55f),
+            new Keyframe(0.32f, 1f),
+            new Keyframe(1f, 0.18f));
         var gradient = new Gradient();
         gradient.SetKeys(
-            new[] { new GradientColorKey(new Color(1f, 0.75f, 0.3f), 0f), new GradientColorKey(new Color(1f, 0.45f, 0.1f), 1f) },
-            new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
+            new[] { new GradientColorKey(new Color(1f, 0.8f, 0.35f), 0f), new GradientColorKey(new Color(1f, 0.48f, 0.12f), 1f) },
+            new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0f, 1f) });
         trail.colorGradient = gradient;
         trail.sharedMaterial = TrailMaterial();
         trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -290,15 +293,17 @@ public static class SetupSunLauncher
         return material;
     }
 
-    // Sprites/Default: неосвещённый, с прозрачностью и цветом вершин — цвет и угасание следа задаёт его градиент
+    // Градиент TrailRenderer хранит цвет и угасание янтарного послесвечения.
     static Material TrailMaterial()
     {
         var material = AssetDatabase.LoadAssetAtPath<Material>(TrailMaterialPath);
         if (material == null)
         {
-            material = new Material(Shader.Find("Sprites/Default"));
+            material = new Material(Shader.Find("Game Tactick/Bullet Tracer"));
             AssetDatabase.CreateAsset(material, TrailMaterialPath);
         }
+        material.shader = Shader.Find("Game Tactick/Bullet Tracer");
+        material.SetFloat("_MuzzleStyle", (float)ShooterWeapon.MuzzleStyle.Launcher);
         EditorUtility.SetDirty(material);
         return material;
     }

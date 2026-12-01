@@ -74,6 +74,7 @@ public class Grenade : MonoBehaviour
     const float ImpactSoundInterval = 0.1f;
 
     Rigidbody body3d;
+    TrailRenderer flightTrail;
     float nextImpactSound;
     CharacterHealth thrower;
     float explodeTime;
@@ -92,6 +93,8 @@ public class Grenade : MonoBehaviour
     void Awake()
     {
         body3d = GetComponent<Rigidbody>();
+        if (explodeOnImpact)
+            flightTrail = GetComponentInChildren<TrailRenderer>();
         flashIntensity = flash.intensity;
         flash.enabled = false;
     }
@@ -104,6 +107,12 @@ public class Grenade : MonoBehaviour
         foreach (var collider in ownerColliders)
             Physics.IgnoreCollision(own, collider);
         body3d.linearVelocity = velocity;
+        if (flightTrail != null)
+        {
+            flightTrail.Clear();
+            flightTrail.emitting = true;
+            flightTrail.AddPosition(flightTrail.transform.position);
+        }
         // Снаряд летит не кувыркаясь, гранату бросок закручивает
         if (!explodeOnImpact)
             body3d.angularVelocity = Random.insideUnitSphere * 10f;
@@ -178,6 +187,11 @@ public class Grenade : MonoBehaviour
         body3d.isKinematic = true;
         GetComponent<Collider>().enabled = false;
         body.enabled = false;
+        if (flightTrail != null)
+        {
+            flightTrail.AddPosition(flightTrail.transform.position);
+            flightTrail.emitting = false;
+        }
         foreach (var particles in explosionParticles)
             particles.Play();
         flash.enabled = true;

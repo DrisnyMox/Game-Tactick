@@ -12262,8 +12262,6 @@ MonoBehaviour:
   bareShoulderOffset: {x: 0, y: 0, z: 0}
   bareShoulderElbowAngle: 0
   rightHandGrip: {fileID: 4735930884612254367}
-  muzzleStyle: 2
-  muzzleFlashSet: {fileID: 11400000, guid: e0952fd0135b49158d6b94b5f2c2d8ac, type: 2}
   muzzleParticles:
   - {fileID: 8088029296331615175}
   - {fileID: 1666636686543255043}
@@ -12271,6 +12269,9 @@ MonoBehaviour:
   - {fileID: 3780783597682556044}
   - {fileID: 4861614342588909156}
   - {fileID: 6083931526435187574}
+  muzzleFlashSet: {fileID: 11400000, guid: e0952fd0135b49158d6b94b5f2c2d8ac, type: 2}
+  tracerMaterial: {fileID: 2100000, guid: e8589c722e810954abe3d0cd98220738, type: 2}
+  muzzleStyle: 2
   shellParticles: {fileID: 3221189167937196063}
   flashLight: {fileID: 4179207560317480809}
   flashTime: 0.04
