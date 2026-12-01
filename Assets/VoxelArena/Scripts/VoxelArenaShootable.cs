@@ -1,4 +1,4 @@
-﻿using Unity.Mathematics;
+using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
@@ -60,13 +60,16 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
         }
     }
 
-    public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker)
+    public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f)
     {
         // Центр чуть внутри поверхности, чтобы пуля выбивала грань, в которую попала, а не воздух перед ней
         var center = hit.point - hit.normal * (arena.VoxelSize * 0.5f);
-        miner = attacker.GetComponent<Backpack>();
-        arena.Explode(center, craterRadiusInVoxels * arena.VoxelSize);
+        miner = attacker != null ? attacker.GetComponent<Backpack>() : null;
+        float radius = shotRadius > 0f ? shotRadius : craterRadiusInVoxels;
+        using var lease = UnityEngine.Pool.ListPool<VoxelFragment>.Get(out var struckPieces);
+        arena.Explode(center, radius * arena.VoxelSize, struckPieces: struckPieces);
         miner = null;
+        VoxelFragment.PushNearest(struckPieces, hit.point, direction * hitImpulse);
         return false;
     }
 }

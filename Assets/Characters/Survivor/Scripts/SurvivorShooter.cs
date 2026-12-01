@@ -624,7 +624,7 @@ public class SurvivorShooter : MonoBehaviour
         var victim = shootable as CharacterHealth;
         bool enemyHit = victim != null && victim.Team != health.Team && !victim.IsDead;
         var impactBody = hit.rigidbody;
-        bool leaveDecal = shootable == null || shootable.OnShot(hit, toTarget.normalized, weapon.DamageAt(Vector3.Distance(muzzle, hit.point)), health);
+        bool leaveDecal = shootable == null || shootable.OnShot(hit, toTarget.normalized, weapon.DamageAt(Vector3.Distance(muzzle, hit.point)), health, weapon.CraterRadiusInVoxels, weapon.HitImpulse);
         if (enemyHit && !botControlled)
             ShowHitMarker(victim.IsHead(hit.collider), victim.IsDead);
         if (leaveDecal)
@@ -633,7 +633,7 @@ public class SurvivorShooter : MonoBehaviour
             Destroy(decal, decalLifetime);
         }
 
-        if (impactBody != null && impactBody.gameObject.activeInHierarchy)
+        if (shootable is not VoxelFragment && impactBody != null && impactBody.gameObject.activeInHierarchy)
             impactBody.AddForceAtPosition(toTarget.normalized * weapon.HitImpulse, hit.point, ForceMode.Impulse);
     }
 

@@ -72,7 +72,7 @@ public partial class VoxelArena
         return Excavate(cut, worldCenter, 1f);
     }
 
-    int Excavate(VoxelExcavationJob cut, Vector3 worldCenter, float power)
+    int Excavate(VoxelExcavationJob cut, Vector3 worldCenter, float power, List<VoxelFragment> struckPieces = null)
     {
         support.removed.Clear();
         cut.voxels = voxels;
@@ -92,13 +92,13 @@ public partial class VoxelArena
         if (count != 0 || (cut.byList && math.all(range.c0 <= range.c1)))
             MarkVoxelRangeDirty(range.c0, range.c1);
         if (count == 0) return 0;
-        if (!support.ends.IsEmpty) DetachUnsupported();
+        if (!support.ends.IsEmpty) DetachUnsupported(struckPieces);
         if (cut.byList) worldCenter = VoxelToWorld((float3)(range.c0 + range.c1 + 1) * 0.5f);
         ReportDamage(worldCenter, support.removed.AsArray(), Matrix4x4.Translate(transform.position), power);
         return count;
     }
 
-    void DetachUnsupported()
+    void DetachUnsupported(List<VoxelFragment> struckPieces)
     {
         foreach (int index in support.dirty) MarkChunkDirty(index);
         int firstFragment = fragments.Count;
@@ -113,7 +113,10 @@ public partial class VoxelArena
         JobHandle.ScheduleBatchedJobs();
         RebuildDirtyChunks();
         for (int i = firstFragment; i < fragments.Count; i++)
+        {
             fragments[i].FinishRebuild();
+            struckPieces?.Add(fragments[i]);
+        }
     }
 
     internal VoxelFragment SpawnFragment(NativeArray<RemovedVoxel> cells, Vector3 origin, Quaternion rotation)
@@ -141,7 +144,7 @@ public partial class VoxelArena
             RetireFragment(fragments[i]);
     }
 
-    int DamageFragments(Vector3 center, float radius, float power)
+    int DamageFragments(Vector3 center, float radius, float power, List<VoxelFragment> struckPieces)
     {
         if (fragments.Count == 0) return 0;
         // Снимок до повреждения: составное тело обрабатывается один раз, его новые части — со следующего удара.
@@ -163,7 +166,7 @@ public partial class VoxelArena
             JobHandle.ScheduleBatchedJobs();
             foreach (var hit in hits) hit.PrepareGeometry();
             JobHandle.ScheduleBatchedJobs();
-            foreach (var hit in hits) hit.ApplyGeometry();
+            foreach (var hit in hits) hit.ApplyGeometry(struckPieces);
             int removed = 0;
             foreach (var hit in hits) removed += hit.Report(center, power);
             return removed;

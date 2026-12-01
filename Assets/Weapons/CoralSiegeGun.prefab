@@ -12193,10 +12193,11 @@ MonoBehaviour:
   falloffEnd: 95
   farDamageShare: 0.7
   hitImpulse: 9
+  craterRadiusInVoxels: 2.5
   projectile: {fileID: 0}
   projectileSpeed: 40
-  recoilPitch: 0.8
-  recoilYaw: 0.2
+  recoilPitch: 0.24
+  recoilYaw: 0.05
   kickAngle: 4
   aimMoveSpeed: 1.15
   moveSpeedScale: 0.78

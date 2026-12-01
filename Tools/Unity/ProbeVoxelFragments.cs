@@ -57,12 +57,19 @@ public static class ProbeVoxelFragments
             arena.VoxelsRemoved += (_, list) => mined += list.Count;
             arena.ClearVoxels(new[] { new int3(11, 8, 8) });
             Require(root.GetComponentsInChildren<VoxelFragment>().Length == 0, "Мост держится на второй опоре");
-            Require(arena.Explode(arena.VoxelToWorld(new float3(20.5f, 8.5f, 8.5f)), 0.26f) == 1, "Выбит один блок опоры");
+            var wall = root.AddComponent<VoxelArenaShootable>();
+            var top = new RaycastHit { point = arena.VoxelToWorld(new float3(20.5f, 9, 8.5f)), normal = Vector3.up };
+            wall.OnShot(top, Vector3.down, 1, null, 0.8f, 3f);
             var bridge = root.GetComponentsInChildren<VoxelFragment>().Single();
             for (int x = 12; x <= 19; x++)
                 Require(arena.GetBlock(new int3(x, 8, 8)) == VoxelBlocks.Air, "Отделённые блоки удалены из обоих чанков");
             Require(mined == 2 && bridge.GetComponents<BoxCollider>().Length == 1, "Восемь целых блоков, один коллайдер, добыча только за опоры");
             var body = bridge.GetComponent<Rigidbody>();
+            var pendingForce = body.GetAccumulatedForce();
+            Require(pendingForce.y < -body.mass, "Отделённый от стены мост получил импульс пули");
+            // Далее проверяем свободное падение из исходной позы.
+            body.AddForce(-pendingForce);
+            body.AddTorque(-body.GetAccumulatedTorque());
             float initialY = body.worldCenterOfMass.y;
             Physics.SyncTransforms();
             for (int i = 0; i < 180; i++) physics.Simulate(1f / 60);
@@ -88,7 +95,7 @@ public static class ProbeVoxelFragments
             Require(physics.Raycast(oldCenter + right * (arena.VoxelSize * 0.3f) + up * 2, -up, out var hit, 3), "Луч нашёл мост");
             var shootable = hit.collider.GetComponentInParent<IShootable>();
             Require(shootable == (IShootable)bridge && shootable.SurfaceAt(hit) == HitSurface.Wood, $"Цель {hit.collider.name}, поверхность {shootable?.SurfaceAt(hit)}, точка {hit.point}, локально {bridge.transform.InverseTransformPoint(hit.point)}, COM {body.worldCenterOfMass}, поза {body.position}/{bridge.transform.position}, вращение {body.rotation}/{bridge.transform.rotation}");
-            shootable.OnShot(hit, -up, 1, null);
+            shootable.OnShot(hit, -up, 1, null, 0f, 9f);
             var pieces = root.GetComponentsInChildren<VoxelFragment>();
             Require(pieces.Length == 2 && mined == 4, "Выстрел разделил мост на два куска по три блока");
             Require(Vector3.Dot(body.worldCenterOfMass - oldCenter, right) > 0, "Импульс пули должен получить ближайший к удару кусок");
@@ -99,6 +106,10 @@ public static class ProbeVoxelFragments
                 Require((rb.linearVelocity - expected).magnitude < 0.001f && (rb.angularVelocity - spin).magnitude < 0.001f,
                     "Части наследуют движение и вращение");
             }
+            var pushed = pieces.Select(p => p.GetComponent<Rigidbody>()).Single(rb => rb.GetAccumulatedForce().sqrMagnitude > 1f);
+            var beforeShotStep = pushed.linearVelocity;
+            physics.Simulate(1f / 60);
+            Require(Vector3.Dot(pushed.linearVelocity - beforeShotStep, -up) > 0.5f, "Физический шаг сдвинул кусок по направлению пули");
             Require(arena.Explode(pieces[1].GetComponent<Rigidbody>().worldCenterOfMass, 0.26f) == 1, "Взрыв в центре дочерней части");
             pieces = root.GetComponentsInChildren<VoxelFragment>();
             Require(pieces.Length == 3 && mined == 5, "Второй раскол создал ещё одно тело");

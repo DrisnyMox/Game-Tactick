@@ -216,24 +216,13 @@ public class Grenade : MonoBehaviour
             Nearby[i] = null;
             var target = collider.attachedRigidbody;
             if (target == null || !target.TryGetComponent<VoxelFragment>(out _)) continue;
-            var point = ClosestPoint(target, (BoxCollider)collider, center);
+            var point = VoxelFragment.ClosestPoint(target, (BoxCollider)collider, center);
             if (!FragmentBodies.TryGetValue(target, out var nearest) || (point - center).sqrMagnitude < (nearest - center).sqrMagnitude)
                 FragmentBodies[target] = point;
         }
         foreach (var (target, point) in FragmentBodies)
             PushFragment(target, point, center, impulse);
         FragmentBodies.Clear();
-    }
-
-    // Collider.ClosestPoint берёт позу из Transform, а он у обломка может отставать от тела на шаг
-    // (как и в VoxelFragment.GridPose): точка выходит далеко от взрыва, и толчок пропадает. Считаем по позе тела
-    static Vector3 ClosestPoint(Rigidbody body, BoxCollider box, Vector3 world)
-    {
-        var rotation = body.rotation.normalized;
-        var local = Quaternion.Inverse(rotation) * (world - body.position);
-        var half = box.size * 0.5f;
-        local = Vector3.Max(box.center - half, Vector3.Min(box.center + half, local));
-        return body.position + rotation * local;
     }
 
     // Волна давит на поверхность тела, а не на массу: импульс растёт как площадь, то есть масса в степени 2/3.

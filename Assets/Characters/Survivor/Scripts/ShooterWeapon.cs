@@ -76,6 +76,8 @@ public class ShooterWeapon : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] float farDamageShare = 1f;
     [Tooltip("Толчок телам с Rigidbody от попадания")]
     [SerializeField] float hitImpulse = 4f;
+    [Tooltip("Радиус пробоины от пули в вокселях")]
+    [Min(0.75f)] [SerializeField] float craterRadiusInVoxels = 1.3f;
 
     [Header("Снаряд (гранатомёт)")]
     [Tooltip("Снаряд вместо пули: летит дугой из дула в точку под прицелом и взрывается от удара. " +
@@ -127,6 +129,7 @@ public class ShooterWeapon : MonoBehaviour
     public float FireInterval => fireInterval;
     public float ReloadTime => reloadTime;
     public float Range => range;
+    public float CraterRadiusInVoxels => craterRadiusInVoxels;
     public float HitImpulse => hitImpulse;
     /// <summary>Снаряд гранатомёта; null — ствол стреляет пулей</summary>
     public Grenade Projectile => projectile;

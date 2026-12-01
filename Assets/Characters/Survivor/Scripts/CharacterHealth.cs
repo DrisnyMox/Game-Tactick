@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using StarterAssets;
 using UnityEngine;
@@ -177,7 +177,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
 
     public HitSurface SurfaceAt(RaycastHit hit) => HitSurface.Body;
 
-    public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker)
+    public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f)
     {
         if (attacker.Team == team)
             return false;

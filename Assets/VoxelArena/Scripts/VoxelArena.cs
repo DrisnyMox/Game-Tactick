@@ -318,7 +318,7 @@ public partial class VoxelArena : MonoBehaviour
     /// поверхности столбца можно копать (воронки в бою — на 1: агент перешагивает уступ в один воксель,
     /// глубже — поле воронок становится непроходимым и отрезает базу). debrisPower — сила разлёта осколков (DebrisPower)
     /// </summary>
-    public int Explode(Vector3 worldCenter, float worldRadius, int maxDepth = int.MaxValue, float debrisPower = 1f)
+    public int Explode(Vector3 worldCenter, float worldRadius, int maxDepth = int.MaxValue, float debrisPower = 1f, List<VoxelFragment> struckPieces = null)
     {
         // Пока идёт генерация, воксели пишут её джобы: выстрел в старую карту ничего не выбивает
         if (IsGenerating)
@@ -330,13 +330,13 @@ public partial class VoxelArena : MonoBehaviour
         int3 min = math.max((int3)math.floor(center - radius), new int3(0, 1, 0));
         int3 max = math.min((int3)math.ceil(center + radius), dims - 1);
 
-        int fragmentHits = DamageFragments(worldCenter, worldRadius, debrisPower);
+        int fragmentHits = DamageFragments(worldCenter, worldRadius, debrisPower, struckPieces);
         if (math.any(min > max)) return fragmentHits;
         var cut = new VoxelExcavationJob
         {
             center = center, radiusSq = radius * radius, min = min, max = max, maxDepth = maxDepth
         };
-        return fragmentHits + Excavate(cut, worldCenter, debrisPower);
+        return fragmentHits + Excavate(cut, worldCenter, debrisPower, struckPieces);
     }
 
     /// <summary>Блок в вокселе; вне арены — Air</summary>
