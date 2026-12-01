@@ -75,6 +75,7 @@ public static class SetupScrapRifle
 
         var root = PrefabUtility.LoadPrefabContents(RiflePath);
         var model = root.transform.Find("Model");
+        model.Find("muzzle").localRotation = Quaternion.identity;
         // Винтовка на кисти из анимации, как её ставит SurvivorShooter: отсюда оси Model в мире
         var rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
         var rifleRotation = rightHand.rotation * weaponRotation;
@@ -232,6 +233,7 @@ public static class SetupScrapRifle
     {
         var root = PrefabUtility.LoadPrefabContents(RiflePath);
         var model = root.transform.Find("Model");
+        model.Find("muzzle").localRotation = Quaternion.identity;
         // Меш Invector больше не рисуется. Сам объект Model остаётся: на нём точки и частицы выстрела
         Object.DestroyImmediate(model.GetComponent<MeshRenderer>());
         Object.DestroyImmediate(model.GetComponent<MeshFilter>());

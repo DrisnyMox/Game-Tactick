@@ -400,6 +400,7 @@ public static class SetupNomadCarbine
 
         // Всё, что у дула, едет на столько же, на сколько дуло карабина от дула ScrapRifle
         var muzzle = model.Find("muzzle");
+        muzzle.localRotation = Quaternion.identity;
         var muzzleShift = ToModel(MeshMuzzle) + Vector3.forward * 0.01f - muzzle.localPosition;
         var particles = model.Find("Particles");
         foreach (Transform t in new[] { muzzle, model.Find("Point light"), model.Find("AudioSource") }.Concat(
