@@ -70,6 +70,8 @@ public static class Gear
         new() { name = "Гранатомёт Культа Солнца", slot = GearSlot.Weapon, set = GearSet.SunCult,
             about = "Латунь с гравировкой солнц и барабан на шесть янтарных снарядов. " +
                     "Снаряд летит дугой и взрывается от удара, вблизи задевает и стрелка." },
+        new() { name = "Коралловое осадное орудие", slot = GearSlot.Weapon, set = GearSet.Atlantis,
+            about = "Находка с Кораллового Кладбища. Короб на 45 выстрелов, тяжёлая отдача. Стрелок удерживает орудие за верхнюю ручку у бедра." },
     };
 
     public static readonly GearKind[] All = (GearKind[])System.Enum.GetValues(typeof(GearKind));

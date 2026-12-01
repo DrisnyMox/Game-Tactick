@@ -41,5 +41,6 @@ public sealed class GearRecipe
         new() { result = GearKind.AtlantisBoots, cost = new[] { (ItemId.Wood, 2), (ItemId.Scrap, 5), (ItemId.Tech, 2) } },
         // серебряный наруч до локтя и пластины на пальцах - металлолом; свет - полоса на наруче и шестигранник
         new() { result = GearKind.AtlantisGloves, cost = new[] { (ItemId.Wood, 2), (ItemId.Scrap, 5), (ItemId.Tech, 3) } },
+        new() { result = GearKind.CoralSiegeGun, cost = new[] { (ItemId.Scrap, 18), (ItemId.Tech, 8) } },
     };
 }

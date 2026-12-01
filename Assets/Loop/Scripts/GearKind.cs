@@ -25,4 +25,5 @@ public enum GearKind
     ScrapRifle = 18,
     NomadCarbine = 19,
     SunLauncher = 20,
+    CoralSiegeGun = 21,
 }

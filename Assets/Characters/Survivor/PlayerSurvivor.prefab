@@ -2329,6 +2329,7 @@ MonoBehaviour:
   - {fileID: 4757919266640439653, guid: 636f9c16e1ede994a92216c7e5e64c5c, type: 3}
   - {fileID: 4757919266640439653, guid: 0d0c1a1ad0f666a4d8ca3665a938065a, type: 3}
   - {fileID: 4757919266640439653, guid: 4feeb408ce3d0f14a8c7dfb755370a3a, type: 3}
+  - {fileID: 4757919266640439653, guid: 2ee2e5d620d940beb708e83d8465c86b, type: 3}
   weaponLocalPosition: {x: -0.06751459, y: 0.019626407, z: 0.0343138}
   weaponLocalEuler: {x: 336.56113, y: 286.00766, z: 349.4005}
   hitLayers:
