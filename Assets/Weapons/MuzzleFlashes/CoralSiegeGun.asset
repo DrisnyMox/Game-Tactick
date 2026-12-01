@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4be6e1ada0a4a6d96562b71099f8c3c, type: 3}
+  m_Name: CoralSiegeGun
+  m_EditorClassIdentifier:
+  variants:
+  - sheet: {fileID: 2800000, guid: 687f5cb9e385441593f479a890da83de, type: 3}
+    rounded: 0
+    directions:
+    - {x: 8, y: 73}
+    - {x: 105, y: 55}
+    - {x: 213, y: 70}
+    - {x: 309, y: 50}
+  - sheet: {fileID: 2800000, guid: 9e512fecf55d47c7afa651a3e4bceb1d, type: 3}
+    rounded: 1
+    directions:
+    - {x: 25, y: 61}
+    - {x: 167, y: 73}
+    - {x: 275, y: 64}
+  - sheet: {fileID: 2800000, guid: ed3a0ab039234fa8b03b67263de735c4, type: 3}
+    rounded: 0
+    directions:
+    - {x: 5, y: 72}
+    - {x: 69, y: 45}
+    - {x: 132, y: 65}
+    - {x: 207, y: 58}
+    - {x: 270, y: 72}
+    - {x: 329, y: 53}
+  - sheet: {fileID: 2800000, guid: c37377018c4b41ef86e6f983b8f25b10, type: 3}
+    rounded: 0
+    directions:
+    - {x: 47, y: 69}
+    - {x: 138, y: 47}
+    - {x: 218, y: 70}
+    - {x: 301, y: 61}
+    - {x: 345, y: 42}

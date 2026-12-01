@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4be6e1ada0a4a6d96562b71099f8c3c, type: 3}
+  m_Name: NomadCarbine
+  m_EditorClassIdentifier:
+  variants:
+  - sheet: {fileID: 2800000, guid: 30283227ba714a4d9b228db80e618ab4, type: 3}
+    rounded: 0
+    directions:
+    - {x: -12, y: 17}
+  - sheet: {fileID: 2800000, guid: e110d051a3f54ec296918f8356eabd92, type: 3}
+    rounded: 0
+    directions:
+    - {x: 15, y: 24}
+    - {x: 182, y: 18}
+  - sheet: {fileID: 2800000, guid: 57e8e54b2775462497373f95b6ea7a44, type: 3}
+    rounded: 0
+    directions:
+    - {x: 47, y: 16}
+    - {x: 210, y: 26}
+    - {x: 282, y: 12}
+  - sheet: {fileID: 2800000, guid: 8969a8e4bf6741148e148d4f70fa7af8, type: 3}
+    rounded: 0
+    directions:
+    - {x: 89, y: 21}
+    - {x: 253, y: 16}
