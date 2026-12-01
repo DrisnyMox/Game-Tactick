@@ -413,6 +413,8 @@ public static class SetupNomadCarbine
         // Высокий темп и лёгкий ход, но пуля слабеет за 20 м: карабин для ближнего боя и манёвра, ScrapRifle —
         // для средней и дальней дистанции. Урон в упор за секунду чуть выше, чем у ScrapRifle (16 / 0,07 против
         // 20 / 0,1), на 50 м — вдвое ниже
+        weapon.FindProperty("muzzleFlashSet").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<MuzzleFlashSet>("Assets/Weapons/MuzzleFlashes/NomadCarbine.asset");
         weapon.FindProperty("magazineSize").intValue = 30;
         weapon.FindProperty("muzzleStyle").enumValueIndex = (int)ShooterWeapon.MuzzleStyle.Carbine;
         weapon.FindProperty("fireInterval").floatValue = 0.07f;

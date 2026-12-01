@@ -352,6 +352,8 @@ public static class SetupSunLauncher
         // Шесть снарядов в барабане, темп ~2 выстрела в секунду и долгая перезарядка: барабан заряжают по снаряду.
         // Снаряд со взрывом ломает укрытия и сбивает с ног всех рядом, но летит дугой и задевает и стрелка вблизи.
         // Тяжёлый: шаг с прицелом медленнее, чем со ScrapRifle, бег на 8% медленнее
+        weapon.FindProperty("muzzleFlashSet").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<MuzzleFlashSet>("Assets/Weapons/MuzzleFlashes/SunLauncher.asset");
         weapon.FindProperty("magazineSize").intValue = 6;
         weapon.FindProperty("muzzleStyle").enumValueIndex = (int)ShooterWeapon.MuzzleStyle.Launcher;
         weapon.FindProperty("fireInterval").floatValue = 0.55f;

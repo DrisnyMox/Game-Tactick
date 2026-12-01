@@ -37,16 +37,7 @@ public class ShooterWeapon : MonoBehaviour
 
     [Tooltip("Вспышка и дым у дула: перезапускаются на каждый выстрел")]
     [SerializeField] ParticleSystem[] muzzleParticles;
-    [System.Serializable]
-    struct FlashVariant
-    {
-        public Texture2D sheet;
-        public bool rounded;
-        [Tooltip("Направления боковых выбросов: угол вокруг ствола и отклонение от оси, в градусах. Пусто — исходная композиция.")]
-        public Vector2[] directions;
-    }
-
-    [SerializeField] FlashVariant[] muzzleFlashes;
+    [SerializeField] MuzzleFlashSet muzzleFlashSet;
     struct FlashEmitter
     {
         public ParticleSystem particles;
@@ -214,10 +205,10 @@ public class ShooterWeapon : MonoBehaviour
             });
         }
 
-        if (sideTemplate != null && muzzleFlashes != null)
+        if (sideTemplate != null && muzzleFlashSet != null)
         {
             int capacity = 3;
-            foreach (var variant in muzzleFlashes)
+            foreach (var variant in muzzleFlashSet.variants)
                 capacity = Mathf.Max(capacity, variant.directions?.Length ?? 0);
             for (int side = 3; side < capacity; side++)
             {
@@ -298,14 +289,14 @@ public class ShooterWeapon : MonoBehaviour
 
     void PlayMuzzleFlash()
     {
-        int count = muzzleFlashes?.Length ?? 0;
-        FlashVariant variant = default;
+        int count = muzzleFlashSet != null ? muzzleFlashSet.variants.Length : 0;
+        MuzzleFlashSet.FlashVariant variant = default;
         if (count > 0)
         {
             lastFlashSheet = lastFlashSheet >= 0 && count > 1
                 ? (lastFlashSheet + Random.Range(1, count)) % count
                 : Random.Range(0, count);
-            variant = muzzleFlashes[lastFlashSheet];
+            variant = muzzleFlashSet.variants[lastFlashSheet];
         }
 
         int directions = variant.directions?.Length ?? 0;

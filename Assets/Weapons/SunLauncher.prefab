@@ -9742,30 +9742,7 @@ MonoBehaviour:
   bareShoulderElbowAngle: 45
   rightHandGrip: {fileID: 4735930884612254367}
   muzzleStyle: 3
-  muzzleFlashes:
-  - sheet: {fileID: 2800000, guid: 2d53cb41186c73e4785778cf54111d12, type: 3}
-    rounded: 0
-    directions: []
-  - sheet: {fileID: 2800000, guid: a60e9ec811664d47a629926df1b6ba54, type: 3}
-    rounded: 0
-    directions:
-    - {x: -32, y: 69}
-    - {x: 83, y: 51}
-  - sheet: {fileID: 2800000, guid: e37f3ce5feaa42b88d96fe3f3e4e62b6, type: 3}
-    rounded: 1
-    directions:
-    - {x: 8, y: 18}
-    - {x: 146, y: 32}
-    - {x: 248, y: 24}
-    - {x: 304, y: 38}
-  - sheet: {fileID: 2800000, guid: 93ec9a9c0a044a128db9e79d04c18099, type: 3}
-    rounded: 0
-    directions:
-    - {x: 3, y: 61}
-    - {x: 65, y: 40}
-    - {x: 151, y: 72}
-    - {x: 229, y: 50}
-    - {x: 303, y: 66}
+  muzzleFlashSet: {fileID: 11400000, guid: 9e9d46816e0848409cbc47c70a30d4d6, type: 2}
   muzzleParticles:
   - {fileID: 8088029296331615175}
   - {fileID: 1666636686543255043}

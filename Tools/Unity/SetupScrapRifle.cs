@@ -97,6 +97,8 @@ public static class SetupScrapRifle
         SetPoint(model, "leftHandIK", HandguardCenter - leftRotation * leftFist.center, leftRotation);
 
         var weapon = new SerializedObject(root.GetComponent<ShooterWeapon>());
+        weapon.FindProperty("muzzleFlashSet").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<MuzzleFlashSet>("Assets/Weapons/MuzzleFlashes/ScrapRifle.asset");
         weapon.FindProperty("rightHandGrip").objectReferenceValue = model.Find("rightHandIK");
         weapon.ApplyModifiedPropertiesWithoutUndo();
         PrefabUtility.SaveAsPrefabAsset(root, RiflePath);

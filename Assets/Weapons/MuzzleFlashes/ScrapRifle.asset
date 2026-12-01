@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4be6e1ada0a4a6d96562b71099f8c3c, type: 3}
+  m_Name: ScrapRifle
+  m_EditorClassIdentifier:
+  variants:
+  - sheet: {fileID: 2800000, guid: 2d53cb41186c73e4785778cf54111d12, type: 3}
+    rounded: 0
+    directions: []
+  - sheet: {fileID: 2800000, guid: a60e9ec811664d47a629926df1b6ba54, type: 3}
+    rounded: 0
+    directions:
+    - {x: -32, y: 69}
+    - {x: 83, y: 51}
+  - sheet: {fileID: 2800000, guid: e37f3ce5feaa42b88d96fe3f3e4e62b6, type: 3}
+    rounded: 1
+    directions:
+    - {x: 8, y: 18}
+    - {x: 146, y: 32}
+    - {x: 248, y: 24}
+    - {x: 304, y: 38}
+  - sheet: {fileID: 2800000, guid: 93ec9a9c0a044a128db9e79d04c18099, type: 3}
+    rounded: 0
+    directions:
+    - {x: 3, y: 61}
+    - {x: 65, y: 40}
+    - {x: 151, y: 72}
+    - {x: 229, y: 50}
+    - {x: 303, y: 66}
