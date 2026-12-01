@@ -37,7 +37,16 @@ public class ShooterWeapon : MonoBehaviour
 
     [Tooltip("Вспышка и дым у дула: перезапускаются на каждый выстрел")]
     [SerializeField] ParticleSystem[] muzzleParticles;
-    float[] muzzleBaseSizes;
+    struct MuzzleLayer
+    {
+        public float baseSize;
+        public Quaternion localRotation;
+        public int sideIndex;
+        public bool forwardJet;
+    }
+
+    MuzzleLayer[] muzzleLayers;
+    int previousSideCount = -1;
     float baseFlashIntensity;
 
     public enum MuzzleStyle { Rifle, Carbine, SiegeGun, Launcher }
@@ -161,9 +170,18 @@ public class ShooterWeapon : MonoBehaviour
     {
         flashLight.enabled = false;
         ConfigureMuzzle();
-        muzzleBaseSizes = new float[muzzleParticles.Length];
+        muzzleLayers = new MuzzleLayer[muzzleParticles.Length];
         for (int i = 0; i < muzzleParticles.Length; i++)
-            muzzleBaseSizes[i] = muzzleParticles[i].main.startSizeMultiplier;
+        {
+            var particles = muzzleParticles[i];
+            muzzleLayers[i] = new MuzzleLayer
+            {
+                baseSize = particles.main.startSizeMultiplier,
+                localRotation = particles.transform.localRotation,
+                sideIndex = particles.name switch { "Fire_3" => 0, "Fire_4" => 1, "Fire_5" => 2, _ => -1 },
+                forwardJet = particles.name == "Fire_2"
+            };
+        }
         baseFlashIntensity = flashLight.intensity;
         // Только модель: частицы выстрела не красятся
         renderers = GetComponentsInChildren<MeshRenderer>(true);
@@ -240,18 +258,41 @@ public class ShooterWeapon : MonoBehaviour
         }
     }
 
-    public void PlayShot()
+    void PlayMuzzleFlash(float strength)
     {
-        float flashStrength = Random.Range(0.8f, 1.2f);
+        // Компактная осевая вспышка, одиночный выброс, вилка или трёхлучевая корона.
+        int sideCount = previousSideCount < 0 ? Random.Range(0, 4) : (previousSideCount + Random.Range(1, 4)) % 4;
+        previousSideCount = sideCount;
+        int firstSide = Random.Range(0, 3);
+        bool showForwardJet = sideCount == 0 || Random.value < 0.5f;
+        float roll = Random.Range(0f, 360f);
+
         for (int i = 0; i < muzzleParticles.Length; i++)
         {
             var particles = muzzleParticles[i];
-            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            // У каждого слоя свой размер: от выстрела к выстрелу меняется и силуэт вспышки.
+            var layer = muzzleLayers[i];
+            particles.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (layer.sideIndex >= 0)
+            {
+                if ((layer.sideIndex - firstSide + 3) % 3 >= sideCount)
+                    continue;
+                Transform emitter = particles.transform;
+                Vector3 barrelAxis = emitter.parent.InverseTransformDirection(muzzle.forward);
+                emitter.localRotation = Quaternion.AngleAxis(roll, barrelAxis) * layer.localRotation;
+            }
+            if (layer.forwardJet && !showForwardJet)
+                continue;
+
             var main = particles.main;
-            main.startSizeMultiplier = muzzleBaseSizes[i] * flashStrength * Random.Range(0.55f, 1.35f);
-            particles.Play(true);
+            main.startSizeMultiplier = layer.baseSize * strength * Random.Range(0.85f, 1.15f);
+            particles.Play(false);
         }
+    }
+
+    public void PlayShot()
+    {
+        float flashStrength = Random.Range(0.8f, 1.2f);
+        PlayMuzzleFlash(flashStrength);
         if (shellParticles != null)
             shellParticles.Emit(1);
         flashLight.intensity = baseFlashIntensity * flashStrength;
