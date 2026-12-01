@@ -498,23 +498,24 @@ public class SurvivorShooter : MonoBehaviour
             if (weapon.MaxSupportShoulderAngle > 0f)
                 ReachWithShoulder(weapon.LeftHandGrip.position, weapon.MaxSupportShoulderAngle);
             TwoBoneIK.Solve(leftUpperArm, leftLowerArm, leftHand, weapon.LeftHandGrip.position, gripWeight);
-            if (weapon.HipCarry && heavyRunWeight > 0f)
-                GuideRunningElbow();
+            if (weapon.HipCarry)
+                GuideCarryElbow();
             // Поворот кисти из анимации подходит под цевьё Invector, а не под эту винтовку.
             // Точка leftHandIK хранит и поворот кисти: ладонь снизу, пальцы обхватывают цевьё
             leftHand.rotation = Quaternion.Slerp(leftHand.rotation, weapon.LeftHandGrip.rotation, gripWeight);
         }
     }
 
-    void GuideRunningElbow()
+    void GuideCarryElbow()
     {
-        // Беговой клип раскачивает руки. Задаём локтю плоскость сгиба снаружи корпуса,
+        // В стойке и на ходу удерживаем локоть снаружи корпуса,
         // поворачивая плечо вокруг линии до уже поставленной на рукоять кисти.
         Vector3 axis = (leftHand.position - leftUpperArm.position).normalized;
         Vector3 elbow = Vector3.ProjectOnPlane(leftLowerArm.position - leftUpperArm.position, axis);
-        Vector3 outward = Vector3.ProjectOnPlane(-transform.right + 0.45f * transform.forward - 0.55f * transform.up, axis);
+        float drop = Mathf.Lerp(1f, 0.55f, heavyRunWeight);
+        Vector3 outward = Vector3.ProjectOnPlane(-transform.right + 0.45f * transform.forward - drop * transform.up, axis);
         float angle = Vector3.SignedAngle(elbow, outward, axis);
-        leftUpperArm.rotation = Quaternion.AngleAxis(angle * heavyRunWeight, axis) * leftUpperArm.rotation;
+        leftUpperArm.rotation = Quaternion.AngleAxis(angle * Mathf.Max(1f - aimWeight, heavyRunWeight), axis) * leftUpperArm.rotation;
     }
 
     void ReachWithShoulder(Vector3 grip, float maxAngle)
