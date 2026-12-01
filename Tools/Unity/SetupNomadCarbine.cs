@@ -416,6 +416,8 @@ public static class SetupNomadCarbine
         weapon.FindProperty("muzzleFlashSet").objectReferenceValue =
             AssetDatabase.LoadAssetAtPath<MuzzleFlashSet>("Assets/Weapons/MuzzleFlashes/NomadCarbine.asset");
         weapon.FindProperty("magazineSize").intValue = 30;
+        weapon.FindProperty("tracerMaterial").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<Material>("Assets/Weapons/BulletTracer.mat");
         weapon.FindProperty("muzzleStyle").enumValueIndex = (int)ShooterWeapon.MuzzleStyle.Carbine;
         weapon.FindProperty("fireInterval").floatValue = 0.07f;
         weapon.FindProperty("reloadTime").floatValue = 2f;

@@ -38,6 +38,14 @@ public class ShooterWeapon : MonoBehaviour
     [Tooltip("Вспышка и дым у дула: перезапускаются на каждый выстрел")]
     [SerializeField] ParticleSystem[] muzzleParticles;
     [SerializeField] MuzzleFlashSet muzzleFlashSet;
+    const float TracerBurstResetTime = 0.28f;
+    [SerializeField] Material tracerMaterial;
+    readonly System.Collections.Generic.List<BulletFlight> flights = new();
+    int tracerBurstIndex;
+    float lastTracerTime = float.NegativeInfinity;
+    bool tracerPending;
+    Vector3 tracerEnd;
+    float tracerBoost;
     struct FlashEmitter
     {
         public ParticleSystem particles;
@@ -245,6 +253,13 @@ public class ShooterWeapon : MonoBehaviour
             var main = particles.main;
             if (particles.name == "Smoke_1")
             {
+                if (muzzleStyle == MuzzleStyle.Carbine)
+                {
+                    particles.transform.SetPositionAndRotation(muzzle.position, muzzle.rotation);
+                    main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                    var inheritVelocity = particles.inheritVelocity;
+                    inheritVelocity.enabled = false;
+                }
                 main.startSizeMultiplier *= smoke;
                 main.startLifetimeMultiplier *= Mathf.Sqrt(smoke);
                 continue;
@@ -271,6 +286,53 @@ public class ShooterWeapon : MonoBehaviour
     {
         if (flashLight.enabled && Time.time >= flashUntil)
             flashLight.enabled = false;
+    }
+
+    public void RecordBullet(Vector3 end)
+    {
+        if (tracerMaterial == null)
+            return;
+        if (Time.time - lastTracerTime > TracerBurstResetTime)
+            tracerBurstIndex = 0;
+        lastTracerTime = Time.time;
+
+        // Первый выстрел в серии и каждый третий идут ярче, остальные — полноценный заметный росчерк.
+        tracerBoost = muzzleStyle == MuzzleStyle.SiegeGun
+            ? Random.Range(1.05f, 1.25f)
+            : (tracerBurstIndex % 3 == 0 ? Random.Range(1.30f, 1.48f) : Random.Range(0.95f, 1.10f));
+        tracerBurstIndex++;
+        tracerPending = true;
+        tracerEnd = end;
+    }
+
+    // Стрелок вызывает после IK: к этому моменту дуло уже в позе видимого кадра.
+    public void StartPendingTracer()
+    {
+        if (!tracerPending)
+            return;
+        tracerPending = false;
+        if ((tracerEnd - muzzle.position).sqrMagnitude < 0.0625f)
+            return;
+
+        BulletFlight flight = flights.Find(item => !item.gameObject.activeSelf);
+        if (flight == null)
+        {
+            var instance = new GameObject(name + " • tracer");
+            instance.layer = gameObject.layer;
+            flight = instance.AddComponent<BulletFlight>();
+            flight.Configure(muzzleStyle, tracerMaterial);
+            flights.Add(flight);
+        }
+        flight.Launch(muzzle.position, tracerEnd, tracerBoost);
+    }
+
+    void OnDisable() => tracerPending = false;
+
+    void OnDestroy()
+    {
+        foreach (var flight in flights)
+            if (flight != null)
+                Destroy(flight.gameObject);
     }
 
     /// <summary>

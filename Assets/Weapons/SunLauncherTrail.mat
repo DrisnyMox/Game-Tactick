@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: SunLauncherTrail
-  m_Shader: {fileID: 10753, guid: 0000000000000000f000000000000000, type: 0}
+  m_Shader: {fileID: 4800000, guid: f062542249b566f43a8696a2f6ae93b8, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -34,10 +34,26 @@ Material:
     m_Ints: []
     m_Floats:
     - PixelSnap: 0
+    - _Age: 0
+    - _CoreBoost: 1
+    - _CoreHeadDist: 20
+    - _CoreLength: 5
     - _EnableExternalAlpha: 0
+    - _HeadDist: 20
+    - _MuzzleStyle: 3
+    - _PathLength: 20
+    - _PixelScale: 1
+    - _ShotSeed: 0
+    - _SmokeOpacity: 0.25
+    - _TailDist: 0
+    - _TracerHead: 0
+    - _WakeAlpha: 1
+    - _WakeDuration: 0.24
     m_Colors:
+    - _BaseColor: {r: 1, g: 0.58, b: 0.18, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _Flip: {r: 1, g: 1, b: 1, a: 1}
     - _RendererColor: {r: 1, g: 1, b: 1, a: 1}
+    - _SmokeColor: {r: 0.88, g: 0.8399999, b: 0.78, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BulletTracer
+  m_Shader: {fileID: 4800000, guid: f062542249b566f43a8696a2f6ae93b8, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Age: 0
+    - _CoreBoost: 1
+    - _CoreHeadDist: 20
+    - _CoreLength: 5
+    - _HeadDist: 20
+    - _MuzzleStyle: 0
+    - _PathLength: 20
+    - _PixelScale: 1
+    - _ShotSeed: 0
+    - _SmokeOpacity: 0.25
+    - _TailDist: 0
+    - _WakeAlpha: 1
+    - _WakeDuration: 0.24
+    m_Colors:
+    - _BaseColor: {r: 1.9, g: 0.92, b: 0.34, a: 1}
+    - _SmokeColor: {r: 0.88, g: 0.8399999, b: 0.78, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
