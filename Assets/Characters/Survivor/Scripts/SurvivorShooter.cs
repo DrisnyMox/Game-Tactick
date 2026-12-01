@@ -67,7 +67,7 @@ public class SurvivorShooter : MonoBehaviour
     [SerializeField] LayerMask hitLayers = ~0;
 
     [Header("Попадание")]
-    [Tooltip("Эффект и звук попадания по видам поверхности (HitSurface). Вид без своей строки берёт строку Default")]
+    [Tooltip("Эффект и звук попадания по материалу. Если строки нет, берётся группа материала, затем Default")]
     [SerializeField] SurfaceImpact[] impacts;
     [SerializeField] GameObject decalPrefab;
     [SerializeField] float impactLifetime = 2f;
@@ -712,13 +712,16 @@ public class SurvivorShooter : MonoBehaviour
         projectile.Launch(health, velocity, ownColliders);
     }
 
-    // Эффект и случайный звук из строки impacts для этого вида поверхности (нет строки - строка Default)
     void PlayImpact(HitSurface surface, RaycastHit hit)
     {
         int index = ImpactIndex(surface);
         if (index < 0)
+            index = ImpactIndex(SurfaceImpact.FamilyOf(surface));
+        if (index < 0)
             index = ImpactIndex(HitSurface.Default);
-        var entry = impacts[index];
+        if (index < 0)
+            return;
+        ref var entry = ref impacts[index];
 
         var effect = Instantiate(entry.Effect, hit.point, Quaternion.LookRotation(hit.normal));
         if (!Mathf.Approximately(entry.Scale, 1f))
@@ -732,14 +735,31 @@ public class SurvivorShooter : MonoBehaviour
             }
             effect.transform.localScale *= entry.Scale;
         }
-        Destroy(effect, impactLifetime);
-        if (entry.Sounds.Length > 0)
-            AudioSource.PlayClipAtPoint(entry.Sounds[Random.Range(0, entry.Sounds.Length)], hit.point, entry.Volume);
+        var clip = entry.NextSound();
+        float lifetime = impactLifetime;
+        if (clip != null)
+        {
+            // Источник уже стоит на префабе частиц в точке удара. У каждого удара свой хвост и позиция.
+            if (!effect.TryGetComponent<AudioSource>(out var source))
+                source = effect.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.spatialBlend = 1f;
+            source.dopplerLevel = 0f;
+            source.rolloffMode = AudioRolloffMode.Logarithmic;
+            source.minDistance = surface == HitSurface.Body || surface == HitSurface.Default ? 1f : 3f;
+            source.maxDistance = 500f;
+            source.volume = entry.Volume;
+            source.Play();
+            lifetime = Mathf.Max(lifetime, clip.length);
+        }
+        Destroy(effect, lifetime);
     }
 
     // Строка impacts для вида поверхности или -1. Циклом, а не Array.FindIndex с лямбдой: лямбда с захватом выделяет память
     int ImpactIndex(HitSurface surface)
     {
+        if (impacts == null)
+            return -1;
         for (int i = 0; i < impacts.Length; i++)
             if (impacts[i].Surface == surface)
                 return i;
