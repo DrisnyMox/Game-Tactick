@@ -1,0 +1,508 @@
+using System;
+using StarterAssets;
+using Unity.Mathematics;
+using UnityEngine;
+
+/// <summary>
+/// Озвучивает шаги и приземления персонажа по материалам воксельной арены, воды и объектов сцены.
+/// Поддерживает как события анимаций Idle/Walk/Run, так и прицельный шаг Aim Strafe без событий в клипах.
+/// </summary>
+[DisallowMultipleComponent]
+[DefaultExecutionOrder(150)]
+[RequireComponent(typeof(Animator))]
+[RequireComponent(typeof(CharacterController))]
+[RequireComponent(typeof(ThirdPersonController))]
+[RequireComponent(typeof(CharacterHealth))]
+[RequireComponent(typeof(SurvivorShooter))]
+public class CharacterFootsteps : MonoBehaviour
+{
+    const int SurfaceCount = 13;
+    const float MinStepSpeed = 0.32f;
+    const float TeleportThresholdSqr = 6.25f;
+
+    [Tooltip("Глобальные настройки звука (Assets/Settings/GameAudioSettings.asset)")]
+    [SerializeField] GameAudioSettings audioSettings;
+
+    [Header("Тайминг шагов и приземления")]
+    [Tooltip("Минимальная пауза между двумя шагами: не даёт смешиванию Walk/Run срабатывать дважды")]
+    [Min(0.1f)] [SerializeField] float minStepInterval = 0.21f;
+    [Tooltip("Минимальный подъём кости стопы в метрах, чтобы прицельный шаг засчитался как замах")]
+    [Range(0.01f, 0.12f)] [SerializeField] float strafeStepHeight = 0.032f;
+    [Tooltip("Минимальное время в воздухе, чтобы приземление в режиме прицеливания дало отдельный звук")]
+    [Range(0.1f, 0.6f)] [SerializeField] float minLandAirTime = 0.24f;
+
+    static RaycastHit[] rayHits = new RaycastHit[16];
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        rayHits = new RaycastHit[16];
+    }
+
+    struct FootSwingState
+    {
+        public Transform bone;
+        public float minLocalY;
+        public float prevLocalY;
+        public float lastStepTime;
+        public bool initialized;
+        public bool armed;
+
+        public void Reset()
+        {
+            minLocalY = 0f;
+            prevLocalY = 0f;
+            initialized = false;
+            armed = false;
+        }
+    }
+
+    Animator animator;
+    ThirdPersonController thirdPerson;
+    CharacterHealth health;
+    SurvivorShooter shooter;
+    Transform listenerTransform;
+
+    readonly AudioSource[] voices = new AudioSource[2];
+    int nextVoice;
+
+    readonly int[] lastStepClipPlusOne = new int[SurfaceCount];
+    readonly int[] prevStepClipPlusOne = new int[SurfaceCount];
+    readonly int[] lastLandClipPlusOne = new int[SurfaceCount];
+
+    FootSwingState leftFoot;
+    FootSwingState rightFoot;
+
+    FootstepSurface lastSurface = FootstepSurface.Earth;
+    Vector3 prevPosition;
+    bool hasPrevPosition;
+    float smoothedHorizSpeed;
+    bool wasGrounded = true;
+    float airTime;
+    float lastStepTime = float.NegativeInfinity;
+    float lastEventStepTime = float.NegativeInfinity;
+    float lastLandTime = float.NegativeInfinity;
+    bool nextFallbackRight;
+
+    void Awake()
+    {
+        animator = GetComponent<Animator>();
+        thirdPerson = GetComponent<ThirdPersonController>();
+        health = GetComponent<CharacterHealth>();
+        shooter = GetComponent<SurvivorShooter>();
+
+        leftFoot.bone = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+        rightFoot.bone = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+
+        CreateAudioVoices();
+    }
+
+    void Start()
+    {
+        listenerTransform = Camera.main.transform;
+    }
+
+    void OnEnable()
+    {
+        hasPrevPosition = false;
+        smoothedHorizSpeed = 0f;
+        wasGrounded = thirdPerson.Grounded;
+        airTime = 0f;
+        leftFoot.Reset();
+        rightFoot.Reset();
+    }
+
+    void CreateAudioVoices()
+    {
+        // Два чередующихся источника позволяют хвостам шагов затухать со своей высотой тона и громкостью.
+        var emitter = new GameObject("FootstepAudio");
+        emitter.transform.SetParent(transform, false);
+        emitter.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+        for (int i = 0; i < voices.Length; i++)
+        {
+            var source = emitter.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            voices[i] = source;
+        }
+    }
+
+    // Вызывается событиями анимаций Starter Assets (Walk_N, Run_N).
+    void OnFootstep(AnimationEvent animationEvent)
+    {
+        if (!enabled || health.IsDead || health.KnockedDown || !thirdPerson.Grounded)
+            return;
+        if (animationEvent.animatorClipInfo.weight <= 0.25f)
+            return;
+
+        lastEventStepTime = Time.time;
+        if (smoothedHorizSpeed < MinStepSpeed)
+            return;
+        if (Time.time - lastLandTime < 0.16f || Time.time - lastStepTime < minStepInterval)
+            return;
+
+        PlayFootstep(LowerFootPosition(), smoothedHorizSpeed);
+    }
+
+    // Вызывается событиями анимаций приземления JumpLand.
+    void OnLand(AnimationEvent animationEvent)
+    {
+        if (!enabled || health.IsDead || health.KnockedDown)
+            return;
+        if (animationEvent.animatorClipInfo.weight <= 0.25f)
+            return;
+        if (Time.time - lastLandTime < 0.22f)
+            return;
+
+        PlayLanding(transform.position);
+    }
+
+    void LateUpdate()
+    {
+        if (health.IsDead || health.KnockedDown)
+            return;
+
+        float dt = Time.deltaTime;
+        if (dt <= 0f)
+            return;
+
+        UpdateHorizontalSpeed(dt);
+
+        bool grounded = thirdPerson.Grounded;
+        if (!grounded)
+        {
+            airTime += dt;
+            wasGrounded = false;
+            leftFoot.Reset();
+            rightFoot.Reset();
+            return;
+        }
+
+        if (!wasGrounded)
+        {
+            wasGrounded = true;
+            if (airTime >= minLandAirTime && Time.time - lastLandTime >= 0.22f)
+                PlayLanding(transform.position);
+            airTime = 0f;
+            leftFoot.Reset();
+            rightFoot.Reset();
+        }
+
+        if (smoothedHorizSpeed < MinStepSpeed)
+        {
+            leftFoot.armed = false;
+            rightFoot.armed = false;
+            return;
+        }
+
+        // В Aim Strafe (или при переходах без событий) опираемся на реальное опускание костей стоп.
+        bool aimStrafing = shooter.AimWeight > 0.25f;
+        bool missingEvents = Time.time - lastEventStepTime > 0.58f;
+        if (!aimStrafing && !missingEvents)
+            return;
+
+        bool leftPlanted = TrackFootPlant(ref leftFoot, dt);
+        bool rightPlanted = TrackFootPlant(ref rightFoot, dt);
+
+        if (Time.time - lastLandTime < 0.16f || Time.time - lastStepTime < minStepInterval)
+            return;
+
+        if (leftPlanted)
+        {
+            PlayFootstep(leftFoot.bone.position, smoothedHorizSpeed);
+            return;
+        }
+        if (rightPlanted)
+        {
+            PlayFootstep(rightFoot.bone.position, smoothedHorizSpeed);
+            return;
+        }
+
+        // Страховочный ритм на случай плоско-скользящих анимаций стрейфа в прицеле.
+        float speedT = SpeedBlend(smoothedHorizSpeed);
+        float fallbackInterval = Mathf.Lerp(0.56f, 0.36f, speedT);
+        if (aimStrafing && Time.time - lastStepTime >= fallbackInterval)
+        {
+            var foot = nextFallbackRight ? rightFoot.bone : leftFoot.bone;
+            nextFallbackRight = !nextFallbackRight;
+            PlayFootstep(foot.position, smoothedHorizSpeed);
+        }
+    }
+
+    void UpdateHorizontalSpeed(float dt)
+    {
+        Vector3 pos = transform.position;
+        if (!hasPrevPosition)
+        {
+            prevPosition = pos;
+            hasPrevPosition = true;
+            smoothedHorizSpeed = 0f;
+            return;
+        }
+
+        Vector3 delta = pos - prevPosition;
+        prevPosition = pos;
+        delta.y = 0f;
+
+        if (delta.sqrMagnitude > TeleportThresholdSqr)
+        {
+            smoothedHorizSpeed = 0f;
+            leftFoot.Reset();
+            rightFoot.Reset();
+            return;
+        }
+
+        float instantSpeed = delta.magnitude / dt;
+        float lerpRate = 1f - Mathf.Exp(-dt / 0.06f);
+        smoothedHorizSpeed = Mathf.Lerp(smoothedHorizSpeed, instantSpeed, lerpRate);
+    }
+
+    bool TrackFootPlant(ref FootSwingState foot, float dt)
+    {
+        float localY = foot.bone.position.y - transform.position.y;
+        if (!foot.initialized)
+        {
+            foot.minLocalY = localY;
+            foot.prevLocalY = localY;
+            foot.initialized = true;
+            foot.armed = false;
+            return false;
+        }
+
+        foot.minLocalY = Mathf.Min(foot.minLocalY, localY);
+        foot.minLocalY = Mathf.MoveTowards(foot.minLocalY, localY, dt * 0.14f);
+
+        float lift = localY - foot.minLocalY;
+        float velY = (localY - foot.prevLocalY) / dt;
+        foot.prevLocalY = localY;
+
+        if (lift >= strafeStepHeight)
+            foot.armed = true;
+
+        if (foot.armed && lift <= 0.018f && velY < -0.04f && Time.time - foot.lastStepTime >= 0.34f)
+        {
+            foot.armed = false;
+            foot.lastStepTime = Time.time;
+            return true;
+        }
+        return false;
+    }
+
+    Vector3 LowerFootPosition() =>
+        leftFoot.bone.position.y <= rightFoot.bone.position.y ? leftFoot.bone.position : rightFoot.bone.position;
+
+    float SpeedBlend(float speed) =>
+        Mathf.InverseLerp(thirdPerson.MoveSpeed * 0.4f, thirdPerson.SprintSpeed, speed);
+
+    void PlayFootstep(Vector3 footWorldPos, float speed)
+    {
+        lastStepTime = Time.time;
+        bool isPlayer = !shooter.BotControlled;
+        if (!audioSettings.ShouldHearFootstep(footWorldPos, isPlayer, listenerTransform))
+            return;
+
+        FootstepSurface surface = ResolveSurface(footWorldPos);
+        FootstepBank bank = audioSettings.BankFor(surface);
+        int slot = (int)surface;
+        AudioClip clip = bank.NextStep(ref lastStepClipPlusOne[slot], ref prevStepClipPlusOne[slot]);
+        if (clip == null)
+            return;
+
+        float speedT = SpeedBlend(speed);
+        float movementScale = Mathf.Lerp(audioSettings.WalkVolumeScale, audioSettings.SprintVolumeScale, speedT);
+        float basePitch = 0.99f + speedT * 0.04f;
+        PlayClip(clip, bank.VolumeMultiplier, movementScale, basePitch, isPlayer);
+    }
+
+    void PlayLanding(Vector3 worldPos)
+    {
+        lastLandTime = Time.time;
+        lastStepTime = Time.time;
+        bool isPlayer = !shooter.BotControlled;
+        if (!audioSettings.ShouldHearFootstep(worldPos, isPlayer, listenerTransform))
+            return;
+
+        FootstepSurface surface = ResolveSurface(worldPos);
+        FootstepBank bank = audioSettings.BankFor(surface);
+        int slot = (int)surface;
+        AudioClip clip = bank.NextLanding(
+            ref lastLandClipPlusOne[slot],
+            ref lastStepClipPlusOne[slot],
+            ref prevStepClipPlusOne[slot],
+            out bool dedicatedLanding);
+        if (clip == null)
+            return;
+
+        // Для поверхностей без отдельного файла прыжка чуть понижаем тон шага, усиливая вес удара.
+        float basePitch = dedicatedLanding ? 1f : 0.93f;
+        PlayClip(clip, bank.VolumeMultiplier, audioSettings.LandingVolumeScale, basePitch, isPlayer);
+    }
+
+    void PlayClip(AudioClip clip, float bankVolume, float movementScale, float basePitch, bool isPlayer)
+    {
+        var source = voices[nextVoice];
+        nextVoice = (nextVoice + 1) % voices.Length;
+
+        audioSettings.ConfigureFootstepSource(source, bankVolume, movementScale, basePitch, isPlayer);
+        if (source.volume <= 0.001f)
+            return;
+
+        source.clip = clip;
+        source.Play();
+    }
+
+    FootstepSurface ResolveSurface(Vector3 samplePos)
+    {
+        Vector3 origin = new Vector3(samplePos.x, transform.position.y + 0.55f, samplePos.z);
+        int count = PhysicsHits.Raycast(gameObject.scene.GetPhysicsScene(), origin, Vector3.down, 1.15f, ~0, ref rayHits);
+
+        RaycastHit nearest = default;
+        bool found = false;
+        for (int i = 0; i < count; i++)
+        {
+            var h = rayHits[i];
+            if (h.collider is CharacterController || h.collider.transform.IsChildOf(transform))
+                continue;
+            if (!found || h.distance < nearest.distance)
+            {
+                nearest = h;
+                found = true;
+            }
+        }
+
+        if (!found)
+            return lastSurface;
+
+        FootstepSurface resolved = ResolveHitSurface(nearest);
+        lastSurface = resolved;
+        return resolved;
+    }
+
+    static FootstepSurface ResolveHitSurface(RaycastHit hit)
+    {
+        var collider = hit.collider;
+
+        // 1. Воксельная арена: сначала проверяем воду прямо в точке контакта стопы, затем тип вокселя под ногой.
+        var arena = collider.GetComponentInParent<VoxelArena>();
+        if (arena != null)
+        {
+            float halfVoxel = arena.VoxelSize * 0.45f;
+            var aboveCell = (int3)math.floor(arena.WorldToVoxel(hit.point + Vector3.up * halfVoxel));
+            if (arena.GetBlock(aboveCell) == VoxelBlocks.Water)
+                return FootstepSurface.Water;
+
+            HitSurface arenaSurface = arena.BlockSurfaceAt(hit.point, hit.normal);
+            if (arenaSurface == HitSurface.Default)
+            {
+                // На скосах рамп или ступеньках нормаль может сместить выборку: пробуем ровно под точкой опоры.
+                var underCell = (int3)math.floor(arena.WorldToVoxel(hit.point + Vector3.down * halfVoxel));
+                arenaSurface = VoxelArenaShootable.BlockSurface(arena.GetBlock(underCell));
+            }
+            return GameAudioSettings.ToFootstepSurface(arenaSurface);
+        }
+
+        // 2. Обломки арены и прочие IShootable (поваленные стволы, обрушенные блоки, тела).
+        var shootable = collider.GetComponentInParent<IShootable>();
+        if (shootable is VoxelFragment fragment)
+            return GameAudioSettings.ToFootstepSurface(fragment.SurfaceAt(hit.point, hit.normal, collider));
+        if (shootable != null)
+        {
+            HitSurface shootableSurface = shootable.SurfaceAt(hit);
+            if (shootableSurface != HitSurface.Default)
+                return GameAudioSettings.ToFootstepSurface(shootableSurface);
+        }
+
+        // 3. Обычные меши и объекты сцен (Base, Playground): определяем по материалу или имени объекта.
+        var renderer = collider.GetComponent<Renderer>() ?? collider.GetComponentInParent<Renderer>();
+        if (renderer != null && renderer.sharedMaterial != null && TryMatchSurfaceName(renderer.sharedMaterial.name, out var byMat))
+            return byMat;
+
+        if (TryMatchSurfaceName(collider.name, out var byName))
+            return byName;
+
+        return FootstepSurface.Masonry;
+    }
+
+    static bool TryMatchSurfaceName(string rawName, out FootstepSurface surface)
+    {
+        if (string.IsNullOrEmpty(rawName))
+        {
+            surface = FootstepSurface.Earth;
+            return false;
+        }
+
+        if (ContainsIgnoreCase(rawName, "Water") || ContainsIgnoreCase(rawName, "Sea") || ContainsIgnoreCase(rawName, "Ocean") || ContainsIgnoreCase(rawName, "Puddle"))
+        {
+            surface = FootstepSurface.Water;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Sand") || ContainsIgnoreCase(rawName, "Beach") || ContainsIgnoreCase(rawName, "Shallow"))
+        {
+            surface = FootstepSurface.Sand;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Leaves") || ContainsIgnoreCase(rawName, "Leaf") || ContainsIgnoreCase(rawName, "Foliage") || ContainsIgnoreCase(rawName, "Bush"))
+        {
+            surface = FootstepSurface.Foliage;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Grass") || ContainsIgnoreCase(rawName, "Turf"))
+        {
+            surface = FootstepSurface.Grass;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Snow") || ContainsIgnoreCase(rawName, "Ice") || ContainsIgnoreCase(rawName, "Frost"))
+        {
+            surface = FootstepSurface.Snow;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Wood") || ContainsIgnoreCase(rawName, "Crate") || ContainsIgnoreCase(rawName, "Plank")
+            || ContainsIgnoreCase(rawName, "Timber") || ContainsIgnoreCase(rawName, "Pier") || ContainsIgnoreCase(rawName, "Dock"))
+        {
+            surface = FootstepSurface.Wood;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Rust"))
+        {
+            surface = FootstepSurface.Rust;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Metal") || ContainsIgnoreCase(rawName, "Steel") || ContainsIgnoreCase(rawName, "Iron")
+            || ContainsIgnoreCase(rawName, "Anvil") || ContainsIgnoreCase(rawName, "Vise") || ContainsIgnoreCase(rawName, "Chest"))
+        {
+            surface = FootstepSurface.Metal;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Tech") || ContainsIgnoreCase(rawName, "Plastic"))
+        {
+            surface = FootstepSurface.Tech;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Ore") || ContainsIgnoreCase(rawName, "Gravel"))
+        {
+            surface = FootstepSurface.Ore;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Stone") || ContainsIgnoreCase(rawName, "Rock") || ContainsIgnoreCase(rawName, "Boulder"))
+        {
+            surface = FootstepSurface.Stone;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Earth") || ContainsIgnoreCase(rawName, "Dirt") || ContainsIgnoreCase(rawName, "Soil") || ContainsIgnoreCase(rawName, "Mud"))
+        {
+            surface = FootstepSurface.Earth;
+            return true;
+        }
+        if (ContainsIgnoreCase(rawName, "Masonry") || ContainsIgnoreCase(rawName, "Concrete") || ContainsIgnoreCase(rawName, "Brick")
+            || ContainsIgnoreCase(rawName, "Tile") || ContainsIgnoreCase(rawName, "Grid") || ContainsIgnoreCase(rawName, "Asphalt"))
+        {
+            surface = FootstepSurface.Masonry;
+            return true;
+        }
+
+        surface = FootstepSurface.Earth;
+        return false;
+    }
+
+    static bool ContainsIgnoreCase(string haystack, string needle) =>
+        haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+}

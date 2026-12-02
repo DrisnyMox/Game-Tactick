@@ -156,6 +156,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
         behaviours.AddRange(GetComponents<SurvivorShooter>());
         behaviours.AddRange(GetComponents<ShooterBot>());
         behaviours.AddRange(GetComponents<GrenadeThrower>());
+        behaviours.AddRange(GetComponents<CharacterFootsteps>());
         aliveOnly = behaviours.ToArray();
 
         Health = maxHealth;

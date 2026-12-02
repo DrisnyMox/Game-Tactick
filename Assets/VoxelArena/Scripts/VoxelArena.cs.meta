@@ -3,7 +3,8 @@ guid: 77239ae5653355940bc50fbaa06eca87
 MonoImporter:
   externalObjects: {}
   serializedVersion: 2
-  defaultReferences: []
+  defaultReferences:
+  - audioSettings: {fileID: 11400000, guid: e4b406619912fb04b9a3944daa1cecd9, type: 2}
   executionOrder: 0
   icon: {instanceID: 0}
   userData: 

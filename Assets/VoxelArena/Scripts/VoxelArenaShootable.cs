@@ -1,4 +1,3 @@
-using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
@@ -36,11 +35,7 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
             miner.Mine(voxel.block);
     }
 
-    public HitSurface SurfaceAt(RaycastHit hit)
-    {
-        var cell = (int3)math.floor(arena.WorldToVoxel(hit.point - hit.normal * (arena.VoxelSize * 0.5f)));
-        return BlockSurface(arena.GetBlock(cell));
-    }
+    public HitSurface SurfaceAt(RaycastHit hit) => arena.BlockSurfaceAt(hit.point, hit.normal);
 
     internal static HitSurface BlockSurface(byte block) => block switch
     {
