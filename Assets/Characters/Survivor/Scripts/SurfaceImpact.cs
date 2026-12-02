@@ -22,7 +22,9 @@ public struct SurfaceImpact
     public float Volume => volume;
 
     // Ноль до первого выстрела. Все дубли имеют одинаковый шанс, кроме только что прозвучавшего.
-    public AudioClip NextSound()
+    public AudioClip NextSound() => NextSound(sounds, ref lastSoundPlusOne);
+
+    internal static AudioClip NextSound(AudioClip[] sounds, ref int lastSoundPlusOne)
     {
         int count = sounds?.Length ?? 0;
         if (count == 0)

@@ -1,4 +1,5 @@
 ﻿using Unity.Collections;
+using System.Collections.Generic;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
@@ -49,6 +50,8 @@ public class VoxelDebris : MonoBehaviour
     new ParticleSystem particleSystem;
     NativeArray<Color32> palette;
     NativeList<ParticleSystem.Particle> particles;
+    readonly List<ParticleCollisionEvent> contacts = new();
+    float nextImpactSound;
     readonly System.Diagnostics.Stopwatch timer = new();
 
     /// <summary>Сколько частиц выпущено последним выбиванием и за сколько мс (замер)</summary>
@@ -58,6 +61,8 @@ public class VoxelDebris : MonoBehaviour
     void Awake()
     {
         particleSystem = GetComponent<ParticleSystem>();
+        var collision = particleSystem.collision;
+        collision.sendCollisionMessages = true;
         particles = new NativeList<ParticleSystem.Particle>(Allocator.Persistent);
         arena.NativeVoxelsRemoved += Arena_VoxelsRemoved;
         arena.Generated += Arena_Generated;
@@ -78,6 +83,31 @@ public class VoxelDebris : MonoBehaviour
         if (!palette.IsCreated) palette = new NativeArray<Color32>(colors.Length, Allocator.Persistent);
         palette.CopyFrom(colors);
         particleSystem.Clear();
+        nextImpactSound = 0f;
+    }
+
+    void OnParticleCollision(GameObject other)
+    {
+        if (!arena.FragmentAudioEnabled || Time.time < nextImpactSound) return;
+        int count = particleSystem.GetCollisionEvents(other, contacts);
+        // Один коллайдер получает сразу всю осыпь. Озвучиваем самый сильный удар по нормали.
+        int best = -1;
+        float strongest = VoxelArena.MinImpactSpeed;
+        for (int i = 0; i < count; i++)
+        {
+            var contact = contacts[i];
+            float speed = Mathf.Abs(Vector3.Dot(contact.velocity, contact.normal));
+            if (speed <= strongest) continue;
+            strongest = speed;
+            best = i;
+        }
+        if (best < 0) return;
+        var hit = contacts[best];
+        float edge = arena.VoxelSize * pieceSize;
+        float mass = edge * edge * edge * VoxelBlocks.Density(VoxelBlocks.Stone);
+        if (arena.TryPlayFragmentImpact(hit.intersection, hit.normal, hit.colliderComponent as Collider,
+            HitSurface.Default, strongest, mass))
+            nextImpactSound = Time.time + 0.1f;
     }
 
     void Arena_VoxelsRemoved(Vector3 center, NativeArray<VoxelArena.RemovedVoxel> removed)

@@ -70,6 +70,8 @@ public class SurvivorShooter : MonoBehaviour
     [SerializeField] LayerMask hitLayers = ~0;
 
     [Header("Попадание")]
+    [Tooltip("Глобальные настройки громкости и 3D-затухания попаданий (Assets/Settings/GameAudioSettings.asset)")]
+    [SerializeField] GameAudioSettings audioSettings;
     [Tooltip("Эффект и звук попадания по материалу. Если строки нет, берётся группа материала, затем Default")]
     [SerializeField] SurfaceImpact[] impacts;
     [SerializeField] GameObject decalPrefab;
@@ -726,13 +728,14 @@ public class SurvivorShooter : MonoBehaviour
 
         // Объект может сам ответить на попадание (арена выбивает воксели, и след висел бы в воздухе).
         // Вид поверхности спрашивается до OnShot: после него вокселя в точке уже нет
+        float hitDistance = Vector3.Distance(muzzle, hit.point);
         var shootable = hit.collider.GetComponentInParent<IShootable>();
-        PlayImpact(shootable != null ? shootable.SurfaceAt(hit) : HitSurface.Default, hit);
+        PlayImpact(shootable != null ? shootable.SurfaceAt(hit) : HitSurface.Default, hit, hitDistance);
 
         var victim = shootable as CharacterHealth;
         bool enemyHit = victim != null && victim.Team != health.Team && !victim.IsDead;
         var impactBody = hit.rigidbody;
-        bool leaveDecal = shootable == null || shootable.OnShot(hit, toTarget.normalized, weapon.DamageAt(Vector3.Distance(muzzle, hit.point)), health, weapon.CraterRadiusInVoxels, weapon.HitImpulse);
+        bool leaveDecal = shootable == null || shootable.OnShot(hit, toTarget.normalized, weapon.DamageAt(hitDistance), health, weapon.CraterRadiusInVoxels, weapon.HitImpulse);
         if (enemyHit && !botControlled)
             ShowHitMarker(victim.IsHead(hit.collider), victim.IsDead);
         if (leaveDecal)
@@ -767,7 +770,7 @@ public class SurvivorShooter : MonoBehaviour
         projectile.Launch(health, velocity, ownColliders);
     }
 
-    void PlayImpact(HitSurface surface, RaycastHit hit)
+    void PlayImpact(HitSurface surface, RaycastHit hit, float distance)
     {
         int index = ImpactIndex(surface);
         if (index < 0)
@@ -798,14 +801,9 @@ public class SurvivorShooter : MonoBehaviour
             if (!effect.TryGetComponent<AudioSource>(out var source))
                 source = effect.AddComponent<AudioSource>();
             source.clip = clip;
-            source.spatialBlend = 1f;
-            source.dopplerLevel = 0f;
-            source.rolloffMode = AudioRolloffMode.Logarithmic;
-            source.minDistance = surface == HitSurface.Body || surface == HitSurface.Default ? 1f : 3f;
-            source.maxDistance = 500f;
-            source.volume = entry.Volume;
-            source.Play();
-            lifetime = Mathf.Max(lifetime, clip.length);
+            float delay = audioSettings.ConfigureImpactSource(source, surface, entry.Volume, !botControlled, distance);
+            source.PlayDelayed(delay);
+            lifetime = Mathf.Max(lifetime, delay + clip.length / source.pitch + 0.05f);
         }
         Destroy(effect, lifetime);
     }

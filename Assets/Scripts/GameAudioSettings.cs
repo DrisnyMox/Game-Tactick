@@ -1,0 +1,208 @@
+using UnityEngine;
+
+/// <summary>
+/// Глобальные настройки звука боя. Экземпляр хранится в Assets/Settings/GameAudioSettings.asset
+/// и меняется в инспекторе без редактирования сцен и префабов (изменения действуют сразу в Play Mode).
+/// </summary>
+[CreateAssetMenu(fileName = "GameAudioSettings", menuName = "Game/Audio Settings")]
+public class GameAudioSettings : ScriptableObject
+{
+    const float SpeedOfSound = 343f;
+
+    [Header("Громкость попаданий")]
+    [Tooltip("Общий множитель громкости попадания пуль по блокам (умножается на громкость материала из таблицы impacts, итог ограничен Unity до 1.0)")]
+    [Range(0f, 1.3f)] [SerializeField] float blockImpactVolume = 1f;
+    [Tooltip("Общий множитель громкости попадания пуль в тело (HitSurface.Body)")]
+    [Range(0f, 1.3f)] [SerializeField] float bodyImpactVolume = 1f;
+    [Tooltip("Множитель громкости попаданий для выстрелов ботов")]
+    [Range(0f, 1.3f)] [SerializeField] float botImpactVolume = 1f;
+
+    [Header("Удары отколотых фрагментов")]
+    [Tooltip("Громкость самого сильного удара. Мелкие куски и слабые отскоки звучат тише.")]
+    [Range(0f, 1f)] [SerializeField] float fragmentImpactVolume = 0.85f;
+    [SerializeField] FragmentImpactClips fragmentStone = new();
+    [SerializeField] FragmentImpactClips fragmentWood = new();
+    [SerializeField] FragmentImpactClips fragmentMetal = new();
+    [SerializeField] FragmentImpactClips fragmentSoft = new();
+    [SerializeField] FragmentImpactClips fragmentFoliage = new();
+    [Tooltip("Падение тяжёлого ствола на песок, грунт или траву: массивный удар и короткая осадка земли.")]
+    [SerializeField] AudioClip[] timberOnGround;
+    [Tooltip("Короткое движение ствола по песку при касании торцом или перекате.")]
+    [SerializeField] AudioClip[] timberSettling;
+    [System.NonSerialized] int lastTimber;
+    [System.NonSerialized] int lastTimberSettle;
+
+    [Header("3D-звук и задержка (выстрелы игрока)")]
+    [Tooltip("0 — звук звучит ровно по центру, 1 — полное 3D-позиционирование и затухание")]
+    [Range(0f, 1f)] [SerializeField] float playerBlockSpatialBlend = 0.78f;
+    [Tooltip("Дистанция от камеры (AudioListener), до которой удар по блоку не затухает")]
+    [Min(1f)] [SerializeField] float playerBlockMinDistance = 12f;
+    [Range(0f, 1f)] [SerializeField] float playerBodySpatialBlend = 0.9f;
+    [Min(1f)] [SerializeField] float playerBodyMinDistance = 8f;
+    [Tooltip("Минимальная задержка звука удара (разводит удар со вспышкой выстрела) и потолок задержки с учётом расстояния")]
+    [Range(0f, 0.1f)] [SerializeField] float minImpactDelay = 0.028f;
+    [Range(0.02f, 0.25f)] [SerializeField] float maxImpactDelay = 0.115f;
+    [Tooltip("Случайное отклонение высоты тона (±) от выстрела к выстрелу")]
+    [Range(0f, 0.25f)] [SerializeField] float impactPitchVariation = 0.05f;
+
+    [Header("3D-звук (выстрелы ботов)")]
+    [Min(1f)] [SerializeField] float botBlockMinDistance = 5f;
+    [Min(0.5f)] [SerializeField] float botBodyMinDistance = 2.5f;
+
+    [Header("Шаги по поверхностям")]
+    [Tooltip("Базовая громкость шагов поверх мастер-уровня сбалансированных фоли-клипов")]
+    [Range(0f, 1.3f)] [SerializeField] float footstepVolume = 0.85f;
+    [Tooltip("Множитель громкости при спокойной ходьбе")]
+    [Range(0.2f, 1.2f)] [SerializeField] float walkVolumeScale = 0.82f;
+    [Tooltip("Множитель громкости при беге (спринте)")]
+    [Range(0.5f, 1.5f)] [SerializeField] float sprintVolumeScale = 1.08f;
+    [Tooltip("Множитель громкости при приземлении после прыжка или падения")]
+    [Range(0.5f, 1.8f)] [SerializeField] float landingVolumeScale = 1.22f;
+    [Tooltip("Дополнительный множитель громкости шагов ботов и рейдеров")]
+    [Range(0f, 1.5f)] [SerializeField] float botFootstepVolumeScale = 0.88f;
+    [Tooltip("Случайное отклонение высоты тона (±) от шага к шагу")]
+    [Range(0f, 0.2f)] [SerializeField] float footstepPitchVariation = 0.055f;
+    [Tooltip("Случайная микро-вариация громкости (±) для естественной походки")]
+    [Range(0f, 0.25f)] [SerializeField] float footstepVolumeVariation = 0.08f;
+    [Range(0f, 1f)] [SerializeField] float playerFootstepSpatialBlend = 0.3f;
+    [Min(1f)] [SerializeField] float playerFootstepMinDistance = 6f;
+    [Min(0.5f)] [SerializeField] float botFootstepMinDistance = 3.5f;
+    [Min(5f)] [SerializeField] float footstepMaxDistance = 32f;
+
+    [Header("Банки шагов по материалам")]
+    [SerializeField] FootstepBank footstepEarth = new();
+    [SerializeField] FootstepBank footstepStone = new();
+    [SerializeField] FootstepBank footstepWood = new();
+    [SerializeField] FootstepBank footstepGrass = new();
+    [SerializeField] FootstepBank footstepSand = new();
+    [SerializeField] FootstepBank footstepSnow = new();
+    [SerializeField] FootstepBank footstepFoliage = new();
+    [SerializeField] FootstepBank footstepMasonry = new();
+    [SerializeField] FootstepBank footstepOre = new();
+    [SerializeField] FootstepBank footstepMetal = new();
+    [SerializeField] FootstepBank footstepRust = new();
+    [SerializeField] FootstepBank footstepTech = new();
+    [SerializeField] FootstepBank footstepWater = new();
+
+    public float BlockImpactVolume => blockImpactVolume;
+    public float BodyImpactVolume => bodyImpactVolume;
+    public float BotImpactVolume => botImpactVolume;
+    public float ImpactPitchVariation => impactPitchVariation;
+    public float FragmentImpactVolume => fragmentImpactVolume;
+    public float FootstepVolume => footstepVolume;
+    public float WalkVolumeScale => walkVolumeScale;
+    public float SprintVolumeScale => sprintVolumeScale;
+    public float LandingVolumeScale => landingVolumeScale;
+    public float BotFootstepVolumeScale => botFootstepVolumeScale;
+
+    internal FootstepBank BankFor(FootstepSurface surface) => surface switch
+    {
+        FootstepSurface.Stone => footstepStone,
+        FootstepSurface.Wood => footstepWood,
+        FootstepSurface.Grass => footstepGrass,
+        FootstepSurface.Sand => footstepSand,
+        FootstepSurface.Snow => footstepSnow,
+        FootstepSurface.Foliage => footstepFoliage,
+        FootstepSurface.Masonry => footstepMasonry,
+        FootstepSurface.Ore => footstepOre,
+        FootstepSurface.Metal => footstepMetal,
+        FootstepSurface.Rust => footstepRust,
+        FootstepSurface.Tech => footstepTech,
+        FootstepSurface.Water => footstepWater,
+        _ => footstepEarth,
+    };
+
+    /// <summary>Преобразует материал попадания в поверхность шага.</summary>
+    internal static FootstepSurface ToFootstepSurface(HitSurface surface) => surface switch
+    {
+        HitSurface.Hard => FootstepSurface.Stone,
+        HitSurface.Wood => FootstepSurface.Wood,
+        HitSurface.Grass => FootstepSurface.Grass,
+        HitSurface.Sand => FootstepSurface.Sand,
+        HitSurface.Snow => FootstepSurface.Snow,
+        HitSurface.Foliage => FootstepSurface.Foliage,
+        HitSurface.Masonry => FootstepSurface.Masonry,
+        HitSurface.Ore => FootstepSurface.Ore,
+        HitSurface.Metal => FootstepSurface.Metal,
+        HitSurface.Rust => FootstepSurface.Rust,
+        HitSurface.Tech => FootstepSurface.Tech,
+        _ => FootstepSurface.Earth,
+    };
+
+    /// <summary>Проверяет, находится ли источник шага в пределах слышимости камеры.</summary>
+    internal bool ShouldHearFootstep(Vector3 position, bool playerCharacter, Transform listenerTransform) =>
+        playerCharacter || (listenerTransform.position - position).sqrMagnitude < footstepMaxDistance * footstepMaxDistance;
+
+    /// <summary>Настраивает параметры 3D-звука, высоты и громкости для шага или приземления.</summary>
+    internal void ConfigureFootstepSource(AudioSource source, float bankVolume, float movementScale, float basePitch, bool playerCharacter)
+    {
+        source.spatialBlend = playerCharacter ? playerFootstepSpatialBlend : 1f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.maxDistance = footstepMaxDistance;
+        source.minDistance = playerCharacter ? playerFootstepMinDistance : botFootstepMinDistance;
+        source.priority = playerCharacter ? 72 : 164;
+
+        float pitchJitter = Random.Range(-footstepPitchVariation, footstepPitchVariation);
+        float volumeJitter = 1f + Random.Range(-footstepVolumeVariation, footstepVolumeVariation);
+        float roleScale = playerCharacter ? 1f : botFootstepVolumeScale;
+
+        source.pitch = Mathf.Clamp(basePitch + pitchJitter, 0.7f, 1.4f);
+        source.volume = Mathf.Clamp01(footstepVolume * bankVolume * movementScale * roleScale * volumeJitter);
+    }
+    internal AudioClip NextTimberLanding() => SurfaceImpact.NextSound(timberOnGround, ref lastTimber);
+    internal AudioClip NextTimberSettle() => SurfaceImpact.NextSound(timberSettling, ref lastTimberSettle);
+
+    internal AudioClip FragmentImpactClip(HitSurface piece, HitSurface surface, bool hardLanding, out AudioClip bedding)
+    {
+        piece = FragmentMaterial(piece);
+        surface = FragmentMaterial(surface);
+        var material = piece;
+        if (piece == HitSurface.Default || (piece == HitSurface.Hard && surface is HitSurface.Wood or HitSurface.Metal))
+            material = surface;
+
+        // Упавший ствол слышен даже на мягкой земле: под основным ударом тихо осыпается грунт или шуршат листья.
+        bedding = material != surface && surface is HitSurface.Soft or HitSurface.Foliage
+            ? FragmentClips(surface).Next(false) : null;
+        return FragmentClips(material).Next(hardLanding);
+    }
+
+    FragmentImpactClips FragmentClips(HitSurface surface) => surface switch
+    {
+        HitSurface.Metal => fragmentMetal,
+        HitSurface.Wood => fragmentWood,
+        HitSurface.Soft => fragmentSoft,
+        HitSurface.Foliage => fragmentFoliage,
+        _ => fragmentStone
+    };
+
+    static HitSurface FragmentMaterial(HitSurface surface) => surface switch
+    {
+        HitSurface.Body => HitSurface.Soft,
+        HitSurface.Foliage => HitSurface.Foliage,
+        HitSurface.Metal or HitSurface.Rust or HitSurface.Tech => HitSurface.Metal,
+        _ => SurfaceImpact.FamilyOf(surface)
+    };
+
+    /// <summary>Настраивает параметры 3D-звука и возвращает задержку до срабатывания удара</summary>
+    public float ConfigureImpactSource(AudioSource source, HitSurface surface, float materialVolume, bool playerShot, float distance)
+    {
+        bool bodyHit = surface == HitSurface.Body;
+        float roleVolume = playerShot ? (bodyHit ? bodyImpactVolume : blockImpactVolume) : botImpactVolume;
+
+        // maxDistance задаём до minDistance, чтобы Unity не зажимал minDistance префабным maxDistance = 10 м.
+        source.spatialBlend = playerShot ? (bodyHit ? playerBodySpatialBlend : playerBlockSpatialBlend) : 1f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.maxDistance = 500f;
+        source.minDistance = playerShot
+            ? (bodyHit ? playerBodyMinDistance : playerBlockMinDistance)
+            : (bodyHit ? botBodyMinDistance : botBlockMinDistance);
+        source.priority = playerShot ? 64 : 160;
+        source.pitch = 1f + Random.Range(-impactPitchVariation, impactPitchVariation);
+        source.volume = Mathf.Clamp01(materialVolume * roleVolume);
+
+        float upperDelay = Mathf.Max(minImpactDelay, maxImpactDelay);
+        return Mathf.Clamp(minImpactDelay * 0.8f + distance / SpeedOfSound, minImpactDelay, upperDelay);
+    }
+}

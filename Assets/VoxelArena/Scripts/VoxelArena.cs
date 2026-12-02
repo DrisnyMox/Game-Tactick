@@ -32,6 +32,7 @@ public partial class VoxelArena : MonoBehaviour
     [SerializeField] Material material;
     [Tooltip("Материал воды: второй сабмеш мешей чанков и узлов")]
     [SerializeField] Material waterMaterial;
+    [SerializeField] GameAudioSettings audioSettings;
     [SerializeField] int sizeX = 400;
     [SerializeField] int sizeY = 48;
     [SerializeField] int sizeZ = 400;

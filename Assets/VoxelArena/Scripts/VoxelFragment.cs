@@ -33,7 +33,13 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     const int MapCrushesPerHit = 4;
     Vector3 lastVelocity, lastSpin;
     float nextCrush;
+    float nextImpactSound;
+    // Контакты с соседними вокселями при перекате принадлежат одному падению.
+    bool timberLanded;
+    float unsupportedDrop;
     bool hasLeaves;
+    bool hasHeavyTimber;
+    Vector3 timberAxis;
 
     internal void Initialize(VoxelArena owner, NativeArray<VoxelArena.RemovedVoxel> blocks)
     {
@@ -55,6 +61,9 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     {
         // Сбрасываем состояние прошлого тела из пула до запуска сборки новой геометрии.
         nextCrush = 0f;
+        nextImpactSound = 0f;
+        timberLanded = false;
+        unsupportedDrop = 0f;
         hasLeaves = false;
         lastVelocity = Vector3.zero;
         lastSpin = Vector3.zero;
@@ -120,12 +129,34 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         body.centerOfMass = centerOfMass.Value;
         body.ResetInertiaTensor();
         body.WakeUp();
-        hasLeaves = false;
-        foreach (var voxel in cells)
-            if (IsLeaves(voxel.block)) { hasLeaves = true; break; }
+        UpdateImpactMaterials();
         // Скорость до удара: новая часть раскола летит со скоростью, которую ей дал FinishSplit
         lastVelocity = body.linearVelocity;
         lastSpin = body.angularVelocity;
+    }
+
+    void UpdateImpactMaterials()
+    {
+        hasLeaves = false;
+        int woodCells = 0;
+        int3 min = int.MaxValue, max = int.MinValue;
+        foreach (var voxel in cells)
+        {
+            hasLeaves |= IsLeaves(voxel.block);
+            if (voxel.block != VoxelBlocks.Wood) continue;
+            woodCells++;
+            min = math.min(min, voxel.cell);
+            max = math.max(max, voxel.cell);
+        }
+        float size = arena.VoxelSize;
+        hasHeavyTimber = woodCells * arena.BlockDensities[VoxelBlocks.Wood] * size * size * size >= 100f;
+        timberAxis = Vector3.zero;
+        if (!hasHeavyTimber) return;
+        // Для длинного ствола различаем касание торцом и падение всей длиной.
+        int3 span = max - min + 1;
+        if (span.y >= 2 * math.max(span.x, span.z)) timberAxis = Vector3.up;
+        else if (span.x >= 2 * math.max(span.y, span.z)) timberAxis = Vector3.right;
+        else if (span.z >= 2 * math.max(span.x, span.y)) timberAxis = Vector3.forward;
     }
 
     // Скорость тела до шага физики: в OnCollisionEnter она уже погашена ударом
@@ -133,12 +164,106 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     {
         lastVelocity = body.linearVelocity;
         lastSpin = body.angularVelocity;
+        if (timberLanded)
+        {
+            unsupportedDrop = lastVelocity.y < 0f ? unsupportedDrop - lastVelocity.y * Time.fixedDeltaTime : 0f;
+            if (unsupportedDrop >= 0.75f) timberLanded = false;
+        }
     }
 
-    void OnCollisionEnter(Collision collision) => CrushLeaves(collision);
+    void OnCollisionEnter(Collision collision)
+    {
+        // Смятие может тут же убрать касавшиеся блоки и вернуть тело в пул.
+        PlayImpact(collision);
+        CrushLeaves(collision);
+    }
+
+    void PlayImpact(Collision collision, bool staying = false)
+    {
+        if (timberLanded && unsupportedDrop > 0f)
+        {
+            for (int i = 0; i < collision.contactCount; i++)
+            {
+                if (collision.GetContact(i).normal.y <= 0.5f) continue;
+                unsupportedDrop = 0f;
+                break;
+            }
+        }
+        bool ordinary = !staying && Time.time >= nextImpactSound;
+        bool timber = hasHeavyTimber && !timberLanded && collision.rigidbody == null;
+        if ((!ordinary && !timber) || !arena.FragmentAudioEnabled) return;
+        if (staying && lastVelocity.sqrMagnitude < 0.09f && lastSpin.sqrMagnitude < 0.0025f) return;
+        var other = collision.rigidbody;
+        VoxelFragment otherPiece = null;
+        if (other != null) other.TryGetComponent(out otherPiece);
+
+        float strongest = VoxelArena.MinImpactSpeed;
+        ContactPoint hit = default;
+        // Даже сравнительно медленный контакт тонного ствола несёт заметную энергию.
+        float minTimberSpeed = Mathf.Max(0.45f, Mathf.Sqrt(140f / body.mass));
+        float trunkSpeed = minTimberSpeed;
+        ContactPoint trunk = default;
+        var axis = body.rotation * timberAxis;
+        for (int i = 0; i < collision.contactCount; i++)
+        {
+            var contact = collision.GetContact(i);
+            // Конец опрокидывающейся балки может удариться быстрее её центра масс.
+            var relative = PreviousPointVelocity(contact.point);
+            if (otherPiece != null) relative -= otherPiece.PreviousPointVelocity(contact.point);
+            else if (other != null) relative -= other.GetPointVelocity(contact.point);
+            float closing = -Vector3.Dot(relative, contact.normal);
+            if (timber && closing > 0f && contact.normal.y > 0.5f)
+            {
+                // У опрокидывающегося дерева торец уже может стоять на песке. Импульс опоры учитывает
+                // нагрузку на него, даже если сама точка почти остановилась, а ствол ещё падает.
+                float woodSpeed = closing;
+                bool droppingEndFirst = lastSpin.sqrMagnitude < 0.25f && -Vector3.Dot(lastVelocity, contact.normal) > 5f;
+                if (!droppingEndFirst)
+                {
+                    float broadside = Mathf.InverseLerp(0.86f, 0.26f, Mathf.Abs(Vector3.Dot(axis, contact.normal)));
+                    float supportSpeed = Mathf.Abs(Vector3.Dot(collision.impulse, contact.normal)) / body.mass;
+                    woodSpeed = Mathf.Max(closing, supportSpeed * broadside) * broadside;
+                }
+                if (woodSpeed > trunkSpeed && SurfaceAt(contact.point, -contact.normal, contact.thisCollider) == HitSurface.Wood)
+                {
+                    trunkSpeed = woodSpeed;
+                    trunk = contact;
+                }
+            }
+            float speed = Mathf.Max(Mathf.Abs(Vector3.Dot(relative, contact.normal)),
+                Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal)));
+            if (speed <= strongest) continue;
+            strongest = speed;
+            hit = contact;
+        }
+        if (trunkSpeed > minTimberSpeed && arena.TryPlayFragmentImpact(trunk.point, trunk.normal, trunk.otherCollider, HitSurface.Wood, trunkSpeed, body.mass, true))
+        {
+            timberLanded = true;
+            unsupportedDrop = 0f;
+            nextImpactSound = Time.time + 0.12f;
+            return;
+        }
+        if (!ordinary || strongest <= VoxelArena.MinImpactSpeed) return;
+
+        var material = SurfaceAt(hit.point, -hit.normal, hit.thisCollider);
+        float mass = otherPiece == null ? body.mass : Mathf.Min(body.mass, other.mass);
+        if (arena.TryPlayFragmentImpact(hit.point, hit.normal, hit.otherCollider, material, strongest, mass))
+        {
+            nextImpactSound = Time.time + 0.1f;
+            // PhysX пришлёт то же столкновение и второму обломку.
+            if (otherPiece != null) otherPiece.nextImpactSound = nextImpactSound;
+        }
+    }
+
+    Vector3 PreviousPointVelocity(Vector3 point) => lastVelocity + Vector3.Cross(lastSpin, point - body.worldCenterOfMass);
 
     // Смятые листья опускают тело на оставшиеся: новый удар часто идёт по тем же коллайдерам без нового Enter
-    void OnCollisionStay(Collision collision) => CrushLeaves(collision);
+    void OnCollisionStay(Collision collision)
+    {
+        // Крона часто касается чанка первой. Когда на тот же чанк ложится ствол, нового Enter может не быть.
+        if (hasHeavyTimber) PlayImpact(collision, true);
+        CrushLeaves(collision);
+    }
 
     // Листва не держит упавшее дерево: при касании быстрее LeafCrushSpeed листья рассыпаются осколками,
     // у самого обломка и у листвы карты, о которую он ударился. Ствол и другие блоки не трогаются
@@ -246,14 +371,14 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
 
     static Vector3 LocalPoint(Pose pose, Vector3 world) => Quaternion.Inverse(pose.rotation) * (world - pose.position);
 
-    int HitIndex(RaycastHit hit, Pose pose)
+    int HitIndex(Vector3 point, Vector3 normal, Collider collider, Pose pose)
     {
-        var local = LocalPoint(pose, hit.point - hit.normal * (0.01f * arena.VoxelSize));
+        var local = LocalPoint(pose, point - normal * (0.01f * arena.VoxelSize));
         float size = arena.VoxelSize;
         int3 cell = (int3)math.floor((float3)local / size);
         // На верхней границе по касательной Floor может выбрать соседнюю пустую клетку.
         // Каждая физическая коробка целиком заполнена вокселями и точно указывает, по какую сторону был удар.
-        if (hit.collider is BoxCollider box)
+        if (collider is BoxCollider box)
         {
             float3 center = box.center, half = (float3)box.size * 0.5f;
             var min = (int3)math.round((center - half) / size);
@@ -264,16 +389,18 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         return cells.AsArray().BinarySearch(key, new VoxelFragmentGeometry.Order());
     }
 
-    public HitSurface SurfaceAt(RaycastHit hit)
+    public HitSurface SurfaceAt(RaycastHit hit) => SurfaceAt(hit.point, hit.normal, hit.collider);
+
+    internal HitSurface SurfaceAt(Vector3 point, Vector3 normal, Collider collider)
     {
-        int index = HitIndex(hit, GridPose);
+        int index = HitIndex(point, normal, collider, GridPose);
         return VoxelArenaShootable.BlockSurface(index < 0 ? VoxelBlocks.Air : cells[index].block);
     }
 
     public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f)
     {
         var pose = GridPose;
-        int index = HitIndex(hit, pose);
+        int index = HitIndex(hit.point, hit.normal, hit.collider, pose);
         if (index < 0) return false;
         var voxel = cells[index];
         var pack = attacker != null ? attacker.GetComponent<Backpack>() : null;

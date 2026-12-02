@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -20,6 +20,7 @@ using UnityEngine;
 public static class SetupHitFeedback
 {
     const string SoundFolder = "Assets/Audio/Generated";
+    const string AudioSettingsPath = "Assets/Settings/GameAudioSettings.asset";
     const string PrefabPath = "Assets/Characters/Survivor/PlayerSurvivor.prefab";
     const string ImpactFolder = "Assets/ThirdParty/Invector/Shooter/Scripts/DecalManager/BulletEffect/Resources/prefabs/";
     const string BloodPrefab = "Assets/ThirdParty/Invector/Basic Locomotion/3D Models/Particles/DamageEffect/prefabs/bloodSplash.prefab";
@@ -66,24 +67,32 @@ public static class SetupHitFeedback
         // Кровь Invector сделана для ближнего боя и закрывает персонажа целиком: у пули она в 0,35 раза меньше
         var impacts = new List<(HitSurface surface, string effect, float scale, AudioClip[] sounds, float volume)>
         {
-            (HitSurface.Default, ImpactFolder + "impactConcrete.prefab", 1f, new[] { brick }, 0.5f),
-            (HitSurface.Soft, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Earth"), 0.77f),
-            (HitSurface.Hard, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Stone"), 0.86f),
-            (HitSurface.Wood, ImpactFolder + "impactWood.prefab", 1f, BulletClips("Wood"), 0.84f),
+            (HitSurface.Default, ImpactFolder + "impactConcrete.prefab", 1f, new[] { brick }, 0.7f),
+            (HitSurface.Soft, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Earth"), 0.76f),
+            (HitSurface.Hard, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Stone"), 0.8f),
+            (HitSurface.Wood, ImpactFolder + "impactWood.prefab", 1f, BulletClips("Wood"), 0.8f),
             (HitSurface.Body, BloodPrefab, 0.35f, flesh, 0.9f),
             (HitSurface.Sand, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Sand"), 0.75f),
             (HitSurface.Grass, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Grass"), 0.76f),
             (HitSurface.Snow, ImpactFolder + "impactDirt.prefab", 1f, BulletClips("Snow"), 0.72f),
-            (HitSurface.Foliage, ImpactFolder + "impactWood.prefab", 1f, BulletClips("Foliage"), 0.74f),
-            (HitSurface.Masonry, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Masonry"), 0.83f),
-            (HitSurface.Ore, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Ore"), 0.84f),
-            (HitSurface.Metal, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Metal"), 0.84f),
-            (HitSurface.Rust, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Rust"), 0.82f),
-            (HitSurface.Tech, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Tech"), 0.8f),
+            (HitSurface.Foliage, ImpactFolder + "impactWood.prefab", 1f, BulletClips("Foliage"), 0.75f),
+            (HitSurface.Masonry, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Masonry"), 0.8f),
+            (HitSurface.Ore, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Ore"), 0.8f),
+            (HitSurface.Metal, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Metal"), 0.8f),
+            (HitSurface.Rust, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Rust"), 0.78f),
+            (HitSurface.Tech, ImpactFolder + "impactConcrete.prefab", 1f, BulletClips("Tech"), 0.78f),
         };
+
+        var audioSettings = AssetDatabase.LoadAssetAtPath<GameAudioSettings>(AudioSettingsPath);
+        if (audioSettings == null)
+        {
+            audioSettings = ScriptableObject.CreateInstance<GameAudioSettings>();
+            AssetDatabase.CreateAsset(audioSettings, AudioSettingsPath);
+        }
 
         var root = PrefabUtility.LoadPrefabContents(PrefabPath);
         var so = new SerializedObject(root.GetComponent<SurvivorShooter>());
+        so.FindProperty("audioSettings").objectReferenceValue = audioSettings;
         var array = so.FindProperty("impacts");
         array.arraySize = impacts.Count;
         for (int i = 0; i < impacts.Count; i++)
