@@ -152,11 +152,11 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         hasHeavyTimber = woodCells * arena.BlockDensities[VoxelBlocks.Wood] * size * size * size >= 100f;
         timberAxis = Vector3.zero;
         if (!hasHeavyTimber) return;
-        // Для длинного ствола различаем касание торцом и падение всей длиной.
+        // Для длинного ствола различаем касание торцом и падение всей длиной (включая наклонённые пальмы).
         int3 span = max - min + 1;
-        if (span.y >= 2 * math.max(span.x, span.z)) timberAxis = Vector3.up;
-        else if (span.x >= 2 * math.max(span.y, span.z)) timberAxis = Vector3.right;
-        else if (span.z >= 2 * math.max(span.x, span.y)) timberAxis = Vector3.forward;
+        if (span.y >= 1.5f * math.max(span.x, span.z)) timberAxis = Vector3.up;
+        else if (span.x >= 1.5f * math.max(span.y, span.z)) timberAxis = Vector3.right;
+        else if (span.z >= 1.5f * math.max(span.x, span.y)) timberAxis = Vector3.forward;
     }
 
     // Скорость тела до шага физики: в OnCollisionEnter она уже погашена ударом
@@ -201,8 +201,10 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         ContactPoint hit = default;
         // Даже сравнительно медленный контакт тонного ствола несёт заметную энергию.
         float minTimberSpeed = Mathf.Max(0.45f, Mathf.Sqrt(140f / body.mass));
+        float minCrownSpeed = Mathf.Max(0.85f, minTimberSpeed * 1.85f);
         float trunkSpeed = minTimberSpeed;
-        ContactPoint trunk = default;
+        float crownSpeed = minCrownSpeed;
+        ContactPoint trunk = default, crown = default;
         var axis = body.rotation * timberAxis;
         for (int i = 0; i < collision.contactCount; i++)
         {
@@ -212,22 +214,34 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             if (otherPiece != null) relative -= otherPiece.PreviousPointVelocity(contact.point);
             else if (other != null) relative -= other.GetPointVelocity(contact.point);
             float closing = -Vector3.Dot(relative, contact.normal);
-            if (timber && closing > 0f && contact.normal.y > 0.5f)
+            if (timber && closing > 0f && contact.normal.y > 0.35f)
             {
                 // У опрокидывающегося дерева торец уже может стоять на песке. Импульс опоры учитывает
                 // нагрузку на него, даже если сама точка почти остановилась, а ствол ещё падает.
                 float woodSpeed = closing;
                 bool droppingEndFirst = lastSpin.sqrMagnitude < 0.25f && -Vector3.Dot(lastVelocity, contact.normal) > 5f;
+                float broadside = 1f;
                 if (!droppingEndFirst)
                 {
-                    float broadside = Mathf.InverseLerp(0.86f, 0.26f, Mathf.Abs(Vector3.Dot(axis, contact.normal)));
+                    // Не жжём падение ствола на пеньке (< ~44°), но даём сработать и на умеренном наклоне о склон/куст.
+                    broadside = Mathf.InverseLerp(0.72f, 0.22f, Mathf.Abs(Vector3.Dot(axis, contact.normal)));
                     float supportSpeed = Mathf.Abs(Vector3.Dot(collision.impulse, contact.normal)) / body.mass;
                     woodSpeed = Mathf.Max(closing, supportSpeed * broadside) * broadside;
                 }
-                if (woodSpeed > trunkSpeed && SurfaceAt(contact.point, -contact.normal, contact.thisCollider) == HitSurface.Wood)
+                bool broadsideCrown = timberAxis != Vector3.zero && !droppingEndFirst && broadside >= 0.22f;
+                if (woodSpeed > trunkSpeed || (broadsideCrown && woodSpeed > crownSpeed))
                 {
-                    trunkSpeed = woodSpeed;
-                    trunk = contact;
+                    var contactSurface = SurfaceAt(contact.point, -contact.normal, contact.thisCollider);
+                    if (contactSurface == HitSurface.Wood && woodSpeed > trunkSpeed)
+                    {
+                        trunkSpeed = woodSpeed;
+                        trunk = contact;
+                    }
+                    else if (broadsideCrown && contactSurface == HitSurface.Foliage && woodSpeed > crownSpeed)
+                    {
+                        crownSpeed = woodSpeed;
+                        crown = contact;
+                    }
                 }
             }
             float speed = Mathf.Max(Mathf.Abs(Vector3.Dot(relative, contact.normal)),
@@ -236,21 +250,27 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             strongest = speed;
             hit = contact;
         }
-        if (trunkSpeed > minTimberSpeed && arena.TryPlayFragmentImpact(trunk.point, trunk.normal, trunk.otherCollider, HitSurface.Wood, trunkSpeed, body.mass, true))
+        bool playedTimber = trunkSpeed > minTimberSpeed
+            && arena.TryPlayFragmentImpact(trunk.point, trunk.normal, trunk.otherCollider, HitSurface.Wood, trunkSpeed, body.mass, true);
+        // Широкая крона пальмы часто смягчает удар раньше касания бревна: при падении плашмя на мягкий грунт озвучиваем посадку дерева.
+        if (!playedTimber && crownSpeed > minCrownSpeed)
+            playedTimber = arena.TryPlayFragmentImpact(crown.point, crown.normal, crown.otherCollider, HitSurface.Wood, crownSpeed, body.mass, true);
+        if (playedTimber)
         {
             timberLanded = true;
             unsupportedDrop = 0f;
-            nextImpactSound = Time.time + 0.12f;
+            nextImpactSound = Time.time + 0.45f;
             return;
         }
         if (!ordinary || strongest <= VoxelArena.MinImpactSpeed) return;
 
         var material = SurfaceAt(hit.point, -hit.normal, hit.thisCollider);
+        if (material == HitSurface.Foliage && strongest < 1.25f) return;
         // Лёгкие динамические тела (граната, снаряд, кость рэгдолла) определяют энергию столкновения своей массой.
         float mass = other == null || other.isKinematic ? body.mass : Mathf.Min(body.mass, other.mass);
         if (arena.TryPlayFragmentImpact(hit.point, hit.normal, hit.otherCollider, material, strongest, mass))
         {
-            nextImpactSound = Time.time + 0.1f;
+            nextImpactSound = Time.time + UnityEngine.Random.Range(0.22f, 0.34f);
             // PhysX пришлёт то же столкновение и второму обломку.
             if (otherPiece != null) otherPiece.nextImpactSound = nextImpactSound;
         }

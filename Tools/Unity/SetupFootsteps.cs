@@ -42,15 +42,15 @@ public static class SetupFootsteps
         // Значения громкости и 3D-затухания задаём только при создании ассета, чтобы не затирать ручной баланс из инспектора.
         if (created)
         {
-            settingsSo.FindProperty("footstepVolume").floatValue = 0.18f;
+            settingsSo.FindProperty("footstepVolume").floatValue = 0.1f;
             settingsSo.FindProperty("walkVolumeScale").floatValue = 0.82f;
             settingsSo.FindProperty("sprintVolumeScale").floatValue = 1.08f;
-            settingsSo.FindProperty("landingVolumeScale").floatValue = 1.22f;
+            settingsSo.FindProperty("landingVolumeScale").floatValue = 1.15f;
             settingsSo.FindProperty("botFootstepVolume").floatValue = 0.58f;
             settingsSo.FindProperty("footstepPitchVariation").floatValue = 0.055f;
             settingsSo.FindProperty("footstepVolumeVariation").floatValue = 0.08f;
             settingsSo.FindProperty("playerFootstepSpatialBlend").floatValue = 1f;
-            settingsSo.FindProperty("playerFootstepMinDistance").floatValue = 2.4f;
+            settingsSo.FindProperty("playerFootstepMinDistance").floatValue = 2f;
             settingsSo.FindProperty("botFootstepMinDistance").floatValue = 3.2f;
             settingsSo.FindProperty("footstepMaxDistance").floatValue = 32f;
         }
