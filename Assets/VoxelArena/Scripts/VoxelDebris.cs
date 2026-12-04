@@ -132,7 +132,7 @@ public class VoxelDebris : MonoBehaviour
         int count = (int)System.Math.Min((long)removed.Length * perVoxel, available);
         if (count > 0)
         {
-            // Листья от падения кроны осыпаются без твёрдых щелчков, чтобы после посадки дерева не шла дробь по земле/камню.
+            // Листья от падения кроны осыпаются шорохом листвы, без твёрдых щелчков, чтобы после посадки дерева не шла дробь по земле/камню.
             byte sampleSolid = 0;
             int step = removed.Length > 32 ? removed.Length / 32 : 1;
             for (int i = 0; i < removed.Length; i += step)
@@ -142,12 +142,9 @@ public class VoxelDebris : MonoBehaviour
                 sampleSolid = b;
                 break;
             }
-            if (sampleSolid != 0)
-            {
-                debrisBlock = sampleSolid;
-                debrisAudioUntil = Time.time + 0.50f;
-                debrisHitsLeft = power > 1f ? 3 : 2;
-            }
+            debrisBlock = sampleSolid != 0 ? sampleSolid : VoxelBlocks.Leaves;
+            debrisAudioUntil = Time.time + 0.50f;
+            debrisHitsLeft = power > 1f ? 3 : 2;
             particles.ResizeUninitialized(count);
             var job = new VoxelDebrisJob
             {

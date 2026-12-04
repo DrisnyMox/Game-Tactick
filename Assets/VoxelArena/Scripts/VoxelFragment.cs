@@ -34,6 +34,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     Vector3 lastVelocity, lastSpin;
     float nextCrush;
     float nextImpactSound;
+    // У листвы своя пауза: крона бьётся много раз подряд, и общая пауза обломка глушила эти удары.
+    float nextLeafSound;
     // Контакты с соседними вокселями при перекате принадлежат одному падению.
     bool timberLanded;
     float unsupportedDrop;
@@ -62,6 +64,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         // Сбрасываем состояние прошлого тела из пула до запуска сборки новой геометрии.
         nextCrush = 0f;
         nextImpactSound = 0f;
+        nextLeafSound = 0f;
         timberLanded = false;
         unsupportedDrop = 0f;
         hasLeaves = false;
@@ -189,13 +192,18 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
                 break;
             }
         }
-        bool ordinary = !staying && Time.time >= nextImpactSound;
-        bool timber = hasHeavyTimber && !timberLanded && collision.rigidbody == null;
-        if ((!ordinary && !timber) || !arena.FragmentAudioEnabled) return;
-        if (staying && lastVelocity.sqrMagnitude < 0.09f && lastSpin.sqrMagnitude < 0.0025f) return;
         var other = collision.rigidbody;
         VoxelFragment otherPiece = null;
         if (other != null) other.TryGetComponent(out otherPiece);
+        bool ordinary = !staying && Time.time >= nextImpactSound;
+        // Ствол стучит и о землю, и о другой обломок (упавший раньше ствол, груду камней), но не о персонажа.
+        bool timber = hasHeavyTimber && !timberLanded && (other == null || otherPiece != null);
+        // Для пробы разбираются и удары ствола, которые звук уже не дадут.
+        bool watch = hasHeavyTimber && arena.TimberAudioLog != null;
+        bool watchLeaves = arena.TimberAudioLog != null;
+        bool leaves = hasLeaves && Time.time >= nextLeafSound;
+        if ((!ordinary && !timber && !watch && !watchLeaves && !leaves) || !arena.FragmentAudioEnabled) return;
+        if (staying && lastVelocity.sqrMagnitude < 0.09f && lastSpin.sqrMagnitude < 0.0025f) return;
 
         float strongest = VoxelArena.MinImpactSpeed;
         ContactPoint hit = default;
@@ -206,6 +214,12 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         float crownSpeed = minCrownSpeed;
         ContactPoint trunk = default, crown = default;
         var axis = body.rotation * timberAxis;
+        // Только что срезанный ствол ещё стоит и оседает комлем на пенёк или склон: это не удар дерева о землю.
+        bool upright = timberAxis != Vector3.zero && Mathf.Abs(axis.y) > 0.87f;
+        float watchClosing = 0f, watchBroadside = 0f;
+        float leafSpeed = 0f;
+        ContactPoint leaf = default;
+        HitSurface watchSurface = HitSurface.Default;
         for (int i = 0; i < collision.contactCount; i++)
         {
             var contact = collision.GetContact(i);
@@ -214,7 +228,18 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             if (otherPiece != null) relative -= otherPiece.PreviousPointVelocity(contact.point);
             else if (other != null) relative -= other.GetPointVelocity(contact.point);
             float closing = -Vector3.Dot(relative, contact.normal);
-            if (timber && closing > 0f && contact.normal.y > 0.35f)
+            if (hasLeaves && closing > leafSpeed && closing >= 1.25f && SurfaceAt(contact.point, -contact.normal, contact.thisCollider) == HitSurface.Foliage)
+            {
+                leafSpeed = closing;
+                leaf = contact;
+            }
+            if (watch && closing > watchClosing && contact.normal.y > 0.35f)
+            {
+                watchClosing = closing;
+                watchBroadside = Mathf.InverseLerp(0.72f, 0.22f, Mathf.Abs(Vector3.Dot(axis, contact.normal)));
+                watchSurface = SurfaceAt(contact.point, -contact.normal, contact.thisCollider);
+            }
+            if ((timber || watch) && closing > 0f && contact.normal.y > 0.35f)
             {
                 // У опрокидывающегося дерева торец уже может стоять на песке. Импульс опоры учитывает
                 // нагрузку на него, даже если сама точка почти остановилась, а ствол ещё падает.
@@ -224,7 +249,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
                 if (!droppingEndFirst)
                 {
                     // Не жжём падение ствола на пеньке (< ~44°), но даём сработать и на умеренном наклоне о склон/куст.
-                    broadside = Mathf.InverseLerp(0.72f, 0.22f, Mathf.Abs(Vector3.Dot(axis, contact.normal)));
+                    broadside = upright ? 0f : Mathf.InverseLerp(0.72f, 0.22f, Mathf.Abs(Vector3.Dot(axis, contact.normal)));
                     float supportSpeed = Mathf.Abs(Vector3.Dot(collision.impulse, contact.normal)) / body.mass;
                     woodSpeed = Mathf.Max(closing, supportSpeed * broadside) * broadside;
                 }
@@ -250,29 +275,76 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             strongest = speed;
             hit = contact;
         }
-        bool playedTimber = trunkSpeed > minTimberSpeed
+        if (watch && (trunkSpeed > minTimberSpeed || crownSpeed > minCrownSpeed || watchClosing > (staying ? 1f : 0.3f)))
+        {
+            string tilt = timberAxis == Vector3.zero ? "без оси" : $"наклон {Mathf.Asin(Mathf.Abs(axis.y)) * Mathf.Rad2Deg:F0}°";
+            arena.TimberAudioLog($"{Time.time:F2} ствол {GetEntityId()} {(staying ? "Stay" : "Enter")}" +
+                $"{(timberLanded ? " (звук уже был)" : "")}{(other != null ? " о тело" : "")}: {tilt}, {body.mass:F0} кг, " +
+                $"сильнейшее касание {watchClosing:F1} м/с по {watchSurface} (broadside {watchBroadside:F2}); " +
+                $"ствол {trunkSpeed:F1} из {minTimberSpeed:F1}, крона {crownSpeed:F1} из {minCrownSpeed:F1}");
+        }
+        if (timber && trunkSpeed > minTimberSpeed) arena.TimberAudioLog?.Invoke("  касание стволом");
+        else if (timber && crownSpeed > minCrownSpeed) arena.TimberAudioLog?.Invoke("  касание кроной");
+        // Дерево, упавшее вне слышимости, своё отзвучало: иначе лежащий ствол стукнет потом, когда подойдёт игрок.
+        if (timber && (trunkSpeed > minTimberSpeed || crownSpeed > minCrownSpeed)
+            && !arena.InImpactRange(trunkSpeed > minTimberSpeed ? trunk.point : crown.point))
+        {
+            arena.TimberAudioLog?.Invoke("  вне слышимости: падение засчитано без звука");
+            timberLanded = true;
+            unsupportedDrop = 0f;
+            return;
+        }
+        // Лёгкие динамические тела (граната, снаряд, кость рэгдолла) определяют энергию столкновения своей массой.
+        float mass = other == null || other.isKinematic ? body.mass : Mathf.Min(body.mass, other.mass);
+        // Каждый удар листвой звучит листвой, со своей короткой паузой: крона бьётся много раз подряд и оседает
+        // на смятую листву без нового Enter.
+        if (leafSpeed > 0f)
+        {
+            if (!leaves) MissLeaves($"пауза листвы ещё {nextLeafSound - Time.time:F2} с");
+            else if (staying && leafSpeed < 2f) MissLeaves("Stay слабее 2 м/с");
+            else if (arena.TryPlayFragmentImpact(leaf.point, leaf.normal, leaf.otherCollider, HitSurface.Foliage, leafSpeed, mass))
+            {
+                nextLeafSound = Time.time + 0.12f;
+                // PhysX пришлёт то же столкновение и второму обломку.
+                if (otherPiece != null) otherPiece.nextLeafSound = nextLeafSound;
+            }
+            else MissLeaves("отказ TryPlayFragmentImpact");
+        }
+        bool playedTimber = timber && trunkSpeed > minTimberSpeed
             && arena.TryPlayFragmentImpact(trunk.point, trunk.normal, trunk.otherCollider, HitSurface.Wood, trunkSpeed, body.mass, true);
-        // Широкая крона пальмы часто смягчает удар раньше касания бревна: при падении плашмя на мягкий грунт озвучиваем посадку дерева.
-        if (!playedTimber && crownSpeed > minCrownSpeed)
-            playedTimber = arena.TryPlayFragmentImpact(crown.point, crown.normal, crown.otherCollider, HitSurface.Wood, crownSpeed, body.mass, true);
+        // Широкая крона пальмы часто смягчает удар раньше касания бревна: при падении плашмя на грунт озвучиваем посадку дерева.
+        // О камень, дерево или другой обломок крона бьёт листвой: там звучит её обычный звук, а не удар ствола.
+        bool playedByCrown = false;
+        if (timber && !playedTimber && crownSpeed > minCrownSpeed
+            && other == null && arena.IsSoftGround(crown.otherCollider, crown.point, crown.normal))
+            playedTimber = playedByCrown = arena.TryPlayFragmentImpact(crown.point, crown.normal, crown.otherCollider, HitSurface.Wood, crownSpeed, body.mass, true, byCrown: true);
         if (playedTimber)
         {
             timberLanded = true;
             unsupportedDrop = 0f;
-            nextImpactSound = Time.time + 0.45f;
-            return;
+            // Удар стволом о грунт заменяет обычный звук этого касания, как было всегда.
+            if (!playedByCrown && other == null && arena.IsSoftGround(trunk.otherCollider, trunk.point, trunk.normal))
+            {
+                nextImpactSound = Time.time + 0.45f;
+                return;
+            }
         }
         if (!ordinary || strongest <= VoxelArena.MinImpactSpeed) return;
 
         var material = SurfaceAt(hit.point, -hit.normal, hit.thisCollider);
-        if (material == HitSurface.Foliage && strongest < 1.25f) return;
-        // Лёгкие динамические тела (граната, снаряд, кость рэгдолла) определяют энергию столкновения своей массой.
-        float mass = other == null || other.isKinematic ? body.mass : Mathf.Min(body.mass, other.mass);
+        // Листва звучит выше, своим звуком.
+        if (material == HitSurface.Foliage) return;
         if (arena.TryPlayFragmentImpact(hit.point, hit.normal, hit.otherCollider, material, strongest, mass))
         {
             nextImpactSound = Time.time + UnityEngine.Random.Range(0.22f, 0.34f);
             // PhysX пришлёт то же столкновение и второму обломку.
             if (otherPiece != null) otherPiece.nextImpactSound = nextImpactSound;
+        }
+
+        void MissLeaves(string why)
+        {
+            if (watchLeaves)
+                arena.TimberAudioLog($"{Time.time:F2}   листва молчит ({why}): касание листвой {leafSpeed:F1} м/с, {body.mass:F0} кг");
         }
     }
 
@@ -281,8 +353,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     // Смятые листья опускают тело на оставшиеся: новый удар часто идёт по тем же коллайдерам без нового Enter
     void OnCollisionStay(Collision collision)
     {
-        // Крона часто касается чанка первой. Когда на тот же чанк ложится ствол, нового Enter может не быть.
-        if (hasHeavyTimber) PlayImpact(collision, true);
+        // Крона часто касается чанка первой. Когда на тот же чанк ложится ствол или крона оседает на смятую листву, нового Enter может не быть.
+        if (hasHeavyTimber || hasLeaves) PlayImpact(collision, true);
         CrushLeaves(collision);
     }
 
