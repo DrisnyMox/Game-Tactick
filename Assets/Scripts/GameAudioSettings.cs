@@ -11,7 +11,7 @@ public class GameAudioSettings : ScriptableObject
 
     [Header("Громкость попаданий")]
     [Tooltip("Общий множитель громкости попадания пуль по блокам (умножается на громкость материала из таблицы impacts, итог ограничен Unity до 1.0)")]
-    [Range(0f, 1.3f)] [SerializeField] float blockImpactVolume = 1f;
+    [Range(0f, 1.3f)] [SerializeField] float blockImpactVolume = 0.72f;
     [Tooltip("Общий множитель громкости попадания пуль в тело (HitSurface.Body)")]
     [Range(0f, 1.3f)] [SerializeField] float bodyImpactVolume = 1f;
     [Tooltip("Множитель громкости попаданий для выстрелов ботов")]
@@ -34,11 +34,11 @@ public class GameAudioSettings : ScriptableObject
 
     [Header("3D-звук и задержка (выстрелы игрока)")]
     [Tooltip("0 — звук звучит ровно по центру, 1 — полное 3D-позиционирование и затухание")]
-    [Range(0f, 1f)] [SerializeField] float playerBlockSpatialBlend = 0.78f;
+    [Range(0f, 1f)] [SerializeField] float playerBlockSpatialBlend = 1f;
     [Tooltip("Дистанция от камеры (AudioListener), до которой удар по блоку не затухает")]
     [Min(1f)] [SerializeField] float playerBlockMinDistance = 12f;
-    [Range(0f, 1f)] [SerializeField] float playerBodySpatialBlend = 0.9f;
-    [Min(1f)] [SerializeField] float playerBodyMinDistance = 8f;
+    [Range(0f, 1f)] [SerializeField] float playerBodySpatialBlend = 1f;
+    [Min(1f)] [SerializeField] float playerBodyMinDistance = 9f;
     [Tooltip("Минимальная задержка звука удара (разводит удар со вспышкой выстрела) и потолок задержки с учётом расстояния")]
     [Range(0f, 0.1f)] [SerializeField] float minImpactDelay = 0.028f;
     [Range(0.02f, 0.25f)] [SerializeField] float maxImpactDelay = 0.115f;
@@ -50,23 +50,23 @@ public class GameAudioSettings : ScriptableObject
     [Min(0.5f)] [SerializeField] float botBodyMinDistance = 2.5f;
 
     [Header("Шаги по поверхностям")]
-    [Tooltip("Базовая громкость шагов поверх мастер-уровня сбалансированных фоли-клипов")]
-    [Range(0f, 1.3f)] [SerializeField] float footstepVolume = 0.85f;
+    [Tooltip("Громкость шагов и приземлений игрока")]
+    [Range(0f, 1.3f)] [SerializeField] float footstepVolume = 0.18f;
     [Tooltip("Множитель громкости при спокойной ходьбе")]
     [Range(0.2f, 1.2f)] [SerializeField] float walkVolumeScale = 0.82f;
     [Tooltip("Множитель громкости при беге (спринте)")]
     [Range(0.5f, 1.5f)] [SerializeField] float sprintVolumeScale = 1.08f;
     [Tooltip("Множитель громкости при приземлении после прыжка или падения")]
     [Range(0.5f, 1.8f)] [SerializeField] float landingVolumeScale = 1.22f;
-    [Tooltip("Дополнительный множитель громкости шагов ботов и рейдеров")]
-    [Range(0f, 1.5f)] [SerializeField] float botFootstepVolumeScale = 0.88f;
+    [Tooltip("Громкость шагов и приземлений ботов (не зависит от громкости шагов игрока)")]
+    [Range(0f, 1.3f)] [SerializeField] float botFootstepVolume = 0.58f;
     [Tooltip("Случайное отклонение высоты тона (±) от шага к шагу")]
     [Range(0f, 0.2f)] [SerializeField] float footstepPitchVariation = 0.055f;
     [Tooltip("Случайная микро-вариация громкости (±) для естественной походки")]
     [Range(0f, 0.25f)] [SerializeField] float footstepVolumeVariation = 0.08f;
-    [Range(0f, 1f)] [SerializeField] float playerFootstepSpatialBlend = 0.3f;
-    [Min(1f)] [SerializeField] float playerFootstepMinDistance = 6f;
-    [Min(0.5f)] [SerializeField] float botFootstepMinDistance = 3.5f;
+    [Range(0f, 1f)] [SerializeField] float playerFootstepSpatialBlend = 1f;
+    [Min(1f)] [SerializeField] float playerFootstepMinDistance = 2.4f;
+    [Min(0.5f)] [SerializeField] float botFootstepMinDistance = 3.2f;
     [Min(5f)] [SerializeField] float footstepMaxDistance = 32f;
 
     [Header("Банки шагов по материалам")]
@@ -93,7 +93,7 @@ public class GameAudioSettings : ScriptableObject
     public float WalkVolumeScale => walkVolumeScale;
     public float SprintVolumeScale => sprintVolumeScale;
     public float LandingVolumeScale => landingVolumeScale;
-    public float BotFootstepVolumeScale => botFootstepVolumeScale;
+    public float BotFootstepVolume => botFootstepVolume;
 
     internal FootstepBank BankFor(FootstepSurface surface) => surface switch
     {
@@ -137,6 +137,7 @@ public class GameAudioSettings : ScriptableObject
     internal void ConfigureFootstepSource(AudioSource source, float bankVolume, float movementScale, float basePitch, bool playerCharacter)
     {
         source.spatialBlend = playerCharacter ? playerFootstepSpatialBlend : 1f;
+        source.spread = 0f;
         source.dopplerLevel = 0f;
         source.rolloffMode = AudioRolloffMode.Logarithmic;
         source.maxDistance = footstepMaxDistance;
@@ -145,10 +146,10 @@ public class GameAudioSettings : ScriptableObject
 
         float pitchJitter = Random.Range(-footstepPitchVariation, footstepPitchVariation);
         float volumeJitter = 1f + Random.Range(-footstepVolumeVariation, footstepVolumeVariation);
-        float roleScale = playerCharacter ? 1f : botFootstepVolumeScale;
+        float roleVolume = playerCharacter ? footstepVolume : botFootstepVolume;
 
         source.pitch = Mathf.Clamp(basePitch + pitchJitter, 0.7f, 1.4f);
-        source.volume = Mathf.Clamp01(footstepVolume * bankVolume * movementScale * roleScale * volumeJitter);
+        source.volume = Mathf.Clamp01(roleVolume * bankVolume * movementScale * volumeJitter);
     }
     internal AudioClip NextTimberLanding() => SurfaceImpact.NextSound(timberOnGround, ref lastTimber);
     internal AudioClip NextTimberSettle() => SurfaceImpact.NextSound(timberSettling, ref lastTimberSettle);
@@ -192,6 +193,7 @@ public class GameAudioSettings : ScriptableObject
 
         // maxDistance задаём до minDistance, чтобы Unity не зажимал minDistance префабным maxDistance = 10 м.
         source.spatialBlend = playerShot ? (bodyHit ? playerBodySpatialBlend : playerBlockSpatialBlend) : 1f;
+        source.spread = 0f;
         source.dopplerLevel = 0f;
         source.rolloffMode = AudioRolloffMode.Logarithmic;
         source.maxDistance = 500f;

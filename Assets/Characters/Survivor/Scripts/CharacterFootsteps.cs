@@ -19,6 +19,8 @@ public class CharacterFootsteps : MonoBehaviour
     const int SurfaceCount = 13;
     const float MinStepSpeed = 0.32f;
     const float TeleportThresholdSqr = 6.25f;
+    const float StepSnapThreshold = 0.08f;
+    static readonly int AimStrafeStateHash = Animator.StringToHash("Aim Strafe");
 
     [Tooltip("Глобальные настройки звука (Assets/Settings/GameAudioSettings.asset)")]
     [SerializeField] GameAudioSettings audioSettings;
@@ -63,7 +65,10 @@ public class CharacterFootsteps : MonoBehaviour
     SurvivorShooter shooter;
     Transform listenerTransform;
 
-    readonly AudioSource[] voices = new AudioSource[2];
+    const int VoiceCount = 2;
+    readonly AudioSource[] voices = new AudioSource[VoiceCount];
+    readonly Vector3[] voiceWorldPositions = new Vector3[VoiceCount];
+    readonly bool[] voiceAnchored = new bool[VoiceCount];
     int nextVoice;
 
     readonly int[] lastStepClipPlusOne = new int[SurfaceCount];
@@ -74,14 +79,18 @@ public class CharacterFootsteps : MonoBehaviour
     FootSwingState rightFoot;
 
     FootstepSurface lastSurface = FootstepSurface.Earth;
+    int surfaceLayerMask;
     Vector3 prevPosition;
     bool hasPrevPosition;
     float smoothedHorizSpeed;
     bool wasGrounded = true;
+    bool landingHandledForAirborne = true;
     float airTime;
+    float movingWithoutEventsTime;
     float lastStepTime = float.NegativeInfinity;
-    float lastEventStepTime = float.NegativeInfinity;
+    float nextFallbackStepTime = float.PositiveInfinity;
     float lastLandTime = float.NegativeInfinity;
+    bool wasTrackingBones;
     bool nextFallbackRight;
 
     void Awake()
@@ -93,6 +102,14 @@ public class CharacterFootsteps : MonoBehaviour
 
         leftFoot.bone = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
         rightFoot.bone = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+
+        surfaceLayerMask = ~0;
+        int hitboxLayer = LayerMask.NameToLayer("Hitbox");
+        if (hitboxLayer >= 0)
+            surfaceLayerMask &= ~(1 << hitboxLayer);
+        int previewLayer = LayerMask.NameToLayer("Preview");
+        if (previewLayer >= 0)
+            surfaceLayerMask &= ~(1 << previewLayer);
 
         CreateAudioVoices();
     }
@@ -107,20 +124,28 @@ public class CharacterFootsteps : MonoBehaviour
         hasPrevPosition = false;
         smoothedHorizSpeed = 0f;
         wasGrounded = thirdPerson.Grounded;
+        landingHandledForAirborne = wasGrounded;
         airTime = 0f;
+        movingWithoutEventsTime = 0f;
+        wasTrackingBones = false;
+        nextFallbackStepTime = float.PositiveInfinity;
+        for (int i = 0; i < voiceAnchored.Length; i++)
+            voiceAnchored[i] = false;
         leftFoot.Reset();
         rightFoot.Reset();
     }
 
     void CreateAudioVoices()
     {
-        // Два чередующихся источника позволяют хвостам шагов затухать со своей высотой тона и громкостью.
+        // Два раздельных дочерних источника позволяют каждому шагу звучать и затухать в мировой 3D-точке своей стопы.
         var emitter = new GameObject("FootstepAudio");
         emitter.transform.SetParent(transform, false);
         emitter.transform.localPosition = new Vector3(0f, 0.08f, 0f);
         for (int i = 0; i < voices.Length; i++)
         {
-            var source = emitter.AddComponent<AudioSource>();
+            var voiceRoot = new GameObject($"Voice {i + 1}");
+            voiceRoot.transform.SetParent(emitter.transform, false);
+            var source = voiceRoot.AddComponent<AudioSource>();
             source.playOnAwake = false;
             voices[i] = source;
         }
@@ -134,7 +159,7 @@ public class CharacterFootsteps : MonoBehaviour
         if (animationEvent.animatorClipInfo.weight <= 0.25f)
             return;
 
-        lastEventStepTime = Time.time;
+        movingWithoutEventsTime = 0f;
         if (smoothedHorizSpeed < MinStepSpeed)
             return;
         if (Time.time - lastLandTime < 0.16f || Time.time - lastStepTime < minStepInterval)
@@ -150,14 +175,19 @@ public class CharacterFootsteps : MonoBehaviour
             return;
         if (animationEvent.animatorClipInfo.weight <= 0.25f)
             return;
+        // Приземление уже обработано в этом цикле (включая намеренный пропуск шага с уступа) или полёт короче minLandAirTime.
+        if (landingHandledForAirborne || wasGrounded || airTime + Time.deltaTime < minLandAirTime)
+            return;
         if (Time.time - lastLandTime < 0.22f)
             return;
 
+        landingHandledForAirborne = true;
         PlayLanding(transform.position);
     }
 
     void LateUpdate()
     {
+        UpdateAnchoredVoices();
         if (health.IsDead || health.KnockedDown)
             return;
 
@@ -170,8 +200,14 @@ public class CharacterFootsteps : MonoBehaviour
         bool grounded = thirdPerson.Grounded;
         if (!grounded)
         {
+            if (wasGrounded)
+            {
+                wasGrounded = false;
+                landingHandledForAirborne = false;
+            }
             airTime += dt;
-            wasGrounded = false;
+            movingWithoutEventsTime = 0f;
+            wasTrackingBones = false;
             leftFoot.Reset();
             rightFoot.Reset();
             return;
@@ -180,25 +216,44 @@ public class CharacterFootsteps : MonoBehaviour
         if (!wasGrounded)
         {
             wasGrounded = true;
-            if (airTime >= minLandAirTime && Time.time - lastLandTime >= 0.22f)
+            if (!landingHandledForAirborne && airTime >= minLandAirTime && Time.time - lastLandTime >= 0.22f)
                 PlayLanding(transform.position);
+            landingHandledForAirborne = true;
             airTime = 0f;
+            movingWithoutEventsTime = 0f;
+            wasTrackingBones = false;
             leftFoot.Reset();
             rightFoot.Reset();
         }
 
         if (smoothedHorizSpeed < MinStepSpeed)
         {
+            movingWithoutEventsTime = 0f;
+            wasTrackingBones = false;
             leftFoot.armed = false;
             rightFoot.armed = false;
             return;
         }
 
-        // В Aim Strafe (или при переходах без событий) опираемся на реальное опускание костей стоп.
-        bool aimStrafing = shooter.AimWeight > 0.25f;
-        bool missingEvents = Time.time - lastEventStepTime > 0.58f;
-        if (!aimStrafing && !missingEvents)
+        // В Aim Strafe (или при клипах без событий) опираемся на реальное опускание костей стоп.
+        movingWithoutEventsTime += dt;
+        bool inAimStrafe = animator.GetCurrentAnimatorStateInfo(0).shortNameHash == AimStrafeStateHash
+            && !animator.IsInTransition(0);
+        bool missingEvents = movingWithoutEventsTime > 0.85f;
+        if (!inAimStrafe && !missingEvents)
+        {
+            wasTrackingBones = false;
             return;
+        }
+
+        float speedT = SpeedBlend(smoothedHorizSpeed);
+        float fallbackInterval = Mathf.Lerp(0.56f, 0.36f, speedT);
+        if (!wasTrackingBones)
+        {
+            wasTrackingBones = true;
+            // Не даём страховочному таймеру сработать мгновенно на старте движения до первого взмаха стопы.
+            nextFallbackStepTime = Time.time + fallbackInterval;
+        }
 
         bool leftPlanted = TrackFootPlant(ref leftFoot, dt);
         bool rightPlanted = TrackFootPlant(ref rightFoot, dt);
@@ -209,22 +264,23 @@ public class CharacterFootsteps : MonoBehaviour
         if (leftPlanted)
         {
             PlayFootstep(leftFoot.bone.position, smoothedHorizSpeed);
+            nextFallbackStepTime = Time.time + fallbackInterval;
             return;
         }
         if (rightPlanted)
         {
             PlayFootstep(rightFoot.bone.position, smoothedHorizSpeed);
+            nextFallbackStepTime = Time.time + fallbackInterval;
             return;
         }
 
         // Страховочный ритм на случай плоско-скользящих анимаций стрейфа в прицеле.
-        float speedT = SpeedBlend(smoothedHorizSpeed);
-        float fallbackInterval = Mathf.Lerp(0.56f, 0.36f, speedT);
-        if (aimStrafing && Time.time - lastStepTime >= fallbackInterval)
+        if (inAimStrafe && Time.time >= nextFallbackStepTime && Time.time - lastStepTime >= fallbackInterval)
         {
             var foot = nextFallbackRight ? rightFoot.bone : leftFoot.bone;
             nextFallbackRight = !nextFallbackRight;
             PlayFootstep(foot.position, smoothedHorizSpeed);
+            nextFallbackStepTime = Time.time + fallbackInterval;
         }
     }
 
@@ -241,6 +297,7 @@ public class CharacterFootsteps : MonoBehaviour
 
         Vector3 delta = pos - prevPosition;
         prevPosition = pos;
+        float deltaY = delta.y;
         delta.y = 0f;
 
         if (delta.sqrMagnitude > TeleportThresholdSqr)
@@ -249,6 +306,13 @@ public class CharacterFootsteps : MonoBehaviour
             leftFoot.Reset();
             rightFoot.Reset();
             return;
+        }
+
+        // Перешагивание через воксель резко меняет transform.position.y и ложно искажает localY стопы.
+        if (Mathf.Abs(deltaY) > StepSnapThreshold)
+        {
+            leftFoot.Reset();
+            rightFoot.Reset();
         }
 
         float instantSpeed = delta.magnitude / dt;
@@ -300,7 +364,7 @@ public class CharacterFootsteps : MonoBehaviour
         if (!audioSettings.ShouldHearFootstep(footWorldPos, isPlayer, listenerTransform))
             return;
 
-        FootstepSurface surface = ResolveSurface(footWorldPos);
+        FootstepSurface surface = ResolveSurfaceAndPoint(footWorldPos, out Vector3 contactPoint);
         FootstepBank bank = audioSettings.BankFor(surface);
         int slot = (int)surface;
         AudioClip clip = bank.NextStep(ref lastStepClipPlusOne[slot], ref prevStepClipPlusOne[slot]);
@@ -310,7 +374,7 @@ public class CharacterFootsteps : MonoBehaviour
         float speedT = SpeedBlend(speed);
         float movementScale = Mathf.Lerp(audioSettings.WalkVolumeScale, audioSettings.SprintVolumeScale, speedT);
         float basePitch = 0.99f + speedT * 0.04f;
-        PlayClip(clip, bank.VolumeMultiplier, movementScale, basePitch, isPlayer);
+        PlayClip(clip, contactPoint, bank.VolumeMultiplier, movementScale, basePitch, isPlayer);
     }
 
     void PlayLanding(Vector3 worldPos)
@@ -321,7 +385,7 @@ public class CharacterFootsteps : MonoBehaviour
         if (!audioSettings.ShouldHearFootstep(worldPos, isPlayer, listenerTransform))
             return;
 
-        FootstepSurface surface = ResolveSurface(worldPos);
+        FootstepSurface surface = ResolveSurfaceAndPoint(worldPos, out Vector3 contactPoint);
         FootstepBank bank = audioSettings.BankFor(surface);
         int slot = (int)surface;
         AudioClip clip = bank.NextLanding(
@@ -334,26 +398,52 @@ public class CharacterFootsteps : MonoBehaviour
 
         // Для поверхностей без отдельного файла прыжка чуть понижаем тон шага, усиливая вес удара.
         float basePitch = dedicatedLanding ? 1f : 0.93f;
-        PlayClip(clip, bank.VolumeMultiplier, audioSettings.LandingVolumeScale, basePitch, isPlayer);
+        PlayClip(clip, contactPoint, bank.VolumeMultiplier, audioSettings.LandingVolumeScale, basePitch, isPlayer);
     }
 
-    void PlayClip(AudioClip clip, float bankVolume, float movementScale, float basePitch, bool isPlayer)
+    void PlayClip(AudioClip clip, Vector3 worldPos, float bankVolume, float movementScale, float basePitch, bool isPlayer)
     {
-        var source = voices[nextVoice];
+        int slot = nextVoice;
         nextVoice = (nextVoice + 1) % voices.Length;
+        var source = voices[slot];
 
         audioSettings.ConfigureFootstepSource(source, bankVolume, movementScale, basePitch, isPlayer);
         if (source.volume <= 0.001f)
             return;
 
+        voiceWorldPositions[slot] = worldPos;
+        voiceAnchored[slot] = true;
+        source.transform.position = worldPos;
         source.clip = clip;
         source.Play();
     }
 
-    FootstepSurface ResolveSurface(Vector3 samplePos)
+    void UpdateAnchoredVoices()
+    {
+        for (int i = 0; i < voices.Length; i++)
+        {
+            if (!voiceAnchored[i])
+                continue;
+            var voice = voices[i];
+            if (!voice.isPlaying)
+            {
+                voiceAnchored[i] = false;
+                continue;
+            }
+            // Оставляем звук затухающего шага в точке касания стопы на земле, пока персонаж движется дальше.
+            if ((voice.transform.position - voiceWorldPositions[i]).sqrMagnitude <= TeleportThresholdSqr)
+                voice.transform.position = voiceWorldPositions[i];
+            else
+                voiceAnchored[i] = false;
+        }
+    }
+
+    FootstepSurface ResolveSurface(Vector3 samplePos) => ResolveSurfaceAndPoint(samplePos, out _);
+
+    FootstepSurface ResolveSurfaceAndPoint(Vector3 samplePos, out Vector3 contactPoint)
     {
         Vector3 origin = new Vector3(samplePos.x, transform.position.y + 0.55f, samplePos.z);
-        int count = PhysicsHits.Raycast(gameObject.scene.GetPhysicsScene(), origin, Vector3.down, 1.15f, ~0, ref rayHits);
+        int count = PhysicsHits.Raycast(gameObject.scene.GetPhysicsScene(), origin, Vector3.down, 1.15f, surfaceLayerMask, ref rayHits);
 
         RaycastHit nearest = default;
         bool found = false;
@@ -370,8 +460,12 @@ public class CharacterFootsteps : MonoBehaviour
         }
 
         if (!found)
+        {
+            contactPoint = new Vector3(samplePos.x, transform.position.y, samplePos.z);
             return lastSurface;
+        }
 
+        contactPoint = nearest.point;
         FootstepSurface resolved = ResolveHitSurface(nearest);
         lastSurface = resolved;
         return resolved;

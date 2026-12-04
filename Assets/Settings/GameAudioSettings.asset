@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b2eb7104b68c64f42a5223bbf0b3f969, type: 3}
   m_Name: GameAudioSettings
   m_EditorClassIdentifier: Assembly-CSharp::GameAudioSettings
-  blockImpactVolume: 0.58
+  blockImpactVolume: 0.72
   bodyImpactVolume: 1
   botImpactVolume: 1
   fragmentImpactVolume: 0.85
@@ -69,25 +69,25 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 62587085cfb350a2aa9af92e1e182563, type: 3}
   - {fileID: 8300000, guid: b1695d4ba4095ceda0873b94d63d8942, type: 3}
   - {fileID: 8300000, guid: 481d5071c78855e9ae42084bd8c67ec7, type: 3}
-  playerBlockSpatialBlend: 0.78
+  playerBlockSpatialBlend: 1
   playerBlockMinDistance: 12
-  playerBodySpatialBlend: 0.9
-  playerBodyMinDistance: 8
+  playerBodySpatialBlend: 1
+  playerBodyMinDistance: 9
   minImpactDelay: 0.028
   maxImpactDelay: 0.115
   impactPitchVariation: 0.05
   botBlockMinDistance: 5
   botBodyMinDistance: 2.5
-  footstepVolume: 0.617
+  footstepVolume: 0.18
   walkVolumeScale: 0.82
   sprintVolumeScale: 1.08
   landingVolumeScale: 1.22
-  botFootstepVolumeScale: 0.88
+  botFootstepVolume: 0.58
   footstepPitchVariation: 0.055
   footstepVolumeVariation: 0.08
-  playerFootstepSpatialBlend: 0.3
-  playerFootstepMinDistance: 6
-  botFootstepMinDistance: 3.5
+  playerFootstepSpatialBlend: 1
+  playerFootstepMinDistance: 2.4
+  botFootstepMinDistance: 3.2
   footstepMaxDistance: 32
   footstepEarth:
     stepClips:

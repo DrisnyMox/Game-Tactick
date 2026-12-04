@@ -106,7 +106,7 @@ public class VoxelDebris : MonoBehaviour
         float edge = arena.VoxelSize * pieceSize;
         float mass = edge * edge * edge * VoxelBlocks.Density(VoxelBlocks.Stone);
         if (arena.TryPlayFragmentImpact(hit.intersection, hit.normal, hit.colliderComponent as Collider,
-            HitSurface.Default, strongest, mass))
+            HitSurface.Default, strongest, mass, debris: true))
             nextImpactSound = Time.time + 0.1f;
     }
 

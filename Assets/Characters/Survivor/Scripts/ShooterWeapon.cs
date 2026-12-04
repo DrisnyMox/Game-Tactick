@@ -204,6 +204,7 @@ public class ShooterWeapon : MonoBehaviour
         if (shotSource == null)
             shotSource = audioSource;
         basePitch = audioSource.pitch;
+        audioSource.playOnAwake = false;
         audioSource.clip = fireTailClip;
     }
 

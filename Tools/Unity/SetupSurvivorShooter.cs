@@ -190,7 +190,10 @@ public static class SetupSurvivorShooter
             list.GetArrayElementAtIndex(i).objectReferenceValue = muzzleParticles[i];
         so.FindProperty("shellParticles").objectReferenceValue = particles.Find("Capsule_rif").GetComponent<ParticleSystem>();
         so.FindProperty("flashLight").objectReferenceValue = renderer.Find("Point light").GetComponent<Light>();
-        so.FindProperty("audioSource").objectReferenceValue = renderer.Find("AudioSource").GetComponent<AudioSource>();
+        var shotSource = renderer.Find("AudioSource").GetComponent<AudioSource>();
+        shotSource.playOnAwake = false;
+        shotSource.minDistance = 2f;
+        so.FindProperty("audioSource").objectReferenceValue = shotSource;
         so.FindProperty("fireClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioFolder + "Rifle@Fire.wav");
         so.FindProperty("reloadClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioFolder + "Rifle@Reload.wav");
         so.FindProperty("emptyClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioFolder + "Rifle@EmptyClip.wav");
