@@ -52,6 +52,9 @@ public class VoxelDebris : MonoBehaviour
     NativeList<ParticleSystem.Particle> particles;
     readonly List<ParticleCollisionEvent> contacts = new();
     float nextImpactSound;
+    float debrisAudioUntil;
+    int debrisHitsLeft;
+    byte debrisBlock = VoxelBlocks.Stone;
     readonly System.Diagnostics.Stopwatch timer = new();
 
     /// <summary>Сколько частиц выпущено последним выбиванием и за сколько мс (замер)</summary>
@@ -84,15 +87,18 @@ public class VoxelDebris : MonoBehaviour
         palette.CopyFrom(colors);
         particleSystem.Clear();
         nextImpactSound = 0f;
+        debrisAudioUntil = 0f;
+        debrisHitsLeft = 0;
     }
 
     void OnParticleCollision(GameObject other)
     {
-        if (!arena.FragmentAudioEnabled || Time.time < nextImpactSound) return;
+        if (!arena.FragmentAudioEnabled || debrisHitsLeft <= 0 || Time.time >= debrisAudioUntil || Time.time < nextImpactSound)
+            return;
         int count = particleSystem.GetCollisionEvents(other, contacts);
-        // Один коллайдер получает сразу всю осыпь. Озвучиваем самый сильный удар по нормали.
+        // Озвучиваем только редкие быстрые отскоки свежей осыпи, чтобы катящаяся крошка не трещала как часовой механизм.
         int best = -1;
-        float strongest = VoxelArena.MinImpactSpeed;
+        float strongest = Mathf.Max(VoxelArena.MinImpactSpeed * 2.5f, 2.2f);
         for (int i = 0; i < count; i++)
         {
             var contact = contacts[i];
@@ -104,10 +110,14 @@ public class VoxelDebris : MonoBehaviour
         if (best < 0) return;
         var hit = contacts[best];
         float edge = arena.VoxelSize * pieceSize;
-        float mass = edge * edge * edge * VoxelBlocks.Density(VoxelBlocks.Stone);
+        float mass = edge * edge * edge * VoxelBlocks.Density(debrisBlock);
+        var piece = VoxelArenaShootable.BlockSurface(debrisBlock);
         if (arena.TryPlayFragmentImpact(hit.intersection, hit.normal, hit.colliderComponent as Collider,
-            HitSurface.Default, strongest, mass, debris: true))
-            nextImpactSound = Time.time + 0.1f;
+            piece, strongest, mass, debris: true))
+        {
+            debrisHitsLeft--;
+            nextImpactSound = Time.time + UnityEngine.Random.Range(0.20f, 0.35f);
+        }
     }
 
     void Arena_VoxelsRemoved(Vector3 center, NativeArray<VoxelArena.RemovedVoxel> removed)
@@ -122,6 +132,22 @@ public class VoxelDebris : MonoBehaviour
         int count = (int)System.Math.Min((long)removed.Length * perVoxel, available);
         if (count > 0)
         {
+            // Листья от падения кроны осыпаются без твёрдых щелчков, чтобы после посадки дерева не шла дробь по земле/камню.
+            byte sampleSolid = 0;
+            int step = removed.Length > 32 ? removed.Length / 32 : 1;
+            for (int i = 0; i < removed.Length; i += step)
+            {
+                byte b = removed[i].block;
+                if (b == VoxelBlocks.Air || b == VoxelBlocks.Leaves || b == VoxelBlocks.LeavesAlt) continue;
+                sampleSolid = b;
+                break;
+            }
+            if (sampleSolid != 0)
+            {
+                debrisBlock = sampleSolid;
+                debrisAudioUntil = Time.time + 0.50f;
+                debrisHitsLeft = power > 1f ? 3 : 2;
+            }
             particles.ResizeUninitialized(count);
             var job = new VoxelDebrisJob
             {

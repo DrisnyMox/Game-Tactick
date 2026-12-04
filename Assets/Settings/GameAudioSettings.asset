@@ -28,12 +28,10 @@ MonoBehaviour:
   fragmentWood:
     light:
     - {fileID: 8300000, guid: 521fe9344a94574ab7c08695104a5a39, type: 3}
-    - {fileID: 8300000, guid: 5ab074e945735d6a98f0bcc2fce32b4d, type: 3}
     - {fileID: 8300000, guid: 17247d29470e590dbf28b88e7e921d3a, type: 3}
     heavy:
-    - {fileID: 8300000, guid: d24679a9e7865131ab7cd045ab8185cb, type: 3}
-    - {fileID: 8300000, guid: df1a4e52d2375ae98530661298977faa, type: 3}
-    - {fileID: 8300000, guid: 261b682e376b5826903718237dea5a0e, type: 3}
+    - {fileID: 8300000, guid: 521fe9344a94574ab7c08695104a5a39, type: 3}
+    - {fileID: 8300000, guid: 17247d29470e590dbf28b88e7e921d3a, type: 3}
   fragmentMetal:
     light:
     - {fileID: 8300000, guid: aceb39b31aa759b79f65cca18826593e, type: 3}
@@ -51,7 +49,6 @@ MonoBehaviour:
     heavy:
     - {fileID: 8300000, guid: 95e73be97aac5114a05402090cdd96e5, type: 3}
     - {fileID: 8300000, guid: 8ea887b3513f58868d33721df4ad05f5, type: 3}
-    - {fileID: 8300000, guid: 468315113b7853dc9fba9448d7a3decd, type: 3}
   fragmentFoliage:
     light:
     - {fileID: 8300000, guid: 6dca9fd812c85988b2e54c58371f814a, type: 3}
@@ -78,15 +75,15 @@ MonoBehaviour:
   impactPitchVariation: 0.05
   botBlockMinDistance: 5
   botBodyMinDistance: 2.5
-  footstepVolume: 0.18
+  footstepVolume: 0.1
   walkVolumeScale: 0.82
   sprintVolumeScale: 1.08
-  landingVolumeScale: 1.22
+  landingVolumeScale: 1.15
   botFootstepVolume: 0.58
   footstepPitchVariation: 0.055
   footstepVolumeVariation: 0.08
   playerFootstepSpatialBlend: 1
-  playerFootstepMinDistance: 2.4
+  playerFootstepMinDistance: 2
   botFootstepMinDistance: 3.2
   footstepMaxDistance: 32
   footstepEarth:

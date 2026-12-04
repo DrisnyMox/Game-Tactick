@@ -51,13 +51,13 @@ public class GameAudioSettings : ScriptableObject
 
     [Header("Шаги по поверхностям")]
     [Tooltip("Громкость шагов и приземлений игрока")]
-    [Range(0f, 1.3f)] [SerializeField] float footstepVolume = 0.18f;
+    [Range(0f, 1.3f)] [SerializeField] float footstepVolume = 0.1f;
     [Tooltip("Множитель громкости при спокойной ходьбе")]
     [Range(0.2f, 1.2f)] [SerializeField] float walkVolumeScale = 0.82f;
     [Tooltip("Множитель громкости при беге (спринте)")]
     [Range(0.5f, 1.5f)] [SerializeField] float sprintVolumeScale = 1.08f;
     [Tooltip("Множитель громкости при приземлении после прыжка или падения")]
-    [Range(0.5f, 1.8f)] [SerializeField] float landingVolumeScale = 1.22f;
+    [Range(0.5f, 1.8f)] [SerializeField] float landingVolumeScale = 1.15f;
     [Tooltip("Громкость шагов и приземлений ботов (не зависит от громкости шагов игрока)")]
     [Range(0f, 1.3f)] [SerializeField] float botFootstepVolume = 0.58f;
     [Tooltip("Случайное отклонение высоты тона (±) от шага к шагу")]
@@ -65,7 +65,7 @@ public class GameAudioSettings : ScriptableObject
     [Tooltip("Случайная микро-вариация громкости (±) для естественной походки")]
     [Range(0f, 0.25f)] [SerializeField] float footstepVolumeVariation = 0.08f;
     [Range(0f, 1f)] [SerializeField] float playerFootstepSpatialBlend = 1f;
-    [Min(1f)] [SerializeField] float playerFootstepMinDistance = 2.4f;
+    [Min(1f)] [SerializeField] float playerFootstepMinDistance = 2f;
     [Min(0.5f)] [SerializeField] float botFootstepMinDistance = 3.2f;
     [Min(5f)] [SerializeField] float footstepMaxDistance = 32f;
 

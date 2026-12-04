@@ -10,12 +10,16 @@ public partial class VoxelArena
     const int FragmentImpactVoices = 6;
     const int TimberImpactVoices = 2;
     const int MaxImpactVoices = DebrisImpactVoices + FragmentImpactVoices + TimberImpactVoices;
-    // У дерева и его кроны одна звуковая перспектива. Время ключа Unity измеряет в долях maxDistance.
+    // У дерева и его кроны одна звуковая перспектива; для главного удара ствола затухание начинается дальше (камера за спиной игрока).
     static readonly AnimationCurve TreeDistanceGain = new(
         new Keyframe(0f, 1f), new Keyframe(3f / ImpactRange, 1f),
         new Keyframe(7f / ImpactRange, 0.66f), new Keyframe(14f / ImpactRange, 0.36f),
         new Keyframe(26f / ImpactRange, 0.16f), new Keyframe(36f / ImpactRange, 0.07f),
         new Keyframe(1f, 0f));
+    static readonly AnimationCurve TimberDistanceGain = new(
+        new Keyframe(0f, 1f), new Keyframe(10f / ImpactRange, 1f),
+        new Keyframe(16f / ImpactRange, 0.78f), new Keyframe(25f / ImpactRange, 0.46f),
+        new Keyframe(36f / ImpactRange, 0.16f), new Keyframe(1f, 0f));
     readonly AudioSource[] impactVoices = new AudioSource[MaxImpactVoices];
     readonly float[] impactStarts = new float[MaxImpactVoices];
 
@@ -28,14 +32,27 @@ public partial class VoxelArena
             return false;
 
         var surface = StruckSurface(struck, point, normal);
-        // Листва под падающим стволом сминается дальше: фиксацию падения ствола ждём до твёрдой земли или грунта.
-        if (timberLanding && surface == HitSurface.Foliage) return false;
         bool softGround = surface is HitSurface.Soft or HitSurface.Sand or HitSurface.Grass or HitSurface.Snow;
-        bool timberOnGround = softGround && piece == HitSurface.Wood && mass >= 100f;
+        // Тяжёлый ствол срабатывает только по мягкому грунту (песок/земля/трава/снег): листва и собственный деревянный пенёк не перехватывают timberLanded.
+        if (timberLanding && !softGround) return false;
+        bool timberOnGround = timberLanding || (softGround && piece == HitSurface.Wood && mass >= 100f);
+
+        // Только что рухнувший ствол звучит чисто: не забиваем первые полсекунды россыпью листвы и веток рядом.
+        if (!timberLanding && piece is HitSurface.Foliage or HitSurface.Wood)
+        {
+            for (int i = DebrisImpactVoices + FragmentImpactVoices; i < MaxImpactVoices; i++)
+            {
+                var tv = impactVoices[i];
+                if (tv != null && tv.isPlaying && Time.time - impactStarts[i] < 0.55f && (point - tv.transform.position).sqrMagnitude < 100f)
+                    return false;
+            }
+        }
 
         // Разделяем голоса на осыпь, обычные обломки и тяжёлые стволы, чтобы мелкая крошка не глушила крупные тела.
         int first = timberLanding ? DebrisImpactVoices + FragmentImpactVoices : debris ? 0 : DebrisImpactVoices;
         int end = timberLanding ? MaxImpactVoices : debris ? DebrisImpactVoices : DebrisImpactVoices + FragmentImpactVoices;
+        float minGap = debris ? 0.14f : piece == HitSurface.Foliage || timberOnGround ? 0.30f : 0.14f;
+        float radiusSq = debris ? 1.5f * 1.5f : piece == HitSurface.Foliage || timberOnGround ? 5f * 5f : 2.2f * 2.2f;
         int slot = -1;
         for (int i = first; i < end; i++)
         {
@@ -45,20 +62,25 @@ public partial class VoxelArena
                 if (slot < 0) slot = i;
                 continue;
             }
-            // Несколько соседних кусков осыпи в одно мгновение дают один стук.
-            if (Time.time - impactStarts[i] < 0.065f && (point - voice.transform.position).sqrMagnitude < 0.8f * 0.8f)
+            // Схлопываем множественные касания кроны/ветвей и осыпи в радиусе окна, чтобы звуки не сыпались очередью.
+            if (Time.time - impactStarts[i] < minGap && (point - voice.transform.position).sqrMagnitude < radiusSq)
                 return false;
         }
         if (slot < 0) return false;
         // Одна крупная глыба при слабом отскоке даёт уже короткий, лёгкий дубль.
         float energy = 0.5f * mass * speed * speed;
         bool hardLanding = mass >= 1f && energy >= 55f;
+        // Тяжёлый ствол при касании пенька, куста или края вокселя не должен греметь громким треском.
+        bool softTreeObstacle = !timberLanding && !debris && piece == HitSurface.Wood && mass >= 100f
+            && struck != null && struck.attachedRigidbody == null && surface is (HitSurface.Wood or HitSurface.Foliage or HitSurface.Default);
+        if (softTreeObstacle) hardLanding = false;
         AudioClip bedding = null;
         AudioClip clip;
-        if (timberLanding && softGround) clip = audioSettings.NextTimberLanding();
-        else if (!timberLanding && timberOnGround) clip = audioSettings.NextTimberSettle();
+        if (timberLanding) clip = audioSettings.NextTimberLanding();
+        else if (timberOnGround) clip = audioSettings.NextTimberSettle();
         else clip = audioSettings.FragmentImpactClip(piece, surface, hardLanding, out bedding);
         if (clip == null) return false;
+        if (debris) bedding = null;
 
         var source = impactVoices[slot];
         if (source == null)
@@ -70,24 +92,27 @@ public partial class VoxelArena
             source.spatialBlend = 1f;
             source.dopplerLevel = 0f;
             source.maxDistance = ImpactRange;
-            source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, TreeDistanceGain);
+            source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, timberLanding ? TimberDistanceGain : TreeDistanceGain);
             source.priority = timberLanding ? 95 : debris ? 180 : 170;
         }
 
-        bool treeContact = timberLanding || (mass >= 100f && piece is (HitSurface.Wood or HitSurface.Foliage));
+        bool treeContact = timberLanding || piece == HitSurface.Foliage || (mass >= 100f && piece == HitSurface.Wood);
         // Общий источник после касания кроны может понадобиться камню или другому обломку.
-        source.minDistance = treeContact ? 1f : 4f;
+        source.maxDistance = debris ? 20f : ImpactRange;
+        source.minDistance = debris ? 2f : treeContact ? 1f : 4f;
         source.rolloffMode = treeContact ? AudioRolloffMode.Custom : AudioRolloffMode.Linear;
         float weight = Mathf.Sqrt(mass / (mass + 30f));
-        float strength = Mathf.Sqrt(Mathf.InverseLerp(timberLanding ? 0.35f : MinImpactSpeed, 8f, speed));
+        float strength = Mathf.Sqrt(Mathf.InverseLerp(MinImpactSpeed, 8f, speed));
         source.transform.position = point;
-        bool useTimberMix = timberLanding && softGround;
-        float gain = useTimberMix ? Mathf.Lerp(0.48f, 1f, Mathf.Sqrt(Mathf.InverseLerp(70f, 2600f, energy)))
+        float gain = timberLanding ? Mathf.Lerp(0.70f, 1f, Mathf.Sqrt(Mathf.InverseLerp(70f, 2600f, energy)))
             : Mathf.Lerp(0.28f, 1f, weight) * strength;
         // Торец на песке даёт короткий тихий тычок до того, как на грунт ляжет вся тяжесть ствола.
-        if (!timberLanding && timberOnGround) gain *= 0.35f;
-        if (treeContact && piece == HitSurface.Foliage) gain *= 0.48f;
-        source.volume = audioSettings.FragmentImpactVolume * gain;
+        if (timberOnGround && !timberLanding) gain *= 0.35f;
+        if (softTreeObstacle) gain *= 0.35f;
+        if (debris) gain *= 0.3f;
+        if (piece == HitSurface.Foliage) gain *= 0.42f;
+        source.volume = timberLanding ? Mathf.Clamp01(audioSettings.FragmentImpactVolume * gain * 1.15f)
+            : audioSettings.FragmentImpactVolume * gain;
         source.pitch = (timberOnGround ? 1f : Mathf.Lerp(1.27f, 0.83f, weight)) * UnityEngine.Random.Range(0.94f, 1.06f);
         if (bedding != null) source.volume *= 0.74f;
         source.clip = clip;
@@ -110,7 +135,12 @@ public partial class VoxelArena
 
     internal HitSurface BlockSurfaceAt(Vector3 point, Vector3 normal)
     {
-        var cell = (int3)math.floor(WorldToVoxel(point - normal * (VoxelSize * 0.5f)));
-        return VoxelArenaShootable.BlockSurface(GetBlock(cell));
+        var block = GetBlock((int3)math.floor(WorldToVoxel(point - normal * (VoxelSize * 0.5f))));
+        // На ступеньках дюн и на кромке берега смещение вдоль нормали может попасть в воздух или воду над твёрдым блоком.
+        if (block == VoxelBlocks.Air || block == VoxelBlocks.Water)
+            block = GetBlock((int3)math.floor(WorldToVoxel(point - Vector3.up * (VoxelSize * 0.5f))));
+        if (block == VoxelBlocks.Air || block == VoxelBlocks.Water)
+            block = GetBlock((int3)math.floor(WorldToVoxel(point - normal * (VoxelSize * 0.15f) - Vector3.up * (VoxelSize * 0.85f))));
+        return VoxelArenaShootable.BlockSurface(block);
     }
 }
