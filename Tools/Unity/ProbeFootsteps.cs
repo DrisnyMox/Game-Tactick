@@ -25,6 +25,8 @@ public static class ProbeFootsteps
 
         if (settings.FootstepVolume <= 0.01f)
             throw new InvalidOperationException($"FootstepVolume равен {settings.FootstepVolume:0.###}: настройки не прогрузились, запусти Tools/Unity/SetupFootsteps.cs");
+        if (settings.BotFootstepVolume <= 0.01f)
+            throw new InvalidOperationException($"BotFootstepVolume равен {settings.BotFootstepVolume:0.###}: настройки не прогрузились");
 
         var bankMethod = typeof(GameAudioSettings).GetMethod("BankFor", BindingFlags.Instance | BindingFlags.NonPublic);
         var nextStepMethod = typeof(FootstepBank).GetMethod("NextStep", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -68,7 +70,7 @@ public static class ProbeFootsteps
         if (AssetDatabase.LoadAssetAtPath<GameObject>(VariantPath) != null)
             CheckPrefab(VariantPath, settings, log);
 
-        log.AppendLine($"audio settings ok ({surfaceCount} surfaces, footstepVolume={settings.FootstepVolume:0.00}, walk={settings.WalkVolumeScale:0.00}, sprint={settings.SprintVolumeScale:0.00})");
+        log.AppendLine($"audio settings ok ({surfaceCount} surfaces, footstepVolume={settings.FootstepVolume:0.00}, bot={settings.BotFootstepVolume:0.00}, walk={settings.WalkVolumeScale:0.00}, sprint={settings.SprintVolumeScale:0.00})");
 
         if (Application.isPlaying)
         {
@@ -82,7 +84,7 @@ public static class ProbeFootsteps
                 var resolve = typeof(CharacterFootsteps).GetMethod("ResolveSurface", BindingFlags.Instance | BindingFlags.NonPublic);
                 var current = (FootstepSurface)resolve.Invoke(playerFs, new object[] { player.transform.position });
                 var emitter = player.transform.Find("FootstepAudio");
-                int sources = emitter != null ? emitter.GetComponents<AudioSource>().Length : 0;
+                int sources = emitter != null ? emitter.GetComponentsInChildren<AudioSource>().Length : 0;
                 log.AppendLine($"play {player.name}: enabled={playerFs.enabled}, grounded={tpc.Grounded}, wired={wired == settings}, " +
                                $"sources={sources}, listener={(listener != null && listener.enabled)}, listenerVol={AudioListener.volume:0.00}, surface={current}");
             }

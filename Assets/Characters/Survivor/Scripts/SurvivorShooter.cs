@@ -169,6 +169,7 @@ public class SurvivorShooter : MonoBehaviour
     // Живой персонаж под прицелом игрока (null - никого): по нему красится прицел
     CharacterHealth aimedCharacter;
     ShooterHud hud;
+    AudioSource hitMarkerSource;
 
     public int Ammo => ammo;
     /// <summary>
@@ -257,6 +258,14 @@ public class SurvivorShooter : MonoBehaviour
 
         if (botControlled)
             return;
+
+        // Хитмаркер — экранный 2D-сигнал игрока; отдельный источник изолирует его от 3D-спада и pitch ствола.
+        var markerAudio = new GameObject("HitMarkerAudio");
+        markerAudio.transform.SetParent(transform, false);
+        hitMarkerSource = markerAudio.AddComponent<AudioSource>();
+        hitMarkerSource.playOnAwake = false;
+        hitMarkerSource.spatialBlend = 0f;
+        hitMarkerSource.priority = 48;
 
         // У игрока камера обязательна: её ставит Tools/Unity/SetupSurvivorShooter.cs
         defaultCameraDistance = followCamera.CameraDistance;
@@ -825,7 +834,7 @@ public class SurvivorShooter : MonoBehaviour
     void ShowHitMarker(bool head, bool kill)
     {
         hud.ShowHitMarker(head, kill);
-        weapon.Audio.PlayOneShot(kill ? killMarkerClip : head ? headshotMarkerClip : hitMarkerClip, markerVolume);
+        hitMarkerSource.PlayOneShot(kill ? killMarkerClip : head ? headshotMarkerClip : hitMarkerClip, markerVolume);
     }
 
     // Ближайшее попадание, кроме коллайдеров самого стрелка. CharacterController других персонажей пуля

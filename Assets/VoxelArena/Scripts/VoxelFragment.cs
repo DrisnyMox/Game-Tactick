@@ -246,7 +246,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         if (!ordinary || strongest <= VoxelArena.MinImpactSpeed) return;
 
         var material = SurfaceAt(hit.point, -hit.normal, hit.thisCollider);
-        float mass = otherPiece == null ? body.mass : Mathf.Min(body.mass, other.mass);
+        // Лёгкие динамические тела (граната, снаряд, кость рэгдолла) определяют энергию столкновения своей массой.
+        float mass = other == null || other.isKinematic ? body.mass : Mathf.Min(body.mass, other.mass);
         if (arena.TryPlayFragmentImpact(hit.point, hit.normal, hit.otherCollider, material, strongest, mass))
         {
             nextImpactSound = Time.time + 0.1f;

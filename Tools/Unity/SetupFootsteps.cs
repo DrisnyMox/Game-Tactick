@@ -31,24 +31,29 @@ public static class SetupFootsteps
         AssetDatabase.Refresh();
 
         var settings = AssetDatabase.LoadAssetAtPath<GameAudioSettings>(AudioSettingsPath);
-        if (settings == null)
+        bool created = settings == null;
+        if (created)
         {
             settings = ScriptableObject.CreateInstance<GameAudioSettings>();
             AssetDatabase.CreateAsset(settings, AudioSettingsPath);
         }
 
         var settingsSo = new SerializedObject(settings);
-        settingsSo.FindProperty("footstepVolume").floatValue = 0.85f;
-        settingsSo.FindProperty("walkVolumeScale").floatValue = 0.82f;
-        settingsSo.FindProperty("sprintVolumeScale").floatValue = 1.08f;
-        settingsSo.FindProperty("landingVolumeScale").floatValue = 1.22f;
-        settingsSo.FindProperty("botFootstepVolumeScale").floatValue = 0.88f;
-        settingsSo.FindProperty("footstepPitchVariation").floatValue = 0.055f;
-        settingsSo.FindProperty("footstepVolumeVariation").floatValue = 0.08f;
-        settingsSo.FindProperty("playerFootstepSpatialBlend").floatValue = 0.3f;
-        settingsSo.FindProperty("playerFootstepMinDistance").floatValue = 6f;
-        settingsSo.FindProperty("botFootstepMinDistance").floatValue = 3.5f;
-        settingsSo.FindProperty("footstepMaxDistance").floatValue = 32f;
+        // Значения громкости и 3D-затухания задаём только при создании ассета, чтобы не затирать ручной баланс из инспектора.
+        if (created)
+        {
+            settingsSo.FindProperty("footstepVolume").floatValue = 0.18f;
+            settingsSo.FindProperty("walkVolumeScale").floatValue = 0.82f;
+            settingsSo.FindProperty("sprintVolumeScale").floatValue = 1.08f;
+            settingsSo.FindProperty("landingVolumeScale").floatValue = 1.22f;
+            settingsSo.FindProperty("botFootstepVolume").floatValue = 0.58f;
+            settingsSo.FindProperty("footstepPitchVariation").floatValue = 0.055f;
+            settingsSo.FindProperty("footstepVolumeVariation").floatValue = 0.08f;
+            settingsSo.FindProperty("playerFootstepSpatialBlend").floatValue = 1f;
+            settingsSo.FindProperty("playerFootstepMinDistance").floatValue = 2.4f;
+            settingsSo.FindProperty("botFootstepMinDistance").floatValue = 3.2f;
+            settingsSo.FindProperty("footstepMaxDistance").floatValue = 32f;
+        }
 
         SetBank(settingsSo, "footstepEarth", "Earth", "Land_Soft", 1.00f, log);
         SetBank(settingsSo, "footstepStone", "Stone", "Land_Hard", 0.98f, log);

@@ -383,6 +383,9 @@ public static class SetupSunLauncher
         weapon.FindProperty("botKeepDistance").floatValue = 14f;
         SetFireSounds(weapon, fireClips);
         weapon.ApplyModifiedPropertiesWithoutUndo();
+        var source = model.Find("AudioSource").GetComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.minDistance = 3f;
 
         PrefabUtility.SaveAsPrefabAsset(root, LauncherPath);
         PrefabUtility.UnloadPrefabContents(root);

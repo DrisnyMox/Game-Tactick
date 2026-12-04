@@ -455,6 +455,7 @@ public static class SetupNomadCarbine
         // Основной клип источника — отзвук: иначе он звучал бы при каждом включении ствола в руке
         source.playOnAwake = false;
         source.loop = false;
+        source.minDistance = 2.5f;
 
         PrefabUtility.SaveAsPrefabAsset(root, CarbinePath);
         PrefabUtility.UnloadPrefabContents(root);

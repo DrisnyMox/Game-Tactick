@@ -29,7 +29,7 @@
 - Снаряжение на игроке: каждая часть (`Assets/Models/Gear`) — дочерний `SkinnedMeshRenderer` варианта, последним среди детей: `SetupPlayerModel.cs` берёт тело как первый `SkinnedMeshRenderer`. `WornGear` прячет треугольник тела, если все его вершины под надетыми частями вместе (маски частей — вершины тела). Ставит части `Tools/Unity/SetupGear.cs`.
 - Кожу в игре считают 2 кости на вершину: качество Mobile (Editor и WebGL) — `skinWeights` 2. Подгонка и замер снаряжения в Blender повторяют это (`gear_poses.SKIN_BONES`).
 - `PlayerInput` на `PlayerSurvivor` работает в режиме Send Messages. Он вызывает по имени `OnAim`, `OnFire`, `OnReload` у `SurvivorShooter`, `OnGrenade` у `GrenadeThrower` и `OnMove`, `OnLook` и другие у `StarterAssetsInputs`. Эти методы не переименовывать. Записи `InputMove`/`InputLook` в Action Events префаба — старые, в режиме Send Messages не работают.
-- Animation Event нет.
+- События анимаций `OnFootstep` и `OnLand` в клипах Starter Assets обрабатывает `CharacterFootsteps` (клипы `ThirdPersonController` очищены; при `Aim Strafe` шаг отслеживается по костям стоп).
 - `followCamera` у `SurvivorShooter` игрока обязателен и задаётся в каждой сцене (в префабе пусто), иначе `NullReferenceException` в `Awake`.
 - Порядок выполнения задан атрибутами, в Project Settings ничего нет: `ShooterBot` −50 (ввод бота раньше), `SurvivorShooter` 100 (после `ThirdPersonController`).
 - Слои: `Hitbox` (6) — кости рэгдолла, чтобы проверка земли не находила свои ступни. Матрица столкновений — всё со всем. `RaidDirector.Ground` бьёт лучом по маске `1` (Default — арена).
