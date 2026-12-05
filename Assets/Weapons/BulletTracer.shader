@@ -122,7 +122,7 @@ Shader "Game Tactick/Bullet Tracer"
                 half visibility = MixFogColor(half3(1, 1, 1), half3(0, 0, 0), i.fog).r;
 
                 // Гранатомёт SunLauncher: TrailRenderer дуги янтарного снаряда (uv.x: 0 хвост -> 1 снаряд).
-                if (_MuzzleStyle > 2.5)
+                if (_MuzzleStyle > 2.5 && _MuzzleStyle < 3.5)
                 {
                     float along = saturate(i.uv.x);
                     float n = Fbm2(float2(along * 11.0 - _Time.y * 4.5, acrossSigned * 2.3));
@@ -161,6 +161,25 @@ Shader "Game Tactick/Bullet Tracer"
 
                 float muzzleFade = smoothstep(0.03, 0.22, worldAlong);
                 float endFade = smoothstep(_HeadDist + 0.015, max(0.0, _HeadDist - 0.05), worldAlong);
+
+                // Лента рисует только короткую искру дробины. Дым выпускается отдельными частицами.
+                if (_MuzzleStyle > 3.5)
+                {
+                    float grain = ValueNoise(float2(worldAlong * 5.3 + _ShotSeed * 0.39, acrossSigned * 3.6 + _Age * 6.0));
+                    float fromHead = _CoreHeadDist - worldAlong;
+                    float phase = saturate(1.0 - fromHead / max(_CoreLength, 0.05));
+                    half mask = smoothstep(0.10, 0.83, phase) * smoothstep(-0.01, 0.18, fromHead)
+                              * lerp(0.64, 1.0, grain) * muzzleFade * endFade * quadEdgeFade;
+                    float coreRadius = max(lerp(0.004, 0.015, phase), 0.80 * pxMeters);
+                    float glowRadius = max(0.035, 1.8 * pxMeters);
+                    float glowAcross = acrossMeters / glowRadius;
+                    half core = AaBand(acrossMeters, coreRadius, pxMeters, 1.0) * mask;
+                    half glow = exp2(-3.8 * glowAcross * glowAcross) * mask;
+
+                    half3 light = _BaseColor.rgb * (core * 0.72 + glow * 0.29) * _CoreBoost;
+                    half coverage = saturate(core * 0.72 + glow * 0.25);
+                    return half4(light * visibility, coverage * visibility);
+                }
 
                 bool siege = _MuzzleStyle > 1.5;
                 bool carbine = _MuzzleStyle > 0.5 && _MuzzleStyle < 1.5;

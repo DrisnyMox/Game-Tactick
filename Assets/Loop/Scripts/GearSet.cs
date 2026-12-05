@@ -9,4 +9,5 @@ public enum GearSet
     Nomads = 1,
     SunCult = 2,
     Atlantis = 3,
+    BayPirates = 4,
 }

@@ -57,6 +57,7 @@ public sealed class BulletFlight : MonoBehaviour
     static readonly int ShotSeedId = Shader.PropertyToID("_ShotSeed");
 
     LineRenderer wake;
+    bool pellet;
     MaterialPropertyBlock properties;
     StyleConfig config;
     Vector3 origin;
@@ -97,6 +98,18 @@ public sealed class BulletFlight : MonoBehaviour
             coreColor: new Color(2.50f, 0.72f, 3.85f, 1f),
             smokeColor: new Color(0.46f, 0.35f, 0.58f, 1f)),
 
+        ShooterWeapon.MuzzleStyle.Shotgun => new StyleConfig(
+            speed: 330f,
+            initialLeadTime: 0.012f,
+            coreLength: 1.68f,
+            minCoreTime: 0.032f,
+            wakeDuration: 0.065f,
+            smokeStartRadius: 0.019f,
+            smokeEndRadius: 0.019f,
+            smokeOpacity: 0f,
+            coreColor: new Color(2.35f, 1.35f, 0.59f, 1f),
+            smokeColor: Color.clear),
+
         _ => new StyleConfig(
             speed: 490f,
             initialLeadTime: 0.0062f,
@@ -113,6 +126,7 @@ public sealed class BulletFlight : MonoBehaviour
     public void Configure(ShooterWeapon.MuzzleStyle muzzleStyle, Material material)
     {
         config = ConfigFor(muzzleStyle);
+        pellet = muzzleStyle == ShooterWeapon.MuzzleStyle.Shotgun;
         wake = gameObject.AddComponent<LineRenderer>();
         wake.sharedMaterial = material;
         wake.useWorldSpace = true;
@@ -150,7 +164,9 @@ public sealed class BulletFlight : MonoBehaviour
         startTime = Time.time;
 
         // На коротких дистанциях укорачиваем сердечник, чтобы пуля отрывалась от ствола, а не зависала лучом.
-        effectiveCoreLength = Mathf.Min(config.CoreLength, Mathf.Max(1.8f, distance * 0.82f));
+        effectiveCoreLength = Mathf.Min(config.CoreLength, Mathf.Max(pellet ? 0.16f : 1.8f, distance * 0.82f));
+        if (pellet)
+            effectiveCoreLength *= Mathf.Lerp(0.64f, 1f, boost);
         // Хвост дымного следа начинается чуть впереди дула, чтобы полоса вырывалась из вспышки, а не из металла.
         tailTravel = Mathf.Min(0.10f, distance * 0.05f);
         // Первый кадр уже протягивает пулю вперёд, синхронизируя близкие выстрелы с мгновенным попаданием.
@@ -198,7 +214,9 @@ public sealed class BulletFlight : MonoBehaviour
         // Запас ×3.6 (диаметр 2R × 1.80) вмещает спиральные витки реактивного следа и мягкий сход к краю ленты.
         float physicalBand = physSmokeR * 3.6f;
 
-        Vector3 tailPoint = origin + direction * tailTravel;
+        float tail = pellet ? Mathf.Max(tailTravel, coreHeadTravel - effectiveCoreLength) : tailTravel;
+        tail = Mathf.Min(tail, headTravel);
+        Vector3 tailPoint = origin + direction * tail;
         Vector3 headPoint = origin + direction * headTravel;
 
         float startBand = physicalBand;
@@ -206,9 +224,9 @@ public sealed class BulletFlight : MonoBehaviour
         var cam = Camera.main;
         if (cam != null && !cam.orthographic)
         {
-            // Независимая перспективная коррекция концов держит дальний край читаемым (≥11 px) и не раздувает ленту у ствола.
-            float startMinBand = Mathf.Min(physicalBand * 8f, 11f * PixelWorldSize(cam, tailPoint));
-            float endMinBand = Mathf.Min(physicalBand * 8f, 11f * PixelWorldSize(cam, headPoint));
+            float minPixels = pellet ? 9f : 11f;
+            float startMinBand = Mathf.Min(physicalBand * 8f, minPixels * PixelWorldSize(cam, tailPoint));
+            float endMinBand = Mathf.Min(physicalBand * 8f, minPixels * PixelWorldSize(cam, headPoint));
             startBand = Mathf.Max(physicalBand, startMinBand);
             endBand = Mathf.Max(physicalBand, endMinBand);
         }
@@ -219,7 +237,7 @@ public sealed class BulletFlight : MonoBehaviour
         wake.SetPosition(1, headPoint);
 
         properties.SetFloat(PathLengthId, distance);
-        properties.SetFloat(TailDistId, tailTravel);
+        properties.SetFloat(TailDistId, tail);
         properties.SetFloat(HeadDistId, headTravel);
         properties.SetFloat(CoreHeadDistId, coreHeadTravel);
         properties.SetFloat(CoreLengthId, effectiveCoreLength);

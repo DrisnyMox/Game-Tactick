@@ -55,6 +55,28 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
         _ => HitSurface.Default,
     };
 
+    internal void OnPelletHits(System.Collections.Generic.IReadOnlyList<RaycastHit> hits, Vector3 direction,
+        CharacterHealth attacker, float shotRadius, float hitImpulse)
+    {
+        if (hits.Count == 1)
+        {
+            OnShot(hits[0], direction, 0f, attacker, shotRadius, hitImpulse);
+            return;
+        }
+
+        miner = attacker.GetComponent<Backpack>();
+        using var lease = UnityEngine.Pool.ListPool<VoxelFragment>.Get(out var struckPieces);
+        try
+        {
+            arena.ExcavatePelletHits(hits, shotRadius, struckPieces);
+        }
+        finally
+        {
+            miner = null;
+        }
+        VoxelFragment.PushNearest(struckPieces, hits[0].point, direction * hitImpulse);
+    }
+
     public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f)
     {
         // Центр чуть внутри поверхности, чтобы пуля выбивала грань, в которую попала, а не воздух перед ней

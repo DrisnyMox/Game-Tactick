@@ -43,9 +43,13 @@ public class ShooterWeapon : MonoBehaviour
     readonly System.Collections.Generic.List<BulletFlight> flights = new();
     int tracerBurstIndex;
     float lastTracerTime = float.NegativeInfinity;
-    bool tracerPending;
-    Vector3 tracerEnd;
+    int pendingTracers;
+    float pendingFlashStrength;
+    Vector3[] tracerEnds;
     float tracerBoost;
+    const int ShotgunWakePuffsPerPellet = 3;
+    int shotgunMuzzlePuffCount;
+
     struct FlashEmitter
     {
         public ParticleSystem particles;
@@ -61,7 +65,7 @@ public class ShooterWeapon : MonoBehaviour
     int lastFlashSheet = -1;
     float baseFlashIntensity;
 
-    public enum MuzzleStyle { Rifle, Carbine, SiegeGun, Launcher }
+    public enum MuzzleStyle { Rifle, Carbine, SiegeGun, Launcher, Shotgun }
     [SerializeField] MuzzleStyle muzzleStyle;
 
     [Tooltip("Гильза: одна частица на выстрел. Пусто — гильз нет (у гранатомёта они остаются в барабане)")]
@@ -94,10 +98,14 @@ public class ShooterWeapon : MonoBehaviour
     [Header("Стрельба")]
     [SerializeField] int magazineSize = 30;
     [SerializeField] float fireInterval = 0.1f;
+    [Tooltip("У игрока один выстрел на нажатие спуска")]
+    [SerializeField] bool semiAutomatic;
     [SerializeField] float reloadTime = 2.6f;
     [SerializeField] float range = 200f;
     [Tooltip("Урон одной пули вблизи (CharacterHealth умножает его при попадании в голову)")]
     [SerializeField] float damage = 20f;
+    [Tooltip("Число дробин в одном выстреле. Одна — обычная пуля")]
+    [Range(1, 12)] [SerializeField] int pelletsPerShot = 1;
     [Tooltip("С этой дальности урон пули начинает падать, м")]
     [SerializeField] float falloffStart = 200f;
     [Tooltip("К этой дальности урон падает до доли farDamageShare и дальше не меняется, м")]
@@ -132,6 +140,10 @@ public class ShooterWeapon : MonoBehaviour
     [SerializeField] float recoilYaw = 0.08f;
     [Tooltip("Корпус со стволом вздрагивает вверх на столько градусов за выстрел (виден и у ботов)")]
     [SerializeField] float kickAngle = 2.5f;
+    [Tooltip("Подъём ствола в градусах на единицу пружинного отката рук")]
+    [SerializeField] float barrelKickPitch;
+    [Tooltip("Смещение ствола назад в метрах на единицу пружинного отката рук")]
+    [SerializeField] float barrelKickTravel = 0.015f;
 
     [Header("Ход")]
     [Tooltip("Скорость шага с прицелом, м/с")]
@@ -166,8 +178,10 @@ public class ShooterWeapon : MonoBehaviour
 
     public int MagazineSize => magazineSize;
     public float FireInterval => fireInterval;
+    public bool SemiAutomatic => semiAutomatic;
     public float ReloadTime => reloadTime;
     public float Range => range;
+    public int PelletsPerShot => Mathf.Clamp(pelletsPerShot, 1, 12);
     public float CraterRadiusInVoxels => craterRadiusInVoxels;
     public float SpreadAngle => spreadAngle;
     public float SpreadBloomPerShot => spreadBloomPerShot;
@@ -180,6 +194,8 @@ public class ShooterWeapon : MonoBehaviour
     public float RecoilPitch => recoilPitch;
     public float RecoilYaw => recoilYaw;
     public float KickAngle => kickAngle;
+    public float BarrelKickPitch => barrelKickPitch;
+    public float BarrelKickTravel => barrelKickTravel;
     public float AimMoveSpeed => aimMoveSpeed;
     public float MoveSpeedScale => moveSpeedScale;
     public float BotFireDistance => botFireDistance;
@@ -198,6 +214,8 @@ public class ShooterWeapon : MonoBehaviour
         ConfigureMuzzle();
         PrepareFlashEmitters();
         baseFlashIntensity = flashLight.intensity;
+        if (tracerMaterial != null)
+            tracerEnds = new Vector3[PelletsPerShot];
         // Только модель: частицы выстрела не красятся
         renderers = GetComponentsInChildren<MeshRenderer>(true);
         block = new MaterialPropertyBlock();
@@ -215,6 +233,12 @@ public class ShooterWeapon : MonoBehaviour
         ParticleSystem sideTemplate = null;
         foreach (var particles in muzzleParticles)
         {
+            if (muzzleStyle == MuzzleStyle.Shotgun && particles.name == "Smoke_1")
+            {
+                var main = particles.main;
+                shotgunMuzzlePuffCount = main.maxParticles;
+                main.maxParticles = shotgunMuzzlePuffCount + ShotgunWakePuffsPerPellet * PelletsPerShot;
+            }
             int side = particles.name switch { "Fire_3" => 0, "Fire_4" => 1, "Fire_5" => 2, _ => -1 };
             if (side == 0)
                 sideTemplate = particles;
@@ -257,6 +281,7 @@ public class ShooterWeapon : MonoBehaviour
             case MuzzleStyle.Launcher:
                 ShapeMuzzle(new Color(1f, 0.72f, 0.26f), core: 1.65f, petals: 0.58f, smoke: 2f, duration: 1.35f, lightScale: 1.25f);
                 break;
+
         }
     }
 
@@ -303,45 +328,65 @@ public class ShooterWeapon : MonoBehaviour
             flashLight.enabled = false;
     }
 
-    public void RecordBullet(Vector3 end)
+    public void RecordBullet(Vector3 end, int pelletIndex = 0)
     {
-        if (tracerMaterial == null)
+        if (tracerEnds == null)
             return;
-        if (Time.time - lastTracerTime > TracerBurstResetTime)
-            tracerBurstIndex = 0;
-        lastTracerTime = Time.time;
-
-        // Первый выстрел в серии и каждый третий идут ярче, остальные — полноценный заметный росчерк.
-        tracerBoost = muzzleStyle == MuzzleStyle.SiegeGun
-            ? Random.Range(1.05f, 1.25f)
-            : (tracerBurstIndex % 3 == 0 ? Random.Range(1.30f, 1.48f) : Random.Range(0.95f, 1.10f));
-        tracerBurstIndex++;
-        tracerPending = true;
-        tracerEnd = end;
+        if (pelletIndex == 0)
+        {
+            if (Time.time - lastTracerTime > TracerBurstResetTime)
+                tracerBurstIndex = 0;
+            lastTracerTime = Time.time;
+            // У залпа одна яркость. У винтовок первый и каждый третий выстрел в серии ярче.
+            tracerBoost = muzzleStyle switch
+            {
+                MuzzleStyle.Shotgun => Random.Range(0.88f, 1.06f),
+                MuzzleStyle.SiegeGun => Random.Range(1.05f, 1.25f),
+                _ => tracerBurstIndex % 3 == 0 ? Random.Range(1.30f, 1.48f) : Random.Range(0.95f, 1.10f),
+            };
+            tracerBurstIndex++;
+        }
+        tracerEnds[pelletIndex] = end;
+        pendingTracers = pelletIndex + 1;
     }
 
     // Стрелок вызывает после IK: к этому моменту дуло уже в позе видимого кадра.
-    public void StartPendingTracer()
+    public void PlayPendingShotVisuals()
     {
-        if (!tracerPending)
-            return;
-        tracerPending = false;
-        if ((tracerEnd - muzzle.position).sqrMagnitude < 0.0625f)
-            return;
-
-        BulletFlight flight = flights.Find(item => !item.gameObject.activeSelf);
-        if (flight == null)
+        if (pendingFlashStrength > 0f)
         {
-            var instance = new GameObject(name + " • tracer");
-            instance.layer = gameObject.layer;
-            flight = instance.AddComponent<BulletFlight>();
-            flight.Configure(muzzleStyle, tracerMaterial);
-            flights.Add(flight);
+            PlayFlash(pendingFlashStrength);
+            pendingFlashStrength = 0f;
         }
-        flight.Launch(muzzle.position, tracerEnd, tracerBoost);
+
+        for (int i = 0; i < pendingTracers; i++)
+        {
+            var end = tracerEnds[i];
+            float boost = tracerBoost;
+            if (muzzleStyle == MuzzleStyle.Shotgun)
+                boost *= 0.83f + 0.05f * (i * 3 % 5);
+            if ((end - muzzle.position).sqrMagnitude < 0.0625f)
+                continue;
+
+            var flight = flights.Find(item => !item.gameObject.activeSelf);
+            if (flight == null)
+            {
+                var instance = new GameObject(name + " • tracer");
+                instance.layer = gameObject.layer;
+                flight = instance.AddComponent<BulletFlight>();
+                flight.Configure(muzzleStyle, tracerMaterial);
+                flights.Add(flight);
+            }
+            flight.Launch(muzzle.position, end, boost);
+        }
+        pendingTracers = 0;
     }
 
-    void OnDisable() => tracerPending = false;
+    void OnDisable()
+    {
+        pendingTracers = 0;
+        pendingFlashStrength = 0f;
+    }
 
     void OnDestroy()
     {
@@ -403,19 +448,89 @@ public class ShooterWeapon : MonoBehaviour
                 flameProperties.SetTexture(FlameMapId, variant.sheet);
                 flame.SetPropertyBlock(flameProperties);
             }
-            particles.Play(false);
+            if (muzzleStyle == MuzzleStyle.Shotgun)
+                EmitShotgunBurst(particles, flame == null);
+            else
+                particles.Play(false);
         }
+    }
+
+    void EmitShotgunBurst(ParticleSystem emitter, bool smoke)
+    {
+        // Автоматический выброс в World Space читает позицию до LateUpdate. Передаём позу дула после IK явно.
+        var main = emitter.main;
+        var t = emitter.transform;
+        emitter.Play(false);
+        int count = smoke ? shotgunMuzzlePuffCount : main.maxParticles;
+        for (int i = 0; i < count; i++)
+        {
+            var scatter = smoke ? Random.insideUnitCircle : Vector2.zero;
+            var offset = t.right * scatter.x + t.up * scatter.y;
+            float speed = main.startSpeed.Evaluate(0f, Random.value);
+            var particle = new ParticleSystem.EmitParams
+            {
+                position = t.position + offset * 0.032f,
+                velocity = (t.forward + offset * 0.6f).normalized * speed,
+                applyShapeToPosition = false,
+            };
+            emitter.Emit(particle, 1);
+        }
+        if (smoke)
+            EmitShotgunWake(emitter);
+
+        // Инициализируем первый кадр сразу, иначе вспышка становится видимой только после удара по цели.
+        emitter.Simulate(1f / 120f, withChildren: false, restart: false, fixedTimeStep: false);
+        emitter.Play(false);
+    }
+
+    void EmitShotgunWake(ParticleSystem emitter)
+    {
+        var origin = muzzle.position;
+        for (int pellet = 0; pellet < pendingTracers; pellet++)
+        {
+            var path = tracerEnds[pellet] - origin;
+            float distance = path.magnitude;
+            float smokeEnd = Mathf.Min(distance - 0.20f, 4.2f);
+            if (smokeEnd <= 0.8f)
+                continue;
+
+            var direction = path / distance;
+            for (int puff = 0; puff < ShotgunWakePuffsPerPellet; puff++)
+            {
+                float progress = (puff + Random.Range(0.15f, 0.95f)) / ShotgunWakePuffsPerPellet;
+                var drift = Random.insideUnitSphere;
+                var particle = new ParticleSystem.EmitParams
+                {
+                    position = origin + direction * Mathf.Lerp(0.55f, smokeEnd, progress)
+                             + drift * Mathf.Lerp(0.07f, 0.23f, progress),
+                    velocity = direction * Random.Range(0.48f, 1.4f) + drift * 1.35f + Vector3.up * 0.24f,
+                    startSize = Random.Range(0.15f, 0.30f),
+                    startLifetime = Random.Range(0.16f, 0.28f) * Mathf.Lerp(1f, 0.72f, progress),
+                    startColor = new Color(0.61f, 0.56f, 0.50f, Mathf.Lerp(0.51f, 0.32f, progress)),
+                    applyShapeToPosition = false,
+                };
+                emitter.Emit(particle, 1);
+            }
+        }
+    }
+
+    void PlayFlash(float strength)
+    {
+        PlayMuzzleFlash();
+        flashLight.intensity = baseFlashIntensity * strength;
+        flashLight.enabled = true;
+        flashUntil = Time.time + flashTime * strength;
     }
 
     public void PlayShot()
     {
         float flashStrength = Random.Range(0.8f, 1.2f);
-        PlayMuzzleFlash();
+        if (muzzleStyle == MuzzleStyle.Shotgun)
+            pendingFlashStrength = flashStrength;
+        else
+            PlayFlash(flashStrength);
         if (shellParticles != null)
             shellParticles.Emit(1);
-        flashLight.intensity = baseFlashIntensity * flashStrength;
-        flashLight.enabled = true;
-        flashUntil = Time.time + flashTime * flashStrength;
         if (fireClip == null && fireVariants.Length == 0)
         {
             PlayTail();

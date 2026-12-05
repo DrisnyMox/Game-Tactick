@@ -82,7 +82,37 @@ public partial class VoxelArena
         return Excavate(cut, worldCenter, 1f);
     }
 
-    int Excavate(VoxelExcavationJob cut, Vector3 worldCenter, float power, List<VoxelFragment> struckPieces = null)
+    // Несколько дробин в статическую карту: выемка и проверка опоры проходят за одну пару джоб.
+    internal void ExcavatePelletHits(IReadOnlyList<RaycastHit> hits, float radius, List<VoxelFragment> struckPieces)
+    {
+        if (IsGenerating)
+            return;
+
+        requestedCells.Clear();
+        float radiusSq = radius * radius;
+        foreach (var hit in hits)
+        {
+            float3 center = WorldToVoxel(hit.point - hit.normal * (voxelSize * 0.5f));
+            int3 min = math.max((int3)math.floor(center - radius), new int3(0, 1, 0));
+            int3 max = math.min((int3)math.floor(center + radius), dims - 1);
+            for (int y = min.y; y <= max.y; y++)
+                for (int z = min.z; z <= max.z; z++)
+                    for (int x = min.x; x <= max.x; x++)
+                    {
+                        var cell = new int3(x, y, z);
+                        if (math.distancesq((float3)cell + 0.5f, center) > radiusSq)
+                            continue;
+                        byte block = GetBlock(cell);
+                        if (block != VoxelBlocks.Air && !VoxelBlocks.IsIndestructible(block))
+                            requestedCells.Add(cell);
+                    }
+        }
+        if (!requestedCells.IsEmpty)
+            Excavate(new VoxelExcavationJob { byList = true }, hits[0].point, 1f, struckPieces, scattered: true);
+    }
+
+    int Excavate(VoxelExcavationJob cut, Vector3 worldCenter, float power, List<VoxelFragment> struckPieces = null,
+        bool scattered = false)
     {
         support.removed.Clear();
         cut.voxels = voxels;
@@ -99,11 +129,17 @@ public partial class VoxelArena
         support.Schedule(cut.Schedule()).Complete();
         int count = support.removed.Length;
         var range = excavationBounds.Value;
-        if (count != 0 || (cut.byList && math.all(range.c0 <= range.c1)))
+        if (scattered)
+        {
+            // Дробины могут попасть в разные укрытия. Между ними нечего перестраивать.
+            foreach (var voxel in support.removed)
+                MarkVoxelRangeDirty(voxel.cell, voxel.cell);
+        }
+        else if (count != 0 || (cut.byList && math.all(range.c0 <= range.c1)))
             MarkVoxelRangeDirty(range.c0, range.c1);
         if (count == 0) return 0;
         if (!support.ends.IsEmpty) DetachUnsupported(struckPieces);
-        if (cut.byList) worldCenter = VoxelToWorld((float3)(range.c0 + range.c1 + 1) * 0.5f);
+        if (cut.byList && !scattered) worldCenter = VoxelToWorld((float3)(range.c0 + range.c1 + 1) * 0.5f);
         ReportDamage(worldCenter, support.removed.AsArray(), Matrix4x4.Translate(transform.position), power);
         return count;
     }

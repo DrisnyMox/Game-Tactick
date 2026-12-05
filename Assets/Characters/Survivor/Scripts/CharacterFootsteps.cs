@@ -506,14 +506,16 @@ public class CharacterFootsteps : MonoBehaviour
         }
 
         // 3. Обычные меши и объекты сцен (Base, Playground): определяем по материалу или имени объекта.
+        return TryResolveStaticSurface(collider, out var surface) ? surface : FootstepSurface.Masonry;
+    }
+
+    internal static bool TryResolveStaticSurface(Collider collider, out FootstepSurface surface)
+    {
         var renderer = collider.GetComponent<Renderer>() ?? collider.GetComponentInParent<Renderer>();
-        if (renderer != null && renderer.sharedMaterial != null && TryMatchSurfaceName(renderer.sharedMaterial.name, out var byMat))
-            return byMat;
+        if (renderer != null && renderer.sharedMaterial != null && TryMatchSurfaceName(renderer.sharedMaterial.name, out surface))
+            return true;
 
-        if (TryMatchSurfaceName(collider.name, out var byName))
-            return byName;
-
-        return FootstepSurface.Masonry;
+        return TryMatchSurfaceName(collider.name, out surface);
     }
 
     static bool TryMatchSurfaceName(string rawName, out FootstepSurface surface)
