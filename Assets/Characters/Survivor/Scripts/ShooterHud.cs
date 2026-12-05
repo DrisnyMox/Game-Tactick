@@ -93,7 +93,8 @@ public sealed class ShooterHud
     {
         var center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
         float scale = Screen.height / ReferenceScreenHeight;
-        float gap = (shooter.CrosshairGap + shooter.SpreadBloomDegrees * 12f) * scale, len = shooter.CrosshairSize * scale, thick = Mathf.Max(2f, shooter.CrosshairThickness * scale);
+        float gap = shooter.CrosshairGapPixels(scale);
+        float len = shooter.CrosshairSize * scale, thick = Mathf.Max(2f, shooter.CrosshairThickness * scale);
         var aimed = shooter.AimedCharacter;
         var color = aimed == null ? Color.white
             : aimed.Team == health.Team ? new Color(0.45f, 0.7f, 1f) : new Color(1f, 0.25f, 0.2f);

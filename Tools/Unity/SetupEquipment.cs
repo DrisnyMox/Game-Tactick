@@ -86,6 +86,46 @@ public static class SetupEquipment
         return log.ToString();
     }
 
+    // Новому стволу нужны шесть иконок и ссылки на них в двух существующих окнах базы.
+    public static string UpdateWeaponIcons(GearKind kind)
+    {
+        if (!Gear.IsWeapon(kind))
+            throw new System.ArgumentException($"Не оружие: {kind}");
+        var scenes = EditorSceneManager.GetSceneManagerSetup();
+        if (scenes.Any(s => !s.isLoaded) || UnityEngine.SceneManagement.SceneManager.sceneCount != 1 ||
+            EditorSceneManager.GetActiveScene().isDirty || EditorApplication.isPlaying ||
+            string.IsNullOrEmpty(EditorSceneManager.GetActiveScene().path))
+            throw new System.InvalidOperationException("Для съёмки иконок нужна одна открытая сохранённая сцена");
+
+        var log = new StringBuilder();
+        try
+        {
+            var icons = MakeIcons(log, kind);
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var equipment = new SerializedObject(Object.FindAnyObjectByType<EquipmentScreen>(FindObjectsInactive.Include));
+            var workbench = new SerializedObject(Object.FindAnyObjectByType<WorkbenchScreen>(FindObjectsInactive.Include));
+            SetWeaponIcons(equipment, "icons", icons, kind);
+            SetWeaponIcons(workbench, "gearIcons", icons, kind);
+            if (!EditorSceneManager.SaveScene(scene))
+                throw new System.InvalidOperationException($"Сцена не сохранена: {ScenePath}");
+            return log.ToString();
+        }
+        finally
+        {
+            EditorSceneManager.RestoreSceneManagerSetup(scenes);
+        }
+    }
+
+    static void SetWeaponIcons(SerializedObject screen, string field, Sprite[] icons, GearKind kind)
+    {
+        var list = screen.FindProperty(field);
+        list.arraySize = icons.Length;
+        int first = (int)kind * Gear.QualityCount;
+        for (int i = first; i < first + Gear.QualityCount; i++)
+            list.GetArrayElementAtIndex(i).objectReferenceValue = icons[i];
+        screen.ApplyModifiedPropertiesWithoutUndo();
+    }
+
     static void AddLayer(StringBuilder log)
     {
         var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
@@ -170,10 +210,10 @@ public static class SetupEquipment
         _ => (8f, -24f, false),
     };
 
-    static Sprite[] MakeIcons(StringBuilder log)
+    static Sprite[] MakeIcons(StringBuilder log, GearKind? onlyWeapon = null)
     {
         var active = EditorSceneManager.GetActiveScene();
-        if (active.isDirty)
+        if (active.isDirty || EditorApplication.isPlaying)
             throw new System.InvalidOperationException($"{active.path}: есть несохранённые изменения, иконки снимаются в пустой сцене");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         Directory.CreateDirectory(IconFolder);
@@ -185,9 +225,13 @@ public static class SetupEquipment
         Light(new Vector3(8f, 180f - 70f, 0f), 0.45f, new Color(0.8f, 0.9f, 1f));
         Light(new Vector3(18f, 15f, 0f), 0.9f, new Color(0.75f, 1f, 0.97f));
 
-        var character = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(VariantPath));
-        foreach (var r in character.GetComponentsInChildren<Renderer>(true))
-            r.enabled = false;
+        GameObject character = null;
+        if (!onlyWeapon.HasValue)
+        {
+            character = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(VariantPath));
+            foreach (var r in character.GetComponentsInChildren<Renderer>(true))
+                r.enabled = false;
+        }
 
         var camera = new GameObject("Icon Camera").AddComponent<Camera>();
         camera.orthographic = true;
@@ -207,7 +251,7 @@ public static class SetupEquipment
         var sprites = new Sprite[Gear.All.Length * Gear.QualityCount];
         var baked = new Mesh();
         var block = new MaterialPropertyBlock();
-        foreach (var kind in Gear.All)
+        foreach (var kind in onlyWeapon.HasValue ? new[] { onlyWeapon.Value } : Gear.All)
         {
             if (Gear.IsWeapon(kind))
             {
@@ -278,8 +322,8 @@ public static class SetupEquipment
         }
         Object.DestroyImmediate(baked);
         camera.targetTexture = null;
-        big.Release();
-        small.Release();
+        Object.DestroyImmediate(big);
+        Object.DestroyImmediate(small);
         return sprites;
     }
 

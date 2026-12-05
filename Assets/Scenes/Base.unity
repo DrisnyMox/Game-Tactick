@@ -4007,6 +4007,12 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 68663d2edd3147318dc66c3755977f79, type: 3}
   - {fileID: 21300000, guid: fb0bdc8a8c7442ac91b497008f625ffe, type: 3}
   - {fileID: 21300000, guid: 135d7f759e124d00ba8cc63dbd95b8ba, type: 3}
+  - {fileID: 21300000, guid: 14433ca4592e95243a8d6cd66f52beb3, type: 3}
+  - {fileID: 21300000, guid: 1305635b55cf4ae4085e490b18232df2, type: 3}
+  - {fileID: 21300000, guid: 964ffdc6646c203498325ad6f82e7929, type: 3}
+  - {fileID: 21300000, guid: faeb71d2078645a4fa62f5a9b9c67297, type: 3}
+  - {fileID: 21300000, guid: a58a5a14047e83b409d5736bfb4f99a4, type: 3}
+  - {fileID: 21300000, guid: 61b5ffe1dd396cd488732ec7e18e61a7, type: 3}
 --- !u!225 &337904364
 CanvasGroup:
   m_ObjectHideFlags: 0
@@ -22679,6 +22685,12 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 68663d2edd3147318dc66c3755977f79, type: 3}
   - {fileID: 21300000, guid: fb0bdc8a8c7442ac91b497008f625ffe, type: 3}
   - {fileID: 21300000, guid: 135d7f759e124d00ba8cc63dbd95b8ba, type: 3}
+  - {fileID: 21300000, guid: 14433ca4592e95243a8d6cd66f52beb3, type: 3}
+  - {fileID: 21300000, guid: 1305635b55cf4ae4085e490b18232df2, type: 3}
+  - {fileID: 21300000, guid: 964ffdc6646c203498325ad6f82e7929, type: 3}
+  - {fileID: 21300000, guid: faeb71d2078645a4fa62f5a9b9c67297, type: 3}
+  - {fileID: 21300000, guid: a58a5a14047e83b409d5736bfb4f99a4, type: 3}
+  - {fileID: 21300000, guid: 61b5ffe1dd396cd488732ec7e18e61a7, type: 3}
   supplyIcons:
   - {fileID: 0}
   - {fileID: 0}

@@ -13,7 +13,7 @@ public static class Gear
 {
     public const int SlotCount = 6;
     public const int QualityCount = 6;
-    public const int SetCount = 4;
+    public const int SetCount = (int)GearSet.BayPirates + 1;
 
     struct Info
     {
@@ -72,6 +72,9 @@ public static class Gear
                     "Снаряд летит дугой и взрывается от удара, вблизи задевает и стрелка." },
         new() { name = "Коралловое осадное орудие", slot = GearSlot.Weapon, set = GearSet.Atlantis,
             about = "Находка с Кораллового Кладбища. Короб на 45 выстрелов, тяжёлая отдача. Стрелок удерживает орудие за верхнюю ручку у бедра." },
+        new() { name = "Дробовик Пиратов Залива", slot = GearSlot.Weapon, set = GearSet.BayPirates,
+            about = "Полуавтоматический дробовик Пиратов Залива с барабаном на восемь выстрелов. " +
+                    "Один залп на нажатие спуска. Шесть дробин, урон быстро падает с расстоянием." },
     };
 
     public static readonly GearKind[] All = (GearKind[])System.Enum.GetValues(typeof(GearKind));
@@ -88,6 +91,7 @@ public static class Gear
         GearSet.Basic => "Базовый набор",
         GearSet.Nomads => "Островные Кочевники",
         GearSet.SunCult => "Культ Солнца",
+        GearSet.BayPirates => "Пираты Залива",
         _ => "Корпорация «Атлантис»",
     };
     /// <summary>Ствол: надевается в слот Weapon, в руки, а не на тело</summary>

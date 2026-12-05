@@ -42,11 +42,24 @@ public class SurvivorShooter : MonoBehaviour
     // Столько секунд после выстрела ствол сопровождает фактическую траекторию пули (включая небольшой разброс).
     const float ShotBarrelTrackTime = 0.09f;
     const float ShotTrackMaxAngle = 10f;
+    const float FirePressBuffer = 0.18f;
+    const float GoldenAngle = 2.399963f;
+    bool fireInput;
+    float firePressUntil = float.NegativeInfinity;
 
     /// <summary>Прицел зажат (ставит PlayerInput или ShooterBot)</summary>
     public bool AimInput { get; set; }
     /// <summary>Огонь зажат (ставит PlayerInput или ShooterBot)</summary>
-    public bool FireInput { get; set; }
+    public bool FireInput
+    {
+        get => fireInput;
+        set
+        {
+            if (value && !fireInput && !botControlled)
+                firePressUntil = Time.time + FirePressBuffer;
+            fireInput = value;
+        }
+    }
     /// <summary>Нажата перезарядка; Update сбрасывает, когда начнёт её</summary>
     public bool ReloadInput { get; set; }
     /// <summary>Куда целится бот (ставит ShooterBot)</summary>
@@ -198,9 +211,17 @@ public class SurvivorShooter : MonoBehaviour
 
     // Для ShooterHud
     internal float AimWeight => aimWeight;
-    internal float SpreadBloomDegrees => spreadBloom;
+    internal float CrosshairGapPixels(float heightScale)
+    {
+        float gap = crosshairGap * heightScale;
+        if (weapon.PelletsPerShot == 1)
+            return gap + spreadBloom * 12f * heightScale;
+        float cone = Mathf.Min(Mathf.Max(weapon.SpreadAngle, weapon.MaxSpreadAngle),
+            weapon.SpreadAngle + spreadBloom) * Mathf.Deg2Rad;
+        float projection = Screen.height * 0.5f / Mathf.Tan(Camera.main.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        return Mathf.Max(gap, projection * Mathf.Tan(cone));
+    }
     internal CharacterHealth AimedCharacter => aimedCharacter;
-    internal float CrosshairGap => crosshairGap;
     internal float CrosshairSize => crosshairSize;
     internal float CrosshairThickness => crosshairThickness;
     internal float MarkerTime => markerTime;
@@ -291,7 +312,12 @@ public class SurvivorShooter : MonoBehaviour
     {
         // Сбит с ног взрывом: компонент включён только ради HUD (OnGUI), кости ведёт рэгдолл, а потом подъём
         if (health.KnockedDown)
+        {
+            firePressUntil = float.NegativeInfinity;
             return;
+        }
+        if (LoopGui.ModalOpen || Time.timeScale == 0f)
+            firePressUntil = float.NegativeInfinity;
         bool fireHeld = FireInput;
         spreadBloom = Mathf.Max(0f, spreadBloom - weapon.SpreadRecovery * Time.deltaTime);
 
@@ -308,8 +334,9 @@ public class SurvivorShooter : MonoBehaviour
                 StartReload();
         }
 
-        aiming = (AimInput || fireHeld) && !Reloading;
-        float aimSpeed = fireHeld ? aimBlendSpeed * 2f : aimBlendSpeed;
+        bool wantsShot = weapon.SemiAutomatic && !botControlled ? Time.time <= firePressUntil : fireHeld;
+        aiming = (AimInput || fireHeld || wantsShot) && !Reloading;
+        float aimSpeed = fireHeld || wantsShot ? aimBlendSpeed * 2f : aimBlendSpeed;
         aimWeight = Mathf.MoveTowards(aimWeight, aiming ? 1f : 0f, aimSpeed * Time.deltaTime);
 
         if (aiming)
@@ -338,8 +365,9 @@ public class SurvivorShooter : MonoBehaviour
         animator.SetFloat(AimYId, aimMove.y);
 
         // Огонь только после полного доведения ствола к плечу/прицелу, чтобы первый выстрел не уходил вбок.
-        if (fireHeld && aimWeight >= 0.99f && Time.time >= nextShotTime && !Reloading)
+        if (wantsShot && aimWeight >= 0.99f && Time.time >= nextShotTime && !Reloading)
         {
+            firePressUntil = float.NegativeInfinity;
             nextShotTime = Time.time + weapon.FireInterval;
             if (ammo > 0)
                 Shoot();
@@ -450,6 +478,7 @@ public class SurvivorShooter : MonoBehaviour
         kickEuler = Vector3.zero;
         headKick = armKick = default;
         spreadBloom = 0f;
+        firePressUntil = float.NegativeInfinity;
         lastShotTime = float.NegativeInfinity;
     }
 
@@ -569,9 +598,14 @@ public class SurvivorShooter : MonoBehaviour
             PlaceAtHip(look, aimGoal, kickEuler.z, 1f - shotTrack);
         else if (aimWeight > 0f)
             AlignBarrelAroundGrip(aimGoal, look, kickEuler.z, aimWeight);
-        // Продольный откат назад строго вдоль оси дула даёт сочный удар в плечо/бедро без увода линии ствола.
-        if (armKick.Offset.z != 0f)
-            weapon.transform.position -= weapon.Muzzle.forward * (0.015f * armKick.Offset.z);
+        // Пружина рук управляет подъёмом и продольным откатом модели перед постановкой кистей через IK.
+        float kick = armKick.Offset.z;
+        if (kick != 0f)
+        {
+            if (weapon.BarrelKickPitch != 0f)
+                weapon.transform.RotateAround(weapon.RightHandGrip.position, transform.right, -weapon.BarrelKickPitch * kick);
+            weapon.transform.position -= weapon.Muzzle.forward * (weapon.BarrelKickTravel * kick);
+        }
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
         TwoBoneIK.Solve(rightUpperArm, rightLowerArm, rightHand, weapon.RightHandGrip.position, 1f);
         var rightGripRotation = weapon.RightHandGrip.rotation;
@@ -593,7 +627,7 @@ public class SurvivorShooter : MonoBehaviour
             // Точка leftHandIK хранит и поворот кисти: ладонь снизу, пальцы обхватывают цевьё
             leftHand.rotation = Quaternion.Slerp(leftHand.rotation, weapon.LeftHandGrip.rotation, gripWeight);
         }
-        weapon.StartPendingTracer();
+        weapon.PlayPendingShotVisuals();
     }
 
     // Доворот вокруг линии плечо–запястье меняет плоскость сгиба, сохраняя кисть на рукояти.
@@ -670,6 +704,7 @@ public class SurvivorShooter : MonoBehaviour
 
     void StartReload()
     {
+        firePressUntil = float.NegativeInfinity;
         reloadEndTime = Time.time + weapon.ReloadTime;
         animator.SetTrigger(ReloadId);
         weapon.PlayReload();
@@ -709,11 +744,18 @@ public class SurvivorShooter : MonoBehaviour
         var origin = AimOrigin();
         float maxTotal = Mathf.Max(weapon.SpreadAngle, weapon.MaxSpreadAngle);
         float spread = Mathf.Min(maxTotal, weapon.SpreadAngle + spreadBloom);
-        var direction = ApplySpread(AimDirection(), spread);
+        var direction = AimDirection();
         spreadBloom = Mathf.Min(Mathf.Max(0f, maxTotal - weapon.SpreadAngle), spreadBloom + weapon.SpreadBloomPerShot);
+        lastShotTime = Time.time;
+        if (weapon.PelletsPerShot > 1 && weapon.Projectile == null)
+        {
+            ShootPellets(origin, direction, spread);
+            return;
+        }
+
+        direction = ApplySpread(direction, spread);
         bool hasHit = Raycast(origin, direction, weapon.Range, out var hit);
         Vector3 target = hasHit ? hit.point : origin + direction * weapon.Range;
-        lastShotTime = Time.time;
         if (weapon.Projectile != null)
         {
             lastShotEnd = target;
@@ -735,26 +777,173 @@ public class SurvivorShooter : MonoBehaviour
         if (!hasHit)
             return;
 
-        // Объект может сам ответить на попадание (арена выбивает воксели, и след висел бы в воздухе).
-        // Вид поверхности спрашивается до OnShot: после него вокселя в точке уже нет
-        float hitDistance = Vector3.Distance(muzzle, hit.point);
         var shootable = hit.collider.GetComponentInParent<IShootable>();
-        PlayImpact(shootable != null ? shootable.SurfaceAt(hit) : HitSurface.Default, hit, hitDistance);
+        float distance = Vector3.Distance(muzzle, hit.point);
+        PlayImpact(shootable?.SurfaceAt(hit) ?? HitSurface.Default, hit, distance);
+        ShowShotFeedback(ApplyBulletHit(hit, shootable, toTarget.normalized, distance, true));
+    }
 
+    void ShootPellets(Vector3 origin, Vector3 aim, float spread)
+    {
+        var muzzle = weapon.Muzzle.position;
+        var grip = weapon.RightHandGrip.position;
+        var barrel = muzzle - grip;
+        // Если модель упёрлась в укрытие, лучи начинаются до него, а видимый след из-за стены не появляется.
+        bool barrelBlocked = Raycast(grip, barrel.normalized, barrel.magnitude, out _);
+        var start = barrelBlocked ? grip : muzzle;
+        var target = Raycast(origin, aim, weapon.Range, out var aimed) ? aimed.point : origin + aim * weapon.Range;
+        var axis = (target - start).normalized;
+        if (Vector3.Dot(axis, aim) <= 0f)
+            axis = aim;
+
+        var right = Vector3.Cross(Mathf.Abs(axis.y) < 0.99f ? Vector3.up : Vector3.right, axis).normalized;
+        var up = Vector3.Cross(axis, right);
+        float radius = Mathf.Tan(spread * Mathf.Deg2Rad);
+        float rotation = Random.Range(0f, 2f * Mathf.PI);
+        int count = weapon.PelletsPerShot;
+        var feedback = HitFeedback.None;
+        int impactIndex = -1;
+        int staticSand = 0;
+        bool pickedEnemy = false;
+
+        using var hitLease = UnityEngine.Pool.ListPool<(RaycastHit hit, Vector3 direction, IShootable shootable)>.Get(out var hits);
+        using var terrainLease = UnityEngine.Pool.ListPool<(VoxelArenaShootable arena, RaycastHit hit)>.Get(out var terrain);
+        // Центр и равномерно заполненный диск со случайным поворотом. Все лучи идут до разрушения укрытия.
+        for (int i = 0; i < count; i++)
+        {
+            float angle = rotation + i * GoldenAngle;
+            float r = radius * Mathf.Sqrt(i / (count - 1f));
+            var direction = (axis + r * (right * Mathf.Cos(angle) + up * Mathf.Sin(angle))).normalized;
+            bool hasHit = Raycast(start, direction, weapon.Range, out var hit);
+            Vector3 end = hasHit ? hit.point : start + direction * weapon.Range;
+            if (i == 0)
+                lastShotEnd = end;
+            if (!barrelBlocked)
+                weapon.RecordBullet(end, i);
+            if (!hasHit)
+                continue;
+
+            var shootable = hit.collider.GetComponentInParent<IShootable>();
+            bool enemy = shootable is CharacterHealth victim && !victim.IsDead && victim.Team != health.Team;
+            if (impactIndex < 0 || (enemy && !pickedEnemy))
+            {
+                impactIndex = hits.Count;
+                pickedEnemy = enemy;
+            }
+            if (shootable == null && CharacterFootsteps.TryResolveStaticSurface(hit.collider, out var surface) &&
+                surface == FootstepSurface.Sand)
+                staticSand |= 1 << hits.Count;
+            hits.Add((hit, direction, shootable));
+        }
+
+        int visibleHits = 0;
+        if (impactIndex >= 0)
+        {
+            var (hit, _, shootable) = hits[impactIndex];
+            bool sand = (staticSand & (1 << impactIndex)) != 0;
+            PlayImpact(shootable?.SurfaceAt(hit) ?? HitSurface.Default, hit, Vector3.Distance(start, hit.point),
+                visualScale: sand ? 1.16f : 1f, sandVisual: sand);
+            visibleHits = PickPelletImpactDetails(hits, impactIndex, start, staticSand);
+        }
+
+        for (int i = 0; i < hits.Count; i++)
+        {
+            var (hit, direction, shootable) = hits[i];
+            var collider = hit.collider;
+            if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy)
+                continue;
+            if (shootable is VoxelArenaShootable arena)
+                terrain.Add((arena, hit));
+            else if (shootable is not CharacterHealth { IsDead: true })
+                feedback |= ApplyBulletHit(hit, shootable, direction, Vector3.Distance(start, hit.point),
+                    (visibleHits & ~staticSand & (1 << i)) != 0);
+        }
+
+        if (terrain.Count != 0)
+        {
+            using var volleyLease = UnityEngine.Pool.ListPool<RaycastHit>.Get(out var volley);
+            for (int i = 0; i < terrain.Count; i++)
+            {
+                var (arena, hit) = terrain[i];
+                if (arena == null)
+                    continue;
+                volley.Clear();
+                volley.Add(hit);
+                for (int j = i + 1; j < terrain.Count; j++)
+                {
+                    if (terrain[j].arena != arena)
+                        continue;
+                    volley.Add(terrain[j].hit);
+                    terrain[j] = default;
+                }
+                arena.OnPelletHits(volley, axis, health, weapon.CraterRadiusInVoxels, weapon.HitImpulse);
+            }
+        }
+        ShowShotFeedback(feedback);
+    }
+
+    int PickPelletImpactDetails(List<(RaycastHit hit, Vector3 direction, IShootable shootable)> hits,
+        int primary, Vector3 origin, int staticSand)
+    {
+        int picked = 1 << primary;
+        // Разнесённые попадания читаются отдельными точками, близкие складываются в одно облачко.
+        const float MinSpacingSquared = 0.115f * 0.115f;
+        for (int detail = 0; detail < 4; detail++)
+        {
+            int best = -1;
+            float bestSeparation = MinSpacingSquared;
+            for (int i = 0; i < hits.Count; i++)
+            {
+                if ((picked & (1 << i)) != 0)
+                    continue;
+                float nearest = float.PositiveInfinity;
+                for (int j = 0; j < hits.Count; j++)
+                    if ((picked & (1 << j)) != 0)
+                        nearest = Mathf.Min(nearest, (hits[i].hit.point - hits[j].hit.point).sqrMagnitude);
+                if (nearest <= bestSeparation)
+                    continue;
+                best = i;
+                bestSeparation = nearest;
+            }
+            if (best < 0)
+                break;
+            picked |= 1 << best;
+            var (hit, _, shootable) = hits[best];
+            bool sand = (staticSand & (1 << best)) != 0;
+            PlayImpact(shootable?.SurfaceAt(hit) ?? HitSurface.Default, hit, Vector3.Distance(origin, hit.point),
+                visualScale: sand ? 0.78f : 0.59f, playSound: false, sandVisual: sand);
+        }
+        return picked;
+    }
+
+    [System.Flags]
+    enum HitFeedback { None = 0, Body = 1, Head = 2, Kill = 4 }
+
+    HitFeedback ApplyBulletHit(RaycastHit hit, IShootable shootable, Vector3 direction, float distance, bool showDecal)
+    {
         var victim = shootable as CharacterHealth;
         bool enemyHit = victim != null && victim.Team != health.Team && !victim.IsDead;
         var impactBody = hit.rigidbody;
-        bool leaveDecal = shootable == null || shootable.OnShot(hit, toTarget.normalized, weapon.DamageAt(hitDistance), health, weapon.CraterRadiusInVoxels, weapon.HitImpulse);
-        if (enemyHit && !botControlled)
-            ShowHitMarker(victim.IsHead(hit.collider), victim.IsDead);
-        if (leaveDecal)
+        bool leaveDecal = shootable == null || shootable.OnShot(hit, direction, weapon.DamageAt(distance), health, weapon.CraterRadiusInVoxels, weapon.HitImpulse);
+        if (leaveDecal && showDecal)
         {
             var decal = Instantiate(decalPrefab, hit.point + hit.normal * 0.01f, Quaternion.LookRotation(-hit.normal), hit.collider.transform);
             Destroy(decal, decalLifetime);
         }
 
         if (shootable is not VoxelFragment && impactBody != null && impactBody.gameObject.activeInHierarchy)
-            impactBody.AddForceAtPosition(toTarget.normalized * weapon.HitImpulse, hit.point, ForceMode.Impulse);
+            impactBody.AddForceAtPosition(direction * weapon.HitImpulse, hit.point, ForceMode.Impulse);
+
+        if (!enemyHit || botControlled)
+            return HitFeedback.None;
+        var feedback = victim.IsHead(hit.collider) ? HitFeedback.Head : HitFeedback.Body;
+        return victim.IsDead ? feedback | HitFeedback.Kill : feedback;
+    }
+
+    void ShowShotFeedback(HitFeedback feedback)
+    {
+        if (feedback != HitFeedback.None)
+            ShowHitMarker((feedback & HitFeedback.Head) != 0, (feedback & HitFeedback.Kill) != 0);
     }
 
     static Vector3 ApplySpread(Vector3 direction, float angleDegrees)
@@ -779,7 +968,8 @@ public class SurvivorShooter : MonoBehaviour
         projectile.Launch(health, velocity, ownColliders);
     }
 
-    void PlayImpact(HitSurface surface, RaycastHit hit, float distance)
+    void PlayImpact(HitSurface surface, RaycastHit hit, float distance,
+        float visualScale = 1f, bool playSound = true, bool sandVisual = false)
     {
         int index = ImpactIndex(surface);
         if (index < 0)
@@ -790,8 +980,12 @@ public class SurvivorShooter : MonoBehaviour
             return;
         ref var entry = ref impacts[index];
 
-        var effect = Instantiate(entry.Effect, hit.point, Quaternion.LookRotation(hit.normal));
-        if (!Mathf.Approximately(entry.Scale, 1f))
+        // Обычный песок базы не является IShootable. Используем эффект земли, звук остаётся из исходной записи.
+        int sandIndex = sandVisual ? ImpactIndex(HitSurface.Sand) : -1;
+        ref var visual = ref impacts[sandIndex >= 0 ? sandIndex : index];
+        var effect = Instantiate(visual.Effect, hit.point, Quaternion.LookRotation(hit.normal));
+        float scale = visual.Scale * visualScale;
+        if (!Mathf.Approximately(scale, 1f))
         {
             // У частиц Invector режим Shape: масштаб объекта меняет только область вылета, а не размер частиц
             effect.GetComponentsInChildren(EffectParticles);
@@ -800,9 +994,9 @@ public class SurvivorShooter : MonoBehaviour
                 var main = particles.main;
                 main.scalingMode = ParticleSystemScalingMode.Hierarchy;
             }
-            effect.transform.localScale *= entry.Scale;
+            effect.transform.localScale *= scale;
         }
-        var clip = entry.NextSound();
+        var clip = playSound ? entry.NextSound() : null;
         float lifetime = impactLifetime;
         if (clip != null)
         {

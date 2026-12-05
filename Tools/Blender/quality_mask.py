@@ -100,6 +100,10 @@ PARTS = {
     'SunLauncher': dict(light=0.45, chroma=0.07, folder='Assets/Weapons/',
                         texture='SunLauncher_Textures/texture_pbr_20260108.jpeg',
                         keep=boxes((0.29, 0.42, 0.0, 0.19), (-0.34, -0.24, 0.06, 0.17), (0.60, 0.66, 0.15, 0.40))),
+    # Дробовик: серые накладки пистолетной рукояти и затыльник приклада.
+    'PirateShotgun': dict(light=0.23, chroma=0.09, folder='Assets/Weapons/',
+                         texture='PirateShotgun_Textures/texture_pbr_20260108.jpeg',
+                         keep=boxes((-0.397, -0.246, 0.028, 0.174), (-0.613, -0.565, 0.087, 0.310))),
 }
 SOFT = 0.06
 GUTTER = 8
