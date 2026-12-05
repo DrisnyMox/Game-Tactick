@@ -221,7 +221,7 @@ public static class SetupPirateShotgun
             settings.FindProperty("pelletsPerShot").intValue = 6;
             foreach (var (field, value) in new (string, float)[]
             {
-                ("fireInterval", 0.60f), ("reloadTime", 2.8f), ("range", 40f),
+                ("fireInterval", 0.30f), ("reloadTime", 2.8f), ("range", 40f),
                 ("damage", 16f), ("falloffStart", 7f), ("falloffEnd", 26f), ("farDamageShare", 0.25f),
                 ("hitImpulse", 1.1f), ("craterRadiusInVoxels", 0.85f),
                 ("spreadAngle", 3.6f), ("spreadBloomPerShot", 0f), ("maxSpreadAngle", 3.6f),
@@ -254,7 +254,7 @@ public static class SetupPirateShotgun
         settings.FindProperty("firePitchJitter").floatValue = 0.025f;
         settings.FindProperty("fireTailClip").objectReferenceValue = null;
         settings.FindProperty("shellParticles").objectReferenceValue = null;
-        settings.FindProperty("semiAutomatic").boolValue = true;
+        settings.FindProperty("semiAutomatic").boolValue = false;
         settings.FindProperty("muzzleStyle").enumValueIndex = (int)ShooterWeapon.MuzzleStyle.Shotgun;
         settings.FindProperty("muzzleFlashSet").objectReferenceValue = Load<MuzzleFlashSet>(Folder + "MuzzleFlashes/" + Name + ".asset");
         settings.FindProperty("tracerMaterial").objectReferenceValue = Load<Material>(Folder + "BulletTracer.mat");

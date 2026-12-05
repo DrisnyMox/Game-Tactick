@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
@@ -10,21 +12,46 @@ public static class BuildPirateShotgunEffects
 {
     const string FlashFolder = "Assets/Weapons/MuzzleFlashes/";
     const string SoundFolder = "Assets/Audio/Generated/";
-    const string Source = "Assets/ThirdParty/Invector/Shooter/Audio/Weapons/Rifle@";
+    const string CrackSource = "Assets/ThirdParty/Invector/Shooter/Audio/Weapons/Rifle@Fire.wav";
+    const string ReloadSource = "Assets/ThirdParty/Invector/Shooter/Audio/Weapons/Rifle@Reload.wav";
     const int Rate = 44100;
+    const int ShotSourceRate = 48000;
     const int Tile = 128;
     const int Columns = 5;
     const int Rows = 4;
 
     public static string Main()
     {
-        var crack = ReadPcm(Source + "Fire.wav");
-        var action = ReadPcm(Source + "Reload.wav");
-        for (int i = 0; i < 3; i++)
-            WriteWave($"{SoundFolder}PirateShotgunFire_{i + 1}.wav", Shot(crack, i), 0.89f);
+        var action = ReadPcm(File.OpenRead(ReloadSource), ReloadSource, Rate);
         WriteWave(SoundFolder + "PirateShotgunReload.wav", Reload(action), 0.66f);
         UpdateFlashAssets();
-        return "PirateShotgun: 3 выстрела, перезарядка и 2 анимации вспышки";
+        return "PirateShotgun: перезарядка и 2 анимации вспышки";
+    }
+
+    // Отдельная сборка выстрелов из переданного ZIP: пять записей PCM 16-bit, 48 кГц.
+    public static string UpdateShotSounds(string archivePath)
+    {
+        using var file = File.OpenRead(archivePath);
+        using var archive = new ZipArchive(file, ZipArchiveMode.Read);
+        var entries = archive.Entries
+            .Where(entry => entry.Name.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(entry => entry.Name, StringComparer.Ordinal)
+            .ToArray();
+        if (entries.Length != 5)
+            throw new InvalidDataException($"В архиве должно быть пять записей выстрелов: {archivePath}");
+
+        var takes = entries.Select(ReadShotTake).ToArray();
+        // Штатная запись добавляет только высокочастотный фронт. Напор и раскат остаются из дублей дробовика.
+        var crack = BandPass(ReadPcm(File.OpenRead(CrackSource), CrackSource, Rate), 1550f, 15200f, Rate);
+        var shots = new[]
+        {
+            Shot(crack, takes[1], takes[4], takes[3], 0.92f, 0.88f),
+            Shot(crack, takes[2], takes[0], takes[4], 0.97f, 0.92f),
+            Shot(crack, takes[3], takes[2], takes[0], 0.88f, 0.85f),
+        };
+        for (int i = 0; i < shots.Length; i++)
+            WriteWave($"{SoundFolder}PirateShotgunFire_{i + 1}.wav", shots[i], 0.89f);
+        return "PirateShotgun: 3 варианта выстрела из 5 записей";
     }
 
     public static string UpdateFlashAssets()
@@ -106,30 +133,120 @@ public static class BuildPirateShotgunEffects
         };
     }
 
-    static float[] Shot(float[] crack, int variant)
+    readonly struct ShotTake
     {
-        var signal = new float[Samples(0.43f)];
-        var random = new System.Random(917 + variant * 37);
-        float low = 0f, body = 0f, filteredNoise = 0f, haze = 0f;
-        float pitch = 0.80f + 0.045f * variant;
-        float bodyHz = 85f + variant * 6f;
+        public readonly int start;
+        public readonly float[] blast;
+        public readonly float[] pressure;
+        public readonly float[] reflections;
+        public readonly float[] roll;
+
+        public ShotTake(int start, float[] blast, float[] pressure, float[] reflections, float[] roll)
+        {
+            this.start = start;
+            this.blast = blast;
+            this.pressure = pressure;
+            this.reflections = reflections;
+            this.roll = roll;
+        }
+    }
+
+    static ShotTake ReadShotTake(ZipArchiveEntry entry)
+    {
+        using var stream = entry.Open();
+        using var wave = new MemoryStream();
+        stream.CopyTo(wave);
+        wave.Position = 0;
+        var mono = ReadPcm(wave, entry.FullName, ShotSourceRate);
+        int start = FindShotStart(BandPass(mono, 520f, 9500f), entry.FullName);
+        var blast = BandPass(mono, 110f, 4900f);
+        var pressure = BandPass(mono, 48f, 270f);
+        var reflections = BandPass(mono, 140f, 4300f);
+        var roll = BandPass(mono, 82f, 1250f);
+        return new ShotTake(start, blast, pressure, reflections, roll);
+    }
+
+    static int FindShotStart(float[] attack, string name)
+    {
+        // Два последовательных окна отсекают одиночные щелчки в фоне перед выстрелом.
+        const int window = ShotSourceRate / 500;
+        var energy = new float[attack.Length / window];
+        for (int i = 0; i < energy.Length; i++)
+        {
+            for (int j = 0; j < window; j++)
+            {
+                float sample = attack[i * window + j];
+                energy[i] += sample * sample;
+            }
+        }
+        float peak = energy.Length == 0 ? 0f : energy.Max();
+        float threshold = peak * 0.12f;
+        if (peak > 0f)
+            for (int i = 0; i < energy.Length - 1; i++)
+                if (energy[i] >= threshold && energy[i + 1] >= threshold)
+                    return Mathf.Max(0, i * window - ShotSourceRate / 1000);
+        throw new InvalidDataException($"Не найдено начало выстрела: {name}");
+    }
+
+    static float[] BandPass(float[] source, float low, float high, int sampleRate = ShotSourceRate)
+    {
+        var band = (float[])source.Clone();
+        ApplyButterworth(band, low, true, sampleRate);
+        ApplyButterworth(band, high, false, sampleRate);
+        return band;
+    }
+
+    static void ApplyButterworth(float[] signal, float cutoff, bool highPass, int sampleRate)
+    {
+        float w = 2f * Mathf.PI * cutoff / sampleRate;
+        float cos = Mathf.Cos(w);
+        float alpha = Mathf.Sin(w) * 0.70710678f;
+        float scale = 1f / (1f + alpha);
+        float b0 = (highPass ? 1f + cos : 1f - cos) * 0.5f * scale;
+        float b1 = (highPass ? -2f : 2f) * b0;
+        float a1 = -2f * cos * scale;
+        float a2 = (1f - alpha) * scale;
+        float s1 = 0f, s2 = 0f;
+        for (int i = 0; i < signal.Length; i++)
+        {
+            float sample = signal[i];
+            float output = b0 * sample + s1;
+            s1 = b1 * sample - a1 * output + s2;
+            s2 = b0 * sample - a2 * output;
+            signal[i] = output;
+        }
+    }
+
+    static float[] Shot(float[] crack, ShotTake blastTake, ShotTake pressureTake, ShotTake tailTake, float crackPitch, float blastPitch)
+    {
+        // При интервале 0,30 с и разбросе высоты 2,5% играют не более двух клипов на ствол.
+        var signal = new float[Samples(0.570f)];
         for (int i = 0; i < signal.Length; i++)
         {
             float t = i / (float)Rate;
-            float white = (float)random.NextDouble() * 2f - 1f;
-            float take = At(crack, i * pitch);
-            low += 0.17f * (take - low);
-            body += 0.053f * (take - body);
-            filteredNoise += 0.16f * (white - filteredNoise);
-            haze += 0.031f * (filteredNoise - haze);
-            float snap = (0.38f * take + 0.54f * low + 0.38f * body) * Mathf.Exp(-t / 0.071f);
-            float thump = Mathf.Sin(2f * Mathf.PI * (bodyHz * t - 32f * t * t))
-                        * (1f - Mathf.Exp(-t / 0.0022f)) * Mathf.Exp(-t / 0.032f);
-            float grit = (filteredNoise - haze) * (1f - Mathf.Exp(-t / 0.006f)) * Mathf.Exp(-t / 0.059f);
-            float tail = haze * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.04f) * 19f)) * Mathf.Exp(-t / 0.087f);
-            signal[i] = snap + 0.37f * thump + 0.23f * grit + 0.22f * tail;
+            float front = At(crack, i * crackPitch) * Mathf.Exp(-Mathf.Max(0f, t - 0.009f) / 0.022f);
+            float blastPosition = blastTake.start + (0.006f + t * blastPitch) * ShotSourceRate;
+            float blast = At(blastTake.blast, blastPosition) * (1f - Mathf.Exp(-t / 0.0015f))
+                        * Mathf.Exp(-Mathf.Max(0f, t - 0.012f) / 0.047f);
+            float pressurePosition = pressureTake.start + t * ShotSourceRate * (blastPitch * 0.93f);
+            float pressure = At(pressureTake.pressure, pressurePosition) * Mathf.Exp(-t / 0.038f);
+            float early = 0.39f * Reflection(tailTake.reflections, tailTake.start, t - 0.030f, 0.069f, 0.86f, 0.064f)
+                        + 0.23f * Reflection(blastTake.reflections, blastTake.start, t - 0.061f, 0.119f, 0.93f, 0.083f);
+            float roll = 0.46f * Reflection(tailTake.roll, tailTake.start, t - 0.101f, 0.098f, 0.74f, 0.135f)
+                       + 0.32f * Reflection(pressureTake.roll, pressureTake.start, t - 0.169f, 0.077f, 0.83f, 0.121f);
+            // Сглаживаем только пики прямого хлопка, чтобы один отсчёт не задавал громкость всего выстрела.
+            float report = 1.26f * front + 1.04f * blast + 1.73f * pressure;
+            signal[i] = 0.84f * (float)Math.Tanh(2.05f * report) + early + roll;
         }
         return signal;
+    }
+
+    static float Reflection(float[] band, int start, float t, float from, float pitch, float decay)
+    {
+        if (t < 0f)
+            return 0f;
+        float envelope = (1f - Mathf.Exp(-t / (0.2f * decay))) * Mathf.Exp(-t / decay);
+        return envelope * At(band, start + (from + t * pitch) * ShotSourceRate);
     }
 
     static float[] Reload(float[] action)
@@ -163,9 +280,9 @@ public static class BuildPirateShotgunEffects
 
     static int Samples(float seconds) => Mathf.RoundToInt(seconds * Rate);
 
-    static float[] ReadPcm(string path)
+    static float[] ReadPcm(Stream stream, string path, int expectedRate)
     {
-        using var reader = new BinaryReader(File.OpenRead(path), Encoding.ASCII);
+        using var reader = new BinaryReader(stream, Encoding.ASCII);
         if (new string(reader.ReadChars(4)) != "RIFF")
             throw new InvalidDataException(path);
         reader.ReadUInt32();
@@ -178,19 +295,25 @@ public static class BuildPirateShotgunEffects
             string chunk = new string(reader.ReadChars(4));
             int size = reader.ReadInt32();
             long end = reader.BaseStream.Position + size + (size & 1);
+            if (size < 0 || end > reader.BaseStream.Length)
+                throw new InvalidDataException($"Повреждён блок {chunk}: {path}");
             if (chunk == "fmt ")
             {
+                if (size < 16)
+                    throw new InvalidDataException($"Повреждён формат WAV: {path}");
                 int format = reader.ReadUInt16();
                 channels = reader.ReadUInt16();
                 int rate = reader.ReadInt32();
                 reader.ReadInt32();
                 reader.ReadUInt16();
                 int bits = reader.ReadUInt16();
-                if (format != 1 || channels < 1 || rate != Rate || bits != 16)
-                    throw new InvalidDataException($"Нужен PCM 16-bit {Rate} Гц: {path}");
+                if (format != 1 || channels < 1 || rate != expectedRate || bits != 16)
+                    throw new InvalidDataException($"Нужен PCM 16-bit {expectedRate} Гц: {path}");
             }
             else if (chunk == "data" && channels > 0)
             {
+                if (size == 0 || size % (2 * channels) != 0)
+                    throw new InvalidDataException($"Повреждены отсчёты WAV: {path}");
                 var mono = new float[size / (2 * channels)];
                 for (int i = 0; i < mono.Length; i++)
                 {
@@ -208,9 +331,14 @@ public static class BuildPirateShotgunEffects
 
     static void WriteWave(string path, float[] samples, float level)
     {
+        int attackRamp = Samples(0.0004f);
+        int endFade = Samples(0.014f);
+        float EdgeGain(int index) => Mathf.Clamp01(index / (float)attackRamp)
+                                  * Mathf.Clamp01((samples.Length - 1 - index) / (float)endFade);
+
         float peak = 0f;
-        foreach (float sample in samples)
-            peak = Mathf.Max(peak, Mathf.Abs(sample));
+        for (int i = 0; i < samples.Length; i++)
+            peak = Mathf.Max(peak, Mathf.Abs(samples[i]) * EdgeGain(i));
         if (peak <= 0f)
             throw new InvalidDataException($"Пустой звук: {path}");
         using (var writer = new BinaryWriter(File.Create(path), Encoding.ASCII))
@@ -229,11 +357,7 @@ public static class BuildPirateShotgunEffects
             writer.Write(Encoding.ASCII.GetBytes("data"));
             writer.Write(bytes);
             for (int i = 0; i < samples.Length; i++)
-            {
-                float ramp = Mathf.Clamp01(i / (float)Samples(0.0004f));
-                float fade = Mathf.Clamp01((samples.Length - 1 - i) / (float)Samples(0.014f));
-                writer.Write((short)Mathf.RoundToInt(short.MaxValue * level * samples[i] * ramp * fade / peak));
-            }
+                writer.Write((short)Mathf.RoundToInt(short.MaxValue * level * samples[i] * EdgeGain(i) / peak));
         }
         AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
     }
