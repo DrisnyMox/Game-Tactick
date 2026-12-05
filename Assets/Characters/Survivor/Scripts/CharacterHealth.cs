@@ -39,8 +39,8 @@ public class CharacterHealth : MonoBehaviour, IShootable
     [Tooltip("Толчок кости, в которую попала смертельная пуля")]
     [SerializeField] float deathImpulse = 8f;
 
-    [Header("Взрыв и подъём")]
-    [Tooltip("Сбитый взрывом лежит не меньше стольких секунд")]
+    [Header("Рэгдолл и подъём")]
+    [Tooltip("Сбитый с ног лежит не меньше стольких секунд")]
     [SerializeField] float minKnockTime = 1.5f;
     [Tooltip("И не дольше: тело застряло и дрожит — всё равно встаёт")]
     [SerializeField] float maxKnockTime = 6f;
@@ -92,7 +92,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
     public float Health { get; private set; }
     public float MaxHealth => maxHealth;
     public bool IsDead => Health <= 0f;
-    /// <summary>Сбит с ног взрывом и ещё не встал: лежит рэгдоллом или поднимается</summary>
+    /// <summary>Сбит с ног и ещё не встал: лежит рэгдоллом или поднимается</summary>
     public bool KnockedDown => pose != Pose.Standing;
     /// <summary>Время последнего попадания (Time.time): по нему экран вспыхивает красным</summary>
     public float LastHitTime { get; private set; } = float.NegativeInfinity;
@@ -144,7 +144,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
         impacts = new RagdollImpact[bones.Length];
         for (int i = 0; i < bones.Length; i++)
         {
-            // Отброшенное взрывом тело летит быстро, а стены арены в один воксель (0,23 м) тонкие:
+            // Отброшенное тело летит быстро, а стены арены в один воксель (0,23 м) тонкие:
             // без непрерывной проверки кость проскакивает их за шаг физики
             bones[i].collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             impacts[i] = bones[i].gameObject.AddComponent<RagdollImpact>();
@@ -226,6 +226,18 @@ public class CharacterHealth : MonoBehaviour, IShootable
         // Всё тело получает одну скорость, по расстоянию до груди. Толчок каждой кости по её расстоянию до центра
         // давал ближним костям заметно больше скорости, и на сильном взрыве суставы рэгдолла растягивало
         var velocity = (Chest.position - (center - Vector3.up * knockLift)).normalized * (knockSpeed * falloff);
+        AddRagdollVelocity(velocity);
+    }
+
+    internal void ApplyShotKnockback(Vector3 velocity)
+    {
+        if (!IsDead)
+            KnockDown();
+        AddRagdollVelocity(velocity);
+    }
+
+    void AddRagdollVelocity(Vector3 velocity)
+    {
         foreach (var bone in bones)
             bone.AddForce(velocity, ForceMode.VelocityChange);
     }

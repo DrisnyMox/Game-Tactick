@@ -222,8 +222,11 @@ public static class SetupPirateShotgun
             foreach (var (field, value) in new (string, float)[]
             {
                 ("fireInterval", 0.30f), ("reloadTime", 2.8f), ("range", 40f),
-                ("damage", 16f), ("falloffStart", 7f), ("falloffEnd", 26f), ("farDamageShare", 0.25f),
-                ("hitImpulse", 1.1f), ("craterRadiusInVoxels", 0.85f),
+                ("damage", 16.666668f), // Шесть попаданий снимают 100 HP с учётом округления float.
+                ("falloffStart", 7f), ("falloffEnd", 26f), ("farDamageShare", 0.25f),
+                ("hitImpulse", 1.1f), ("pelletKnockbackRange", 7f), ("pelletKnockbackSpeed", 16f),
+                ("pelletFragmentImpulse", 14f), ("craterRadiusInVoxels", 0.85f),
+                ("pelletCraterRadiusBonus", 1.5f), ("pelletCraterBoostRange", 7f),
                 ("spreadAngle", 3.6f), ("spreadBloomPerShot", 0f), ("maxSpreadAngle", 3.6f),
                 ("recoilPitch", 1.35f), ("recoilYaw", 0.32f), ("kickAngle", 4.6f),
                 ("aimMoveSpeed", 2.0f), ("moveSpeedScale", 0.97f),

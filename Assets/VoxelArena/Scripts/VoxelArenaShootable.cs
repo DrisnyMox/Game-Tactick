@@ -55,12 +55,13 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
         _ => HitSurface.Default,
     };
 
-    internal void OnPelletHits(System.Collections.Generic.IReadOnlyList<RaycastHit> hits, Vector3 direction,
-        CharacterHealth attacker, float shotRadius, float hitImpulse)
+    internal void OnPelletHits(System.Collections.Generic.IReadOnlyList<(RaycastHit hit, float radius)> hits,
+        Vector3 direction, CharacterHealth attacker, float hitImpulse)
     {
+        var (firstHit, firstRadius) = hits[0];
         if (hits.Count == 1)
         {
-            OnShot(hits[0], direction, 0f, attacker, shotRadius, hitImpulse);
+            OnShot(firstHit, direction, 0f, attacker, firstRadius, hitImpulse);
             return;
         }
 
@@ -68,13 +69,13 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
         using var lease = UnityEngine.Pool.ListPool<VoxelFragment>.Get(out var struckPieces);
         try
         {
-            arena.ExcavatePelletHits(hits, shotRadius, struckPieces);
+            arena.ExcavatePelletHits(hits, struckPieces);
         }
         finally
         {
             miner = null;
         }
-        VoxelFragment.PushNearest(struckPieces, hits[0].point, direction * hitImpulse);
+        VoxelFragment.PushNearest(struckPieces, firstHit.point, direction * hitImpulse);
     }
 
     public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f)

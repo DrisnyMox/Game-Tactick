@@ -113,8 +113,18 @@ public class ShooterWeapon : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] float farDamageShare = 1f;
     [Tooltip("Толчок телам с Rigidbody от попадания")]
     [SerializeField] float hitImpulse = 4f;
+    [Tooltip("Дальность усиленного толчка дробью, м. Ноль отключает эффект")]
+    [Min(0f)] [SerializeField] float pelletKnockbackRange;
+    [Tooltip("Прибавка скорости рэгдолла от всех дробин в упор, м/с")]
+    [Min(0f)] [SerializeField] float pelletKnockbackSpeed;
+    [Tooltip("Дополнительная прибавка скорости лёгкому обломку от всех дробин в упор, м/с")]
+    [Min(0f)] [SerializeField] float pelletFragmentImpulse;
     [Tooltip("Радиус пробоины от пули в вокселях")]
     [Min(0.75f)] [SerializeField] float craterRadiusInVoxels = 1.3f;
+    [Tooltip("Прибавка к радиусу пробоины дроби в упор, в вокселях")]
+    [Min(0f)] [SerializeField] float pelletCraterRadiusBonus;
+    [Tooltip("Дальность увеличенной пробоины дроби, м. Ноль отключает эффект")]
+    [Min(0f)] [SerializeField] float pelletCraterBoostRange;
 
     [Header("Разброс")]
     [Tooltip("Базовый радиус конуса разброса пуль при одиночном выстреле, градусы")]
@@ -207,6 +217,15 @@ public class ShooterWeapon : MonoBehaviour
         float t = falloffEnd > falloffStart ? Mathf.Clamp01((distance - falloffStart) / (falloffEnd - falloffStart)) : 0f;
         return damage * Mathf.Lerp(1f, farDamageShare, t);
     }
+
+    internal float PelletKnockbackAt(float distance) => pelletKnockbackSpeed * ClosePelletFactor(distance, pelletKnockbackRange);
+
+    internal float PelletFragmentBonusAt(float distance) => pelletFragmentImpulse * ClosePelletFactor(distance, pelletKnockbackRange);
+
+    internal float PelletCraterRadiusAt(float distance) =>
+        craterRadiusInVoxels + pelletCraterRadiusBonus * ClosePelletFactor(distance, pelletCraterBoostRange);
+
+    static float ClosePelletFactor(float distance, float range) => distance < range ? 1f - distance / range : 0f;
 
     void Awake()
     {
