@@ -17,7 +17,7 @@ public static class ProbeTreeFallAudio
 {
     const string LogPath = "Temp/TreeFallAudio.txt";
     const int Trees = 12;
-    const float MinDistance = 7f, MaxDistance = 36f, TreeTime = 7f;
+    const float MinDistance = 6f, MaxDistance = 15f, TreeTime = 7f;
     const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic;
 
     public static string Main()
@@ -43,6 +43,7 @@ public static class ProbeTreeFallAudio
         var field = typeof(VoxelArena).GetField("TimberAudioLog", F);
         field.SetValue(arena, (Action<string>)Log);
 
+        var loudness = new Loudness(arena);
         int index = -1;
         float next = 0f;
         Rigidbody trunk = null;
@@ -57,6 +58,7 @@ public static class ProbeTreeFallAudio
                 return;
             }
             float now = Time.time;
+            loudness.Measure(now);
             if (trunk == null && index >= 0 && now < next)
             {
                 // Ствол появляется после джобы опоры: ищем тело, в котором лежит срезанное дерево
@@ -100,6 +102,7 @@ public static class ProbeTreeFallAudio
             if (index >= trees.Count)
             {
                 field.SetValue(arena, null);
+                Log(loudness.Report());
                 Log("КОНЕЦ");
                 EditorApplication.update -= Tick;
                 return;
@@ -110,7 +113,8 @@ public static class ProbeTreeFallAudio
             var world = arena.VoxelToWorld(tree.center);
             var toTree = world - cam;
             toTree.y = 0f;
-            push = Vector3.Cross(Vector3.up, toTree.normalized) * (index % 2 == 0 ? 1f : -1f);
+            // Дерево падает кроной к камере: так видно, звучит ли листва прямо перед игроком
+            push = -toTree.normalized;
             Log($"\nДЕРЕВО {index + 1}: ({world.x:F1}, {world.y:F1}, {world.z:F1}), до камеры {Vector3.Distance(cam, world):F1} м, " +
                 $"под комлем {tree.ground}, срезано {tree.cut.Count} вокс.");
             arena.ClearVoxels(tree.cut);
@@ -118,6 +122,118 @@ public static class ProbeTreeFallAudio
         }
         EditorApplication.update += Tick;
         return $"начато: деревьев {trees.Count}, запись в {LogPath}";
+    }
+
+    // Громкость у слушателя: уровень клипа в текущей точке проигрывания × громкость источника × затухание
+    // с расстоянием до AudioListener, и общий уровень того, что слышит AudioListener. Для каждого звука листвы —
+    // насколько он тише удара ствола, который звучит в это же время, и поднимает ли он общий уровень.
+    sealed class Loudness
+    {
+        const float Window = 0.15f;
+        readonly VoxelArena arena;
+        readonly FieldInfo voicesField = typeof(VoxelArena).GetField("impactVoices", F);
+        readonly AudioListener listener = UnityEngine.Object.FindAnyObjectByType<AudioListener>();
+        readonly float[] mix = new float[1024];
+        readonly Dictionary<int, (AudioClip clip, float time)> last = new();
+        readonly List<Sound> sounds = new();
+        float lastMix = -120f;
+
+        sealed class Sound
+        {
+            public int voice;
+            public string clip;
+            public bool leaves;
+            public float start, peak = -120f, thud = -120f, thudStart, mixBefore, mixPeak = -120f;
+        }
+
+        public Loudness(VoxelArena arena) => this.arena = arena;
+
+        public void Measure(float now)
+        {
+            AudioListener.GetOutputData(mix, 0);
+            float sum = 0f;
+            foreach (float s in mix) sum += s * s;
+            float mixDb = Db(Mathf.Sqrt(sum / mix.Length));
+            var voices = (AudioSource[])voicesField.GetValue(arena);
+            float thudNow = -120f, thudStart = 0f;
+            var levels = new Dictionary<int, float>();
+            for (int i = 0; i < voices.Length; i++)
+            {
+                var v = voices[i];
+                if (v == null || !v.isPlaying || v.clip == null)
+                {
+                    last.Remove(i);
+                    continue;
+                }
+                bool fresh = !last.TryGetValue(i, out var was) || was.clip != v.clip || v.time < was.time - 0.01f;
+                last[i] = (v.clip, v.time);
+                float db = Level(v);
+                levels[i] = db;
+                string name = v.clip.name;
+                bool leaves = name.StartsWith("Foliage");
+                bool thud = !leaves && i >= voices.Length - 2;
+                if (fresh && (leaves || thud))
+                    sounds.Add(new Sound { voice = i, clip = name, leaves = leaves, start = now - v.time, mixBefore = lastMix });
+                if (thud && db > thudNow)
+                {
+                    thudNow = db;
+                    thudStart = now - v.time;
+                }
+            }
+            foreach (var s in sounds)
+            {
+                if (now - s.start > Window) continue;
+                if (levels.TryGetValue(s.voice, out float own)) s.peak = Mathf.Max(s.peak, own);
+                s.mixPeak = Mathf.Max(s.mixPeak, mixDb);
+                if (s.leaves && thudNow > s.thud)
+                {
+                    s.thud = thudNow;
+                    s.thudStart = thudStart;
+                }
+            }
+            lastMix = mixDb;
+        }
+
+        float Level(AudioSource v)
+        {
+            int channels = v.clip.channels;
+            int start = Mathf.Clamp(v.timeSamples, 0, v.clip.samples - 1);
+            int frames = Mathf.Min(1024, v.clip.samples - start);
+            var data = new float[frames * channels];
+            v.clip.GetData(data, start);
+            float sum = 0f;
+            foreach (float s in data) sum += s * s;
+            float rms = Mathf.Sqrt(sum / data.Length);
+            float distance = Vector3.Distance(listener.transform.position, v.transform.position);
+            float gain = v.rolloffMode == AudioRolloffMode.Custom
+                ? v.GetCustomCurve(AudioSourceCurveType.CustomRolloff).Evaluate(distance / v.maxDistance)
+                : distance <= v.minDistance ? 1f : Mathf.Clamp01((v.maxDistance - distance) / (v.maxDistance - v.minDistance));
+            return Db(rms * v.volume * gain);
+        }
+
+        static float Db(float value) => 20f * Mathf.Log10(Mathf.Max(value, 1e-6f));
+
+        public string Report()
+        {
+            var s = new StringBuilder("\nГРОМКОСТЬ у слушателя (дБ, пик за первые 0,15 с звука листвы):\n");
+            int during = 0, together = 0, alone = 0, buried = 0;
+            foreach (var x in sounds)
+            {
+                if (!x.leaves || x.peak <= -119f) continue;
+                string kind;
+                if (x.thud <= -119f) { kind = "без удара"; alone++; }
+                else if (Mathf.Abs(x.start - x.thudStart) < 0.05f) { kind = "вместе с ударом"; together++; }
+                else { kind = $"через {x.start - x.thudStart:F2} с после удара"; during++; }
+                float diff = x.peak - x.thud;
+                if (x.thud > -119f && diff < -10f) buried++;
+                s.Append($"{x.start:F2} {x.clip} {kind}: листва {x.peak:F1}" +
+                         (x.thud > -119f ? $", удар ствола {x.thud:F1}, листва тише на {-diff:F1}" : "") +
+                         $"; общий уровень {x.mixBefore:F1} → {x.mixPeak:F1}\n");
+            }
+            s.Append($"листва вместе с ударом: {together}, после начала удара: {during}, без удара: {alone}; " +
+                     $"тише удара больше чем на 10 дБ: {buried}\n");
+            return s.ToString();
+        }
     }
 
     struct Tree

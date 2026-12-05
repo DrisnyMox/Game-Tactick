@@ -22,6 +22,7 @@ public partial class VoxelArena
         new Keyframe(36f / ImpactRange, 0.16f), new Keyframe(1f, 0f));
     readonly AudioSource[] impactVoices = new AudioSource[MaxImpactVoices];
     readonly float[] impactStarts = new float[MaxImpactVoices];
+    readonly float[] impactEnergies = new float[MaxImpactVoices];
     readonly bool[] groundThuds = new bool[MaxImpactVoices];
 
     /// <summary>Запись решений по звуку удара ствола о землю. Задаёт проба ProbeTreeFallAudio, в игре не задана.</summary>
@@ -40,7 +41,11 @@ public partial class VoxelArena
 
     internal bool TryPlayFragmentImpact(Vector3 point, Vector3 normal, Collider struck, HitSurface piece, float speed, float mass, bool timberLanding = false, bool debris = false, bool byCrown = false)
     {
-        if (!InImpactRange(point)) return false;
+        if (!InImpactRange(point))
+        {
+            if (piece == HitSurface.Foliage) TimberAudioLog?.Invoke($"{Time.time:F2}   отказ листвы: дальше ImpactRange, {Vector3.Distance(Camera.main.transform.position, point):F1} м");
+            return false;
+        }
 
         var surface = StruckSurface(struck, point, normal);
         bool softGround = surface is HitSurface.Soft or HitSurface.Sand or HitSurface.Grass or HitSurface.Snow;
@@ -70,7 +75,8 @@ public partial class VoxelArena
         // Касания листвы не сводятся в один звук на 0,3 с: так хруст кроны почти пропадал.
         float minGap = debris ? 0.14f : timberOnGround ? 0.30f : piece == HitSurface.Foliage ? 0.065f : 0.14f;
         float radiusSq = debris ? 1.5f * 1.5f : timberOnGround ? 5f * 5f : piece == HitSurface.Foliage ? 0.8f * 0.8f : 2.2f * 2.2f;
-        int slot = -1;
+        float energy = 0.5f * mass * speed * speed;
+        int slot = -1, faded = -1;
         for (int i = first; i < end; i++)
         {
             var voice = impactVoices[i];
@@ -79,12 +85,26 @@ public partial class VoxelArena
                 if (slot < 0) slot = i;
                 continue;
             }
+            // Удар листвы, когда голоса заняты, забирает голос самого слабого звука: у затухающего хвоста (дольше 0,3 с)
+            // при любом перевесе, у свежего - только если новый удар намного сильнее. Иначе крона, упавшая прямо
+            // перед камерой, молчит, пока звучат мелкие куски соседнего дерева.
+            if (piece == HitSurface.Foliage && !debris
+                && energy > impactEnergies[i] * (Time.time - impactStarts[i] >= 0.3f ? 1f : 4f)
+                && (faded < 0 || impactEnergies[i] < impactEnergies[faded]))
+                faded = i;
             // Схлопываем множественные касания кроны/ветвей и осыпи в радиусе окна, чтобы звуки не сыпались очередью.
-            if (Time.time - impactStarts[i] < minGap && (point - voice.transform.position).sqrMagnitude < radiusSq)
+            // Более сильный удар листвы не глушится: отколотый кусок листвы не должен забирать звук удара всей кроны.
+            if (Time.time - impactStarts[i] < minGap && (point - voice.transform.position).sqrMagnitude < radiusSq
+                && (piece != HitSurface.Foliage || energy <= impactEnergies[i] * 2f))
             {
                 if (timberLanding || piece == HitSurface.Foliage) TimberAudioLog?.Invoke($"{Time.time:F2}   отказ {(timberLanding ? "удара" : "листвы")}: рядом только что играл такой же звук");
                 return false;
             }
+        }
+        if (slot < 0 && faded >= 0)
+        {
+            slot = faded;
+            TimberAudioLog?.Invoke($"{Time.time:F2}   листва занимает голос звука в {impactEnergies[slot] / energy:P0} силы удара");
         }
         if (slot < 0)
         {
@@ -92,7 +112,6 @@ public partial class VoxelArena
             return false;
         }
         // Одна крупная глыба при слабом отскоке даёт уже короткий, лёгкий дубль.
-        float energy = 0.5f * mass * speed * speed;
         bool hardLanding = mass >= 1f && energy >= 55f;
         // Тяжёлый ствол при касании пенька, куста или края вокселя не должен греметь громким треском.
         bool softTreeObstacle = !timberLanding && !debris && piece == HitSurface.Wood && mass >= 100f
@@ -105,7 +124,11 @@ public partial class VoxelArena
         else if (timberLanding) clip = audioSettings.FragmentImpactClip(HitSurface.Wood, surface, true, out _);
         else if (timberOnGround) clip = audioSettings.NextTimberSettle();
         else clip = audioSettings.FragmentImpactClip(piece, surface, hardLanding, out bedding);
-        if (clip == null) return false;
+        if (clip == null)
+        {
+            if (piece == HitSurface.Foliage) TimberAudioLog?.Invoke($"{Time.time:F2}   отказ листвы: нет клипа для {surface}");
+            return false;
+        }
         if (debris) bedding = null;
 
         var source = impactVoices[slot];
@@ -145,6 +168,7 @@ public partial class VoxelArena
         source.Play();
         if (bedding != null) source.PlayOneShot(bedding, 0.45f);
         impactStarts[slot] = Time.time;
+        impactEnergies[slot] = energy;
         groundThuds[slot] = timberLanding && !byCrown && softGround && (struck == null || struck.attachedRigidbody == null);
         if (piece == HitSurface.Foliage && !timberLanding)
             TimberAudioLog?.Invoke($"{Time.time:F2}   ЛИСТВА {clip.name}{(debris ? " (осыпь)" : "")}: громкость {source.volume:F2}, {mass:F0} кг, до камеры {Vector3.Distance(Camera.main.transform.position, point):F1} м");
