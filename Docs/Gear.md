@@ -141,6 +141,25 @@
   по вершинам и граням, заливка кожи на текстуре, маска) — `Tools/Blender/gear_fit.py`, ими пользуется
   `place_pants.py`. Порядок работы с новой частью — скилл `.claude/skills/gear-fit/SKILL.md` (23.11.2026). После
   переноса в модуль `NomadPants` и `ClothPantsRope` собираются точно так же, до вершины.
+- Какой скрипт посадки брать. Часть вырезается из тела модели генератора (персонажа в этой части), затем надевается
+  на тело игрока:
+  - штаны — `Tools/Blender/place_pants.py`; штаны, подогнанные пользователем поверх результата `place_pants.py`
+    (`AtlantisPants`), — `Tools/Blender/place_pants_fitted.py`;
+  - верх с накидкой — `Tools/Blender/place_chest.py`; верх, подогнанный пользователем (`SunChest`, `AtlantisChest`), —
+    `Tools/Blender/place_chest_fitted.py`;
+  - головной убор, подогнанный пользователем, — `Tools/Blender/place_head_fitted.py`;
+  - перчатки, одну из которых подогнал пользователь (`NomadGloves`, `SunGloves`, `AtlantisGloves`), —
+    `Tools/Blender/place_gloves.py`, вторая отражением;
+  - жёсткая часть без смены формы (ботинки, кеды `SunShoes`, ботинки с открытым верхом `AtlantisBoots`) —
+    `Tools/Blender/place_gear.py`;
+  - ещё есть подгонка `Tools/Blender/fit_gear.py` и оболочка из тела игрока с запечённым рисунком
+    `Tools/Blender/cut_gear.py` (перчатки).
+- Порядок после посадки: `SetupGear.cs` → в Play `SurvivorPlayground` `ProbeGear.cs` → `measure_gear.py`
+  (`--faces` — кожа сквозь грани между вершинами) → снимки `ProbeGearShots.cs` (кисти, игрок, голова), для обуви
+  и штанов с поясом — `ProbeGearFeetShots.cs` (`Temp/GearShots`).
+- `SetupGear.cs` идёт около 40 с: `unity command run_script` ждёт ответа 30 с и пишет `EDITOR_TIMEOUT`, хотя
+  Editor скрипт доделывает, — запускать с `--timeout 600`.
+- Blender — `E:\Software\Blender\blender.exe --background --factory-startup --python <скрипт>`.
 - Оси: в Blender лицом в −Y, левая сторона персонажа на +X. Точка меша в Unity = (−x, z, −y) × 1,662.
 - `ClothGloves` (22.11.2026) — тканевые перчатки без пальцев с серой манжетой на предплечье, вырезаны из тела
   `Tools/Blender/cut_gear.py`. Базовый набор; с 23.11.2026 в сценах без профиля вместо них `NomadGloves`. Исходник — модель персонажа в перчатках
