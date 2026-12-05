@@ -12,7 +12,6 @@ public static class BuildPirateShotgunEffects
 {
     const string FlashFolder = "Assets/Weapons/MuzzleFlashes/";
     const string SoundFolder = "Assets/Audio/Generated/";
-    const string CrackSource = "Assets/ThirdParty/Invector/Shooter/Audio/Weapons/Rifle@Fire.wav";
     const string ReloadSource = "Assets/ThirdParty/Invector/Shooter/Audio/Weapons/Rifle@Reload.wav";
     const int Rate = 44100;
     const int ShotSourceRate = 48000;
@@ -41,17 +40,16 @@ public static class BuildPirateShotgunEffects
             throw new InvalidDataException($"В архиве должно быть пять записей выстрелов: {archivePath}");
 
         var takes = entries.Select(ReadShotTake).ToArray();
-        // Штатная запись добавляет только высокочастотный фронт. Напор и раскат остаются из дублей дробовика.
-        var crack = BandPass(ReadPcm(File.OpenRead(CrackSource), CrackSource, Rate), 1550f, 15200f, Rate);
         var shots = new[]
         {
-            Shot(crack, takes[1], takes[4], takes[3], 0.92f, 0.88f),
-            Shot(crack, takes[2], takes[0], takes[4], 0.97f, 0.92f),
-            Shot(crack, takes[3], takes[2], takes[0], 0.88f, 0.85f),
+            // Входы перед началом хлопка сохраняют естественный фронт каждого дубля.
+            Shot(takes[1], takes[0], takes[4], 0.00115f, 1f),
+            Shot(takes[2], takes[4], takes[3], 0.00135f, 1.021f),
+            Shot(takes[3], takes[0], takes[2], 0.00120f, 0.979f),
         };
         for (int i = 0; i < shots.Length; i++)
-            WriteWave($"{SoundFolder}PirateShotgunFire_{i + 1}.wav", shots[i], 0.89f);
-        return "PirateShotgun: 3 варианта выстрела из 5 записей";
+            WriteWave($"{SoundFolder}PirateShotgunFire_{i + 1}.wav", shots[i], 0.86f);
+        return "PirateShotgun: 3 варианта выстрела из 5 записей архива";
     }
 
     public static string UpdateFlashAssets()
@@ -137,15 +135,13 @@ public static class BuildPirateShotgunEffects
     {
         public readonly int start;
         public readonly float[] blast;
-        public readonly float[] pressure;
         public readonly float[] reflections;
         public readonly float[] roll;
 
-        public ShotTake(int start, float[] blast, float[] pressure, float[] reflections, float[] roll)
+        public ShotTake(int start, float[] blast, float[] reflections, float[] roll)
         {
             this.start = start;
             this.blast = blast;
-            this.pressure = pressure;
             this.reflections = reflections;
             this.roll = roll;
         }
@@ -159,11 +155,10 @@ public static class BuildPirateShotgunEffects
         wave.Position = 0;
         var mono = ReadPcm(wave, entry.FullName, ShotSourceRate);
         int start = FindShotStart(BandPass(mono, 520f, 9500f), entry.FullName);
-        var blast = BandPass(mono, 110f, 4900f);
-        var pressure = BandPass(mono, 48f, 270f);
-        var reflections = BandPass(mono, 140f, 4300f);
+        var blast = BandPass(mono, 34f, 17400f);
+        var reflections = BandPass(mono, 270f, 10500f);
         var roll = BandPass(mono, 82f, 1250f);
-        return new ShotTake(start, blast, pressure, reflections, roll);
+        return new ShotTake(start, blast, reflections, roll);
     }
 
     static int FindShotStart(float[] attack, string name)
@@ -188,17 +183,17 @@ public static class BuildPirateShotgunEffects
         throw new InvalidDataException($"Не найдено начало выстрела: {name}");
     }
 
-    static float[] BandPass(float[] source, float low, float high, int sampleRate = ShotSourceRate)
+    static float[] BandPass(float[] source, float low, float high)
     {
         var band = (float[])source.Clone();
-        ApplyButterworth(band, low, true, sampleRate);
-        ApplyButterworth(band, high, false, sampleRate);
+        ApplyButterworth(band, low, true);
+        ApplyButterworth(band, high, false);
         return band;
     }
 
-    static void ApplyButterworth(float[] signal, float cutoff, bool highPass, int sampleRate)
+    static void ApplyButterworth(float[] signal, float cutoff, bool highPass)
     {
-        float w = 2f * Mathf.PI * cutoff / sampleRate;
+        float w = 2f * Mathf.PI * cutoff / ShotSourceRate;
         float cos = Mathf.Cos(w);
         float alpha = Mathf.Sin(w) * 0.70710678f;
         float scale = 1f / (1f + alpha);
@@ -217,26 +212,22 @@ public static class BuildPirateShotgunEffects
         }
     }
 
-    static float[] Shot(float[] crack, ShotTake blastTake, ShotTake pressureTake, ShotTake tailTake, float crackPitch, float blastPitch)
+    static float[] Shot(ShotTake direct, ShotTake roomTake, ShotTake distantTake, float directOffset, float pitch)
     {
         // При интервале 0,30 с и разбросе высоты 2,5% играют не более двух клипов на ствол.
         var signal = new float[Samples(0.570f)];
         for (int i = 0; i < signal.Length; i++)
         {
             float t = i / (float)Rate;
-            float front = At(crack, i * crackPitch) * Mathf.Exp(-Mathf.Max(0f, t - 0.009f) / 0.022f);
-            float blastPosition = blastTake.start + (0.006f + t * blastPitch) * ShotSourceRate;
-            float blast = At(blastTake.blast, blastPosition) * (1f - Mathf.Exp(-t / 0.0015f))
-                        * Mathf.Exp(-Mathf.Max(0f, t - 0.012f) / 0.047f);
-            float pressurePosition = pressureTake.start + t * ShotSourceRate * (blastPitch * 0.93f);
-            float pressure = At(pressureTake.pressure, pressurePosition) * Mathf.Exp(-t / 0.038f);
-            float early = 0.39f * Reflection(tailTake.reflections, tailTake.start, t - 0.030f, 0.069f, 0.86f, 0.064f)
-                        + 0.23f * Reflection(blastTake.reflections, blastTake.start, t - 0.061f, 0.119f, 0.93f, 0.083f);
-            float roll = 0.46f * Reflection(tailTake.roll, tailTake.start, t - 0.101f, 0.098f, 0.74f, 0.135f)
-                       + 0.32f * Reflection(pressureTake.roll, pressureTake.start, t - 0.169f, 0.077f, 0.83f, 0.121f);
-            // Сглаживаем только пики прямого хлопка, чтобы один отсчёт не задавал громкость всего выстрела.
-            float report = 1.26f * front + 1.04f * blast + 1.73f * pressure;
-            signal[i] = 0.84f * (float)Math.Tanh(2.05f * report) + early + roll;
+            float position = direct.start + (directOffset + t * pitch) * ShotSourceRate;
+            // Атака и первый спад идут цельным фрагментом. Остальные дубли входят уже в хвосте.
+            float directGain = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.118f, 0.282f, t));
+            float blast = At(direct.blast, position) * directGain;
+            float room = 0.27f * Reflection(roomTake.reflections, roomTake.start, t - 0.111f, 0.104f, 0.87f, 0.098f)
+                       + 0.14f * Reflection(distantTake.reflections, distantTake.start, t - 0.161f, 0.152f, 0.93f, 0.102f);
+            float roll = 0.34f * Reflection(distantTake.roll, distantTake.start, t - 0.149f, 0.141f, 0.75f, 0.135f)
+                       + 0.21f * Reflection(roomTake.roll, roomTake.start, t - 0.212f, 0.118f, 0.83f, 0.121f);
+            signal[i] = blast + room + roll;
         }
         return signal;
     }
