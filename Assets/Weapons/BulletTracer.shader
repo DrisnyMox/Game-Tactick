@@ -162,22 +162,24 @@ Shader "Game Tactick/Bullet Tracer"
                 float muzzleFade = smoothstep(0.03, 0.22, worldAlong);
                 float endFade = smoothstep(_HeadDist + 0.015, max(0.0, _HeadDist - 0.05), worldAlong);
 
-                // Лента рисует только короткую искру дробины. Дым выпускается отдельными частицами.
+                // У дробины плотная светлая головка и сужающийся тёплый хвост. Дым выпускается отдельно.
                 if (_MuzzleStyle > 3.5)
                 {
                     float grain = ValueNoise(float2(worldAlong * 5.3 + _ShotSeed * 0.39, acrossSigned * 3.6 + _Age * 6.0));
                     float fromHead = _CoreHeadDist - worldAlong;
                     float phase = saturate(1.0 - fromHead / max(_CoreLength, 0.05));
-                    half mask = smoothstep(0.10, 0.83, phase) * smoothstep(-0.01, 0.18, fromHead)
-                              * lerp(0.64, 1.0, grain) * muzzleFade * endFade * quadEdgeFade;
-                    float coreRadius = max(lerp(0.004, 0.015, phase), 0.80 * pxMeters);
-                    float glowRadius = max(0.035, 1.8 * pxMeters);
+                    half mask = smoothstep(0.03, 0.63, phase) * smoothstep(-0.01, 0.18, fromHead)
+                              * lerp(0.71, 1.0, grain) * muzzleFade * endFade * quadEdgeFade;
+                    float tip = smoothstep(0.59, 0.92, phase);
+                    float coreRadius = max(lerp(0.008, 0.039, tip), lerp(1.10, 1.90, tip) * pxMeters);
+                    float glowRadius = max(lerp(0.038, 0.077, tip), lerp(1.85, 3.25, tip) * pxMeters);
                     float glowAcross = acrossMeters / glowRadius;
                     half core = AaBand(acrossMeters, coreRadius, pxMeters, 1.0) * mask;
                     half glow = exp2(-3.8 * glowAcross * glowAcross) * mask;
 
-                    half3 light = _BaseColor.rgb * (core * 0.72 + glow * 0.29) * _CoreBoost;
-                    half coverage = saturate(core * 0.72 + glow * 0.25);
+                    half3 ember = lerp(_BaseColor.rgb * 0.56, half3(4.1, 3.45, 2.66), tip);
+                    half3 light = (ember * core * 0.83 + _BaseColor.rgb * glow * lerp(0.24, 0.40, tip)) * _CoreBoost;
+                    half coverage = saturate(core * 0.76 + glow * 0.30);
                     return half4(light * visibility, coverage * visibility);
                 }
 
