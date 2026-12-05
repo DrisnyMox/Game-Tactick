@@ -9842,8 +9842,8 @@ MonoBehaviour:
   reloadClip: {fileID: 8300000, guid: 95bcc725f69c3064996e3627c2592b70, type: 3}
   emptyClip: {fileID: 8300000, guid: 9b2ce00d16b72c34a9b46200421a6def, type: 3}
   magazineSize: 8
-  fireInterval: 0.6
-  semiAutomatic: 1
+  fireInterval: 0.3
+  semiAutomatic: 0
   reloadTime: 2.8
   range: 40
   damage: 16
