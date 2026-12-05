@@ -100,14 +100,14 @@ public sealed class BulletFlight : MonoBehaviour
 
         ShooterWeapon.MuzzleStyle.Shotgun => new StyleConfig(
             speed: 330f,
-            initialLeadTime: 0.012f,
-            coreLength: 1.68f,
-            minCoreTime: 0.032f,
-            wakeDuration: 0.065f,
-            smokeStartRadius: 0.019f,
-            smokeEndRadius: 0.019f,
+            initialLeadTime: 0.015f,
+            coreLength: 2.72f,
+            minCoreTime: 0.058f,
+            wakeDuration: 0.085f,
+            smokeStartRadius: 0.030f,
+            smokeEndRadius: 0.030f,
             smokeOpacity: 0f,
-            coreColor: new Color(2.35f, 1.35f, 0.59f, 1f),
+            coreColor: new Color(3.1f, 1.63f, 0.62f, 1f),
             smokeColor: Color.clear),
 
         _ => new StyleConfig(
@@ -224,7 +224,7 @@ public sealed class BulletFlight : MonoBehaviour
         var cam = Camera.main;
         if (cam != null && !cam.orthographic)
         {
-            float minPixels = pellet ? 9f : 11f;
+            float minPixels = pellet ? 13f : 11f;
             float startMinBand = Mathf.Min(physicalBand * 8f, minPixels * PixelWorldSize(cam, tailPoint));
             float endMinBand = Mathf.Min(physicalBand * 8f, minPixels * PixelWorldSize(cam, headPoint));
             startBand = Mathf.Max(physicalBand, startMinBand);
