@@ -310,7 +310,7 @@ public class SurvivorShooter : MonoBehaviour
 
     void Update()
     {
-        // Сбит с ног взрывом: компонент включён только ради HUD (OnGUI), кости ведёт рэгдолл, а потом подъём
+        // Сбит с ног: компонент включён только ради HUD (OnGUI), кости ведёт рэгдолл, а потом подъём
         if (health.KnockedDown)
         {
             firePressUntil = float.NegativeInfinity;
@@ -780,7 +780,8 @@ public class SurvivorShooter : MonoBehaviour
         var shootable = hit.collider.GetComponentInParent<IShootable>();
         float distance = Vector3.Distance(muzzle, hit.point);
         PlayImpact(shootable?.SurfaceAt(hit) ?? HitSurface.Default, hit, distance);
-        ShowShotFeedback(ApplyBulletHit(hit, shootable, toTarget.normalized, distance, true));
+        ShowShotFeedback(ApplyBulletHit(hit, shootable, toTarget.normalized, distance, true,
+            weapon.HitImpulse, weapon.CraterRadiusInVoxels));
     }
 
     void ShootPellets(Vector3 origin, Vector3 aim, float spread)
@@ -801,6 +802,7 @@ public class SurvivorShooter : MonoBehaviour
         float radius = Mathf.Tan(spread * Mathf.Deg2Rad);
         float rotation = Random.Range(0f, 2f * Mathf.PI);
         int count = weapon.PelletsPerShot;
+        float pelletShare = 1f / count;
         var feedback = HitFeedback.None;
         int impactIndex = -1;
         int staticSand = 0;
@@ -808,6 +810,7 @@ public class SurvivorShooter : MonoBehaviour
 
         using var hitLease = UnityEngine.Pool.ListPool<(RaycastHit hit, Vector3 direction, IShootable shootable)>.Get(out var hits);
         using var terrainLease = UnityEngine.Pool.ListPool<(VoxelArenaShootable arena, RaycastHit hit)>.Get(out var terrain);
+        using var knockbackLease = UnityEngine.Pool.DictionaryPool<CharacterHealth, float>.Get(out var knockback);
         // Центр и равномерно заполненный диск со случайным поворотом. Все лучи идут до разрушения укрытия.
         for (int i = 0; i < count; i++)
         {
@@ -824,7 +827,18 @@ public class SurvivorShooter : MonoBehaviour
                 continue;
 
             var shootable = hit.collider.GetComponentInParent<IShootable>();
-            bool enemy = shootable is CharacterHealth victim && !victim.IsDead && victim.Team != health.Team;
+            var victim = shootable as CharacterHealth;
+            bool hostile = victim != null && victim.Team != health.Team;
+            bool enemy = hostile && !victim.IsDead;
+            if (hostile)
+            {
+                float speed = weapon.PelletKnockbackAt(Vector3.Distance(start, hit.point));
+                if (speed > 0f)
+                {
+                    knockback.TryGetValue(victim, out float total);
+                    knockback[victim] = total + speed;
+                }
+            }
             if (impactIndex < 0 || (enemy && !pickedEnemy))
             {
                 impactIndex = hits.Count;
@@ -855,28 +869,47 @@ public class SurvivorShooter : MonoBehaviour
             if (shootable is VoxelArenaShootable arena)
                 terrain.Add((arena, hit));
             else if (shootable is not CharacterHealth { IsDead: true })
-                feedback |= ApplyBulletHit(hit, shootable, direction, Vector3.Distance(start, hit.point),
-                    (visibleHits & ~staticSand & (1 << i)) != 0);
+            {
+                float hitImpulse = weapon.HitImpulse;
+                if (shootable is VoxelFragment)
+                    hitImpulse += weapon.PelletFragmentBonusAt(hit.distance) * pelletShare;
+                feedback |= ApplyBulletHit(hit, shootable, direction, hit.distance,
+                    (visibleHits & ~staticSand & (1 << i)) != 0, hitImpulse, weapon.PelletCraterRadiusAt(hit.distance));
+            }
+        }
+
+        // Сначала весь урон залпа, затем один толчок на цель с учётом доли попавших дробин.
+        if (knockback.Count != 0)
+        {
+            var horizontal = Vector3.ProjectOnPlane(axis, Vector3.up).normalized;
+            var launchDirection = (horizontal + Vector3.up * 0.2f).normalized;
+            foreach (var (victim, speed) in knockback)
+                if (victim != null && victim.gameObject.activeInHierarchy)
+                    victim.ApplyShotKnockback(launchDirection * (speed / count));
         }
 
         if (terrain.Count != 0)
         {
-            using var volleyLease = UnityEngine.Pool.ListPool<RaycastHit>.Get(out var volley);
+            using var volleyLease = UnityEngine.Pool.ListPool<(RaycastHit hit, float radius)>.Get(out var volley);
             for (int i = 0; i < terrain.Count; i++)
             {
                 var (arena, hit) = terrain[i];
                 if (arena == null)
                     continue;
                 volley.Clear();
-                volley.Add(hit);
+                volley.Add((hit, weapon.PelletCraterRadiusAt(hit.distance)));
+                // Базовый толчок по стене один за залп. Бонус складывается по попавшим дробинам.
+                float hitImpulse = weapon.HitImpulse + weapon.PelletFragmentBonusAt(hit.distance) * pelletShare;
                 for (int j = i + 1; j < terrain.Count; j++)
                 {
                     if (terrain[j].arena != arena)
                         continue;
-                    volley.Add(terrain[j].hit);
+                    var pelletHit = terrain[j].hit;
+                    volley.Add((pelletHit, weapon.PelletCraterRadiusAt(pelletHit.distance)));
+                    hitImpulse += weapon.PelletFragmentBonusAt(pelletHit.distance) * pelletShare;
                     terrain[j] = default;
                 }
-                arena.OnPelletHits(volley, axis, health, weapon.CraterRadiusInVoxels, weapon.HitImpulse);
+                arena.OnPelletHits(volley, axis, health, hitImpulse);
             }
         }
         ShowShotFeedback(feedback);
@@ -919,12 +952,13 @@ public class SurvivorShooter : MonoBehaviour
     [System.Flags]
     enum HitFeedback { None = 0, Body = 1, Head = 2, Kill = 4 }
 
-    HitFeedback ApplyBulletHit(RaycastHit hit, IShootable shootable, Vector3 direction, float distance, bool showDecal)
+    HitFeedback ApplyBulletHit(RaycastHit hit, IShootable shootable, Vector3 direction, float distance, bool showDecal,
+        float hitImpulse, float shotRadius)
     {
         var victim = shootable as CharacterHealth;
         bool enemyHit = victim != null && victim.Team != health.Team && !victim.IsDead;
         var impactBody = hit.rigidbody;
-        bool leaveDecal = shootable == null || shootable.OnShot(hit, direction, weapon.DamageAt(distance), health, weapon.CraterRadiusInVoxels, weapon.HitImpulse);
+        bool leaveDecal = shootable == null || shootable.OnShot(hit, direction, weapon.DamageAt(distance), health, shotRadius, hitImpulse);
         if (leaveDecal && showDecal)
         {
             var decal = Instantiate(decalPrefab, hit.point + hit.normal * 0.01f, Quaternion.LookRotation(-hit.normal), hit.collider.transform);
@@ -932,7 +966,7 @@ public class SurvivorShooter : MonoBehaviour
         }
 
         if (shootable is not VoxelFragment && impactBody != null && impactBody.gameObject.activeInHierarchy)
-            impactBody.AddForceAtPosition(direction * weapon.HitImpulse, hit.point, ForceMode.Impulse);
+            impactBody.AddForceAtPosition(direction * hitImpulse, hit.point, ForceMode.Impulse);
 
         if (!enemyHit || botControlled)
             return HitFeedback.None;

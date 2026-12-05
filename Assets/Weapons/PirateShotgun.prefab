@@ -9846,13 +9846,18 @@ MonoBehaviour:
   semiAutomatic: 0
   reloadTime: 2.8
   range: 40
-  damage: 16
+  damage: 16.666668
   pelletsPerShot: 6
   falloffStart: 7
   falloffEnd: 26
   farDamageShare: 0.25
   hitImpulse: 1.1
+  pelletKnockbackRange: 7
+  pelletKnockbackSpeed: 16
+  pelletFragmentImpulse: 14
   craterRadiusInVoxels: 0.85
+  pelletCraterRadiusBonus: 1.5
+  pelletCraterBoostRange: 7
   spreadAngle: 3.6
   spreadBloomPerShot: 0
   maxSpreadAngle: 3.6

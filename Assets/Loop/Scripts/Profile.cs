@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -10,7 +11,7 @@ using UnityEngine;
 /// После эвакуации всё из рюкзака уходит на склад, чертежи открывают рецепты.
 ///
 /// Снаряжение — записи в gear (GearPiece). Надетое, кроме бесплатного серого базового набора, в начале вылазки так же уходит из профиля
-/// (TakeWornForRaid) и возвращается надетым после эвакуации. Бесплатный базовый набор есть всегда и не теряется.
+/// (TakeWornForRaid) и возвращается надетым после эвакуации. Освободившиеся слоты базы сразу занимает бесплатный набор.
 /// </summary>
 public static class Profile
 {
@@ -137,15 +138,35 @@ public static class Profile
     }
 
     /// <summary>
-    /// Начало вылазки: надетое, кроме бесплатного серого базового набора, уходит из профиля, сохранение уже без него — как рюкзак
-    /// в TakeCarriedForRaid. Бесплатный базовый набор остаётся в профиле: потерять его нельзя (Gear.IsFree)
+    /// Начало вылазки: платное надетое уходит из профиля. База сохраняется с серыми вещами в освободившихся слотах,
+    /// чтобы следующий вход на базу восстановил комплект при прерванной вылазке.
     /// </summary>
-    public static System.Collections.Generic.List<GearPiece> TakeWornForRaid()
+    public static List<GearPiece> TakeWornForRaid()
     {
-        var taken = Current.gear.FindAll(p => p.worn && !Gear.IsFree(p));
-        Current.gear.RemoveAll(taken.Contains);
+        var taken = TransferWornForRaid(Current);
         Save();
         return taken;
+    }
+
+    static List<GearPiece> TransferWornForRaid(Data profile)
+    {
+        var taken = profile.gear.FindAll(p => p.worn && !Gear.IsFree(p));
+        profile.gear.RemoveAll(taken.Contains);
+        FillBasicGearSlots(profile, taken);
+        return taken;
+    }
+
+    static void FillBasicGearSlots(Data profile, List<GearPiece> taken)
+    {
+        foreach (var piece in taken)
+        {
+            var slot = Gear.Slot(piece.kind);
+            if (WornIn(profile, slot) != null)
+                continue;
+            var basic = profile.gear.Find(p => Gear.IsFree(p) && Gear.Slot(p.kind) == slot);
+            if (basic != null)
+                basic.worn = true;
+        }
     }
 
     public static void Save()
@@ -202,7 +223,7 @@ public static class Profile
     /// <summary>
     /// Эвакуация: чертежи открывают рецепты, всё остальное ложится на склад, кроме снаряжения —
     /// оно возвращается в рюкзак базы, чтобы не собирать его заново перед каждой вылазкой.
-    /// Надетые части (wornGear из TakeWornForRaid) возвращаются надетыми: пока шла вылазка, их слоты были пусты.
+    /// Надетые части (wornGear из TakeWornForRaid) возвращаются надетыми и заменяют серые вещи в своих слотах.
     /// Каждая вынесенная часть цветом выше обычного цвета её комплекта на верстаке даёт ему опыт (Crafting.Learn)
     /// </summary>
     public static void Extract(ItemCounts brought, System.Collections.Generic.List<GearPiece> wornGear)
@@ -245,15 +266,9 @@ public static class Profile
     /// Персонаж уничтожен: рюкзак потерян, кроме защищённого кармана kept — чертёж из него открывает рецепт,
     /// материалы ложатся на склад. Надетые части wornGear потеряны, в пустые слоты надевается базовый набор
     /// </summary>
-    public static void Lose(ItemCounts lost, ItemCounts kept, System.Collections.Generic.List<GearPiece> wornGear)
+    public static void Lose(ItemCounts lost, ItemCounts kept, List<GearPiece> wornGear)
     {
-        foreach (var piece in wornGear)
-        {
-            var slot = Gear.Slot(piece.kind);
-            var basic = Current.gear.Find(p => Gear.IsFree(p) && Gear.Slot(p.kind) == slot);
-            if (basic != null && WornIn(slot) == null)
-                basic.worn = true;
-        }
+        FillBasicGearSlots(Current, wornGear);
         var unlocked = new System.Collections.Generic.List<string>();
         for (int i = 0; i < Items.Count; i++)
         {

@@ -124,9 +124,9 @@ public class RaidDirector : MonoBehaviour
         Noise.Made += Noise_Made;
         player.Died += Player_Died;
 
-        raidGear = Profile.TakeWornForRaid();
+        // В вылазке игрок носит комплект, выбранный на базе до снабжения освободившихся слотов.
         var dressed = new List<GearPiece>(Profile.Worn());
-        dressed.AddRange(raidGear);
+        raidGear = Profile.TakeWornForRaid();
         Gear.Dress(player.GetComponent<WornGear>(), dressed);
         var carried = Profile.TakeCarriedForRaid();
         playerBackpack.Load(carried);

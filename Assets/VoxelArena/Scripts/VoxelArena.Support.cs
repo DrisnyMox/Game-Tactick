@@ -83,15 +83,15 @@ public partial class VoxelArena
     }
 
     // Несколько дробин в статическую карту: выемка и проверка опоры проходят за одну пару джоб.
-    internal void ExcavatePelletHits(IReadOnlyList<RaycastHit> hits, float radius, List<VoxelFragment> struckPieces)
+    internal void ExcavatePelletHits(IReadOnlyList<(RaycastHit hit, float radius)> hits, List<VoxelFragment> struckPieces)
     {
         if (IsGenerating)
             return;
 
         requestedCells.Clear();
-        float radiusSq = radius * radius;
-        foreach (var hit in hits)
+        foreach (var (hit, radius) in hits)
         {
+            float radiusSq = radius * radius;
             float3 center = WorldToVoxel(hit.point - hit.normal * (voxelSize * 0.5f));
             int3 min = math.max((int3)math.floor(center - radius), new int3(0, 1, 0));
             int3 max = math.min((int3)math.floor(center + radius), dims - 1);
@@ -108,7 +108,7 @@ public partial class VoxelArena
                     }
         }
         if (!requestedCells.IsEmpty)
-            Excavate(new VoxelExcavationJob { byList = true }, hits[0].point, 1f, struckPieces, scattered: true);
+            Excavate(new VoxelExcavationJob { byList = true }, hits[0].hit.point, 1f, struckPieces, scattered: true);
     }
 
     int Excavate(VoxelExcavationJob cut, Vector3 worldCenter, float power, List<VoxelFragment> struckPieces = null,
