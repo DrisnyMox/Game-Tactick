@@ -99,7 +99,7 @@
       }
     },
     "com.unity.dt.app-ui": {
-      "version": "2.3.2",
+      "version": "2.3.0",
       "depth": 1,
       "source": "registry",
       "dependencies": {
@@ -233,7 +233,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.settings-manager": {
-      "version": "2.1.2",
+      "version": "2.1.1",
       "depth": 1,
       "source": "registry",
       "dependencies": {},
@@ -311,6 +311,12 @@
         "com.unity.modules.jsonserialize": "1.0.0"
       },
       "url": "https://packages.unity.com"
+    },
+    "com.unlocksfx.sfx": {
+      "version": "file:com.unlocksfx.sfx",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
@@ -601,12 +607,6 @@
         "com.unity.modules.jsonserialize": "1.0.0",
         "com.unity.modules.subsystems": "1.0.0"
       }
-    },
-    "com.unlocksfx.sfx": {
-      "version": "file:com.unlocksfx.sfx",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
     }
   }
 }
