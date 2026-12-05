@@ -294,7 +294,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         if (timber && (trunkSpeed > minTimberSpeed || crownSpeed > minCrownSpeed)
             && !arena.InImpactRange(trunkSpeed > minTimberSpeed ? trunk.point : crown.point))
         {
-            arena.TimberAudioLog?.Invoke("  вне слышимости: падение засчитано без звука");
+            arena.TimberAudioLog?.Invoke($"  вне слышимости: падение засчитано без звука, до камеры {Vector3.Distance(Camera.main.transform.position, trunkSpeed > minTimberSpeed ? trunk.point : crown.point):F1} м");
             timberLanded = true;
             unsupportedDrop = 0f;
             return;
@@ -587,7 +587,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             else
             {
                 struckPieces?.AddRange(source.splitPieces);
-                source.FinishSplit(oldCenter, velocity, spin);
+                // Смятие листвы кроны не начинает нового падения, иначе севшее дерево стукнет о землю ещё раз.
+                source.FinishSplit(oldCenter, velocity, spin, !job.leavesOnly && source.splitPieces.Count > 1);
             }
         }
 
@@ -656,7 +657,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         }
     }
 
-    void FinishSplit(Vector3 oldCenter, Vector3 velocity, Vector3 spin)
+    void FinishSplit(Vector3 oldCenter, Vector3 velocity, Vector3 spin, bool newFall)
     {
         foreach (var piece in splitPieces)
         {
@@ -666,6 +667,12 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
             target.linearVelocity = velocity + Vector3.Cross(spin, target.worldCenterOfMass - oldCenter);
             piece.lastVelocity = target.linearVelocity;
             piece.lastSpin = target.angularVelocity;
+            // Половинка простреленного ствола падает заново: удар о землю прошлого падения был у целого дерева.
+            if (newFall)
+            {
+                piece.timberLanded = false;
+                piece.unsupportedDrop = 0f;
+            }
         }
         splitPieces.Clear();
     }
