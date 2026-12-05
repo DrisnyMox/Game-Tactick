@@ -36,6 +36,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     float nextImpactSound;
     // У листвы своя пауза: крона бьётся много раз подряд, и общая пауза обломка глушила эти удары.
     float nextLeafSound;
+    // Удар сильнее прошлого звука листвы проходит и во время паузы: крона ложится сначала краем, потом всей массой.
+    float lastLeafEnergy;
     // Контакты с соседними вокселями при перекате принадлежат одному падению.
     bool timberLanded;
     float unsupportedDrop;
@@ -65,6 +67,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         nextCrush = 0f;
         nextImpactSound = 0f;
         nextLeafSound = 0f;
+        lastLeafEnergy = 0f;
         timberLanded = false;
         unsupportedDrop = 0f;
         hasLeaves = false;
@@ -202,7 +205,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         bool watch = hasHeavyTimber && arena.TimberAudioLog != null;
         bool watchLeaves = arena.TimberAudioLog != null;
         bool leaves = hasLeaves && Time.time >= nextLeafSound;
-        if ((!ordinary && !timber && !watch && !watchLeaves && !leaves) || !arena.FragmentAudioEnabled) return;
+        if ((!ordinary && !timber && !watch && !watchLeaves && !hasLeaves) || !arena.FragmentAudioEnabled) return;
         if (staying && lastVelocity.sqrMagnitude < 0.09f && lastSpin.sqrMagnitude < 0.0025f) return;
 
         float strongest = VoxelArena.MinImpactSpeed;
@@ -217,7 +220,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         // Только что срезанный ствол ещё стоит и оседает комлем на пенёк или склон: это не удар дерева о землю.
         bool upright = timberAxis != Vector3.zero && Mathf.Abs(axis.y) > 0.87f;
         float watchClosing = 0f, watchBroadside = 0f;
-        float leafSpeed = 0f;
+        float leafSpeed = 0f, leafSlow = 0f;
         ContactPoint leaf = default;
         HitSurface watchSurface = HitSurface.Default;
         for (int i = 0; i < collision.contactCount; i++)
@@ -233,6 +236,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
                 leafSpeed = closing;
                 leaf = contact;
             }
+            else if (watchLeaves && closing > leafSlow && closing >= 0.5f && SurfaceAt(contact.point, -contact.normal, contact.thisCollider) == HitSurface.Foliage)
+                leafSlow = closing;
             if (watch && closing > watchClosing && contact.normal.y > 0.35f)
             {
                 watchClosing = closing;
@@ -298,15 +303,22 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         float mass = other == null || other.isKinematic ? body.mass : Mathf.Min(body.mass, other.mass);
         // Каждый удар листвой звучит листвой, со своей короткой паузой: крона бьётся много раз подряд и оседает
         // на смятую листву без нового Enter.
+        if (watchLeaves && leafSpeed == 0f && leafSlow > 0f)
+            arena.TimberAudioLog($"{Time.time:F2}   листва молчит (слабее 1,25 м/с{(staying ? ", Stay" : "")}): касание листвой {leafSlow:F1} м/с, {body.mass:F0} кг, до камеры {Vector3.Distance(Camera.main.transform.position, body.worldCenterOfMass):F1} м");
+        // Сила звука листвы перестаёт расти к 8 м/с. Выше бывают ложные скорости у только что отколотого куска,
+        // они не должны перебивать настоящий удар кроны.
+        float leafHit = Mathf.Min(leafSpeed, 8f);
+        float leafEnergy = mass * leafHit * leafHit;
         if (leafSpeed > 0f)
         {
-            if (!leaves) MissLeaves($"пауза листвы ещё {nextLeafSound - Time.time:F2} с");
+            if (!leaves && leafEnergy <= lastLeafEnergy * 2f) MissLeaves($"пауза листвы ещё {nextLeafSound - Time.time:F2} с");
             else if (staying && leafSpeed < 2f) MissLeaves("Stay слабее 2 м/с");
-            else if (arena.TryPlayFragmentImpact(leaf.point, leaf.normal, leaf.otherCollider, HitSurface.Foliage, leafSpeed, mass))
+            else if (arena.TryPlayFragmentImpact(leaf.point, leaf.normal, leaf.otherCollider, HitSurface.Foliage, leafHit, mass))
             {
                 nextLeafSound = Time.time + 0.12f;
+                lastLeafEnergy = leafEnergy;
                 // PhysX пришлёт то же столкновение и второму обломку.
-                if (otherPiece != null) otherPiece.nextLeafSound = nextLeafSound;
+                if (otherPiece != null) { otherPiece.nextLeafSound = nextLeafSound; otherPiece.lastLeafEnergy = lastLeafEnergy; }
             }
             else MissLeaves("отказ TryPlayFragmentImpact");
         }
@@ -344,7 +356,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         void MissLeaves(string why)
         {
             if (watchLeaves)
-                arena.TimberAudioLog($"{Time.time:F2}   листва молчит ({why}): касание листвой {leafSpeed:F1} м/с, {body.mass:F0} кг");
+                arena.TimberAudioLog($"{Time.time:F2}   листва молчит ({why}): касание листвой {leafSpeed:F1} м/с, {body.mass:F0} кг, до камеры {Vector3.Distance(Camera.main.transform.position, leaf.point):F1} м");
         }
     }
 
