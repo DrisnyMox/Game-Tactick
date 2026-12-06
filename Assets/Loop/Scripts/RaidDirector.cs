@@ -210,7 +210,7 @@ public class RaidDirector : MonoBehaviour
             }
             else if (resource.kind == ResourceKind.CapturePoint)
                 exitCandidates.Add(arena.CellTop(resource.cell));
-            else
+            else if (resource.kind != ResourceKind.AtollDebris)
                 crates.Add(SiteFloor(resource));
         }
         if (island && arena.Shape != ArenaShape.RustAtoll)

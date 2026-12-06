@@ -133,10 +133,13 @@ public static partial class ArenaDecorator
                         Freighter(ref fine, VoxelRoot(cell), facing, ref rnd);
                         break;
                     case ResourceKind.SalvagePlatform:
-                        SalvagePlatform(ref fine, VoxelRoot(cell), facing, ref rnd);
+                        SalvagePlatform(ref fine, VoxelRoot(cell), facing, (AtollPlatform)resource.variant, ref rnd);
                         break;
                     case ResourceKind.Shipyard:
-                        Shipyard(ref fine, VoxelRoot(cell), facing, ref rnd);
+                        Shipyard(ref fine, VoxelRoot(cell), facing, (AtollYard)resource.variant, ref rnd);
+                        break;
+                    case ResourceKind.AtollDebris:
+                        ShoreDetails(ref fine, VoxelRoot(cell), facing, (AtollDebris)resource.variant, ref rnd);
                         break;
                     default:
                         // Точки идут парами (точка и её зеркало): пары по очереди с железом и с золотом

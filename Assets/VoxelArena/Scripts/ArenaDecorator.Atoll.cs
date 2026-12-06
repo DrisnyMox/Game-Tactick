@@ -6,6 +6,7 @@ public static partial class ArenaDecorator
     internal const int FreighterHalfLength = 63, FreighterHalfWidth = 19;
     internal const int PlatformHalfLength = 28, PlatformHalfWidth = 12;
     internal const int ShipyardHalfLength = 34, ShipyardHalfWidth = 23;
+    internal const int DebrisHalfLength = 15, DebrisHalfWidth = 8;
     internal const int BridgeConsole = -36, SalvageConsole = 11, YardConsole = 25;
 
     static void AtollLanding(ref Writer w, int3 root, int3 facing)
@@ -25,44 +26,10 @@ public static partial class ArenaDecorator
                     FillBox(ref w, root + facing * t + across * (5 * side), facing, across,
                         new int3(-1, -5, -1), new int3(1, 2, 1), Rust);
         }
-    }
-
-    static void Shipyard(ref Writer w, int3 root, int3 facing, ref DotNetRandom rnd)
-    {
-        var across = new int3(-facing.z, 0, facing.x);
-        FillBox(ref w, root, facing, across, new int3(-ShipyardHalfLength, -1, -ShipyardHalfWidth),
-            new int3(ShipyardHalfLength, -1, ShipyardHalfWidth), Wall);
-
-        // Продольный проезд между распоротыми корпусами. Через проломы можно уйти в боковые доки.
-        int side = rnd.Next(2) == 0 ? -1 : 1;
-        for (int t = -ShipyardHalfLength; t <= ShipyardHalfLength; t++)
-            if ((t + ShipyardHalfLength) % 10 < 5)
-                for (int edge = -1; edge <= 1; edge += 2)
-                    w.Set(root + facing * t + across * (edge * 5) + new int3(0, -1, 0), Marker);
-
-        HullSection(ref w, root - facing * 5 + across * (side * 13), facing, across, 22, 7, 18, -side);
-        HullSection(ref w, root + facing * 5 - across * (side * 13), facing, across, 18, 6, 13, side);
-
-        // Портальный кран обозначает выход из верфи в лагуну. Опоры вне проезда.
-        var crane = root + facing * 25;
-        int craneTop = 34 + rnd.Next(10);
-        for (int leg = -1; leg <= 1; leg += 2)
-        {
-            var foot = crane + across * (leg * 20);
-            FillBox(ref w, foot, facing, across, new int3(-3, 0, -3), new int3(3, 3, 3), Wall);
-            FillBox(ref w, foot, facing, across, new int3(-2, 4, -2), new int3(2, craneTop, 2), Rust);
-            for (int y = 20; y <= 29; y++)
-                FillBox(ref w, foot - across * (leg * (y - 20)), facing, across,
-                    new int3(-1, y, -1), new int3(1, y, 1), Metal);
-        }
-        FillBox(ref w, crane, facing, across, new int3(-2, craneTop - 3, -23), new int3(2, craneTop, 23), Rust);
-        for (int a = -22; a <= 22; a += 4)
-            FillBox(ref w, crane + across * a, facing, across,
-                new int3(-3, craneTop - 3, 0), new int3(3, craneTop - 2, 1), Marker);
-        FillBox(ref w, crane + across * (side * 8), facing, across,
-            new int3(-2, craneTop - 10, -2), new int3(2, craneTop - 4, 2), Metal);
-        FillBox(ref w, root + facing * YardConsole + across * 13, facing, across,
-            new int3(-2, 0, -1), new int3(2, 3, 1), Tech);
+        var pier = new AtollParts(w, root, facing);
+        pier.Barrel(5, -4, 4);
+        pier.Box(15, 18, 4, 5, 1, 2, Marker);
+        pier.Box(26, 28, -5, -4, 1, 2, Marker);
     }
 
     static void HullSection(ref Writer w, int3 root, int3 facing, int3 across, int length, int width, int height, int passageSide)
@@ -146,32 +113,53 @@ public static partial class ArenaDecorator
         Cargo(ref w, root + facing * 27 + across * (5 * breachSide), facing, across, 4 + rnd.Next(3));
     }
 
-    static void SalvagePlatform(ref Writer w, int3 root, int3 facing, ref DotNetRandom rnd)
+    static void SalvagePlatform(ref Writer w, int3 root, int3 facing, AtollPlatform type, ref DotNetRandom rnd)
     {
-        var across = new int3(-facing.z, 0, facing.x);
-        var deckMin = new int3(-PlatformHalfLength, -1, -PlatformHalfWidth);
-        var deckMax = new int3(PlatformHalfLength, -1, PlatformHalfWidth);
-        FillBox(ref w, root, facing, across, deckMin, deckMax, Metal);
-        for (int t = -PlatformHalfLength + 2; t <= PlatformHalfLength - 2; t += 6)
-            for (int sideIndex = -1; sideIndex <= 1; sideIndex += 2)
-                FillBox(ref w, root + facing * t + across * (sideIndex * PlatformHalfWidth), facing, across,
-                    new int3(-1, -3, -1), new int3(1, 2, 1), Rust);
-
-        // Настил открывается на мелководье с обеих сторон. Сварочный навес и штабель
-        // закрывают обзор по диагонали, оставляя сквозной проход вдоль середины.
+        var site = new AtollParts(w, root, facing);
         int side = rnd.Next(2) == 0 ? -1 : 1;
-        Cargo(ref w, root - facing * 9 + across * (8 * side), facing, across, 5 + rnd.Next(4));
-        var shed = root + facing * SalvageConsole - across * (7 * side);
-        for (int t = -5; t <= 5; t++)
-            for (int a = -4; a <= 4; a++)
-            {
-                var p = shed + facing * t + across * a;
-                w.Set(p + new int3(0, 10, 0), ((t + a) & 1) == 0 ? Metal : Rust);
-                if (t == 5 || math.abs(t) == 5 && math.abs(a) == 4)
-                    for (int y = 0; y < 10; y++)
-                        w.Set(p + new int3(0, y, 0), Rust);
-            }
-        FillBox(ref w, shed, facing, across, new int3(1, 0, -2), new int3(3, 2, 2), Tech);
+        site.Box(-PlatformHalfLength, PlatformHalfLength, -PlatformHalfWidth, PlatformHalfWidth, -1, -1, Metal);
+        for (int a = -11; a <= 11; a += 22)
+            for (int t = -24; t <= 24; t += 8)
+                site.Box(t - 1, t + 1, a - 1, a + 1, -3, 2, Rust);
+
+        switch (type)
+        {
+            case AtollPlatform.CargoBarge:
+                site.Boat(-5, 6 * side, 19, 5, 5);
+                site.Container(-10, 6 * side, 6, 4, 1, 7, Rust);
+                site.Container(9, -7 * side, 7, 4, 0, 8, Metal);
+                break;
+            case AtollPlatform.PontoonWorkshop:
+                site.Shed(-13, 6 * side, 11, 6, 13, true);
+                site.Engine(-10, 6 * side, 6, 4);
+                site.Bench(17, -7 * side);
+                break;
+            case AtollPlatform.SortingDeck:
+                site.Scrap(-15, 6 * side);
+                site.Scrap(15, -7 * side);
+                site.Reel(-1, 8 * side);
+                site.Container(-18, -8 * side, 5, 3, 0, 5, Rust);
+                break;
+            case AtollPlatform.PumpStation:
+                site.Engine(-11, 6 * side, 8, 5);
+                site.Box(-21, -13, -2, 2, 4, 6, Metal);
+                site.Box(-22, -20, -2, 2, 0, 6, Metal);
+                site.Shed(19, -6 * side, 7, 5, 12, false);
+                break;
+            case AtollPlatform.CraneFloat:
+                site.Gantry(-13, 9, 26);
+                site.Container(-18, 5 * side, 5, 4, 0, 6, Rust);
+                site.Scrap(18, -7 * side);
+                break;
+            case AtollPlatform.FuelPontoon:
+                site.FuelTank(-13, 6 * side);
+                site.Barrel(-7, -7 * side, 5);
+                site.Barrel(-13, -7 * side, 5);
+                site.Barrel(18, -7 * side, 5);
+                site.Box(-22, -20, -10, 10, 0, 1, Marker);
+                break;
+        }
+        site.Box(SalvageConsole + 1, SalvageConsole + 3, -7 * side - 2, -7 * side + 2, 0, 2, Tech);
     }
 
     static void Cargo(ref Writer w, int3 root, int3 facing, int3 across, int height)

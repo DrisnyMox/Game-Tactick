@@ -135,14 +135,14 @@ public static partial class IslandLayout
                 Sand(shape);
 
             var landings = new NativeList<int2>(8, Allocator.Temp);
-            PlaceLandings(landings, occupied);
-            // Луч не нашёл берега ни разу (почти пустая карта): высадка на ближайшей к середине суше
-            if (landings.Length == 0)
-                landings.Add(NearestLand());
             if (rustAtoll)
-                PlaceAtollSites(occupied);
+                PlaceAtollSites(landings, occupied);
             else
             {
+                PlaceLandings(landings, occupied);
+                // Луч не нашёл берега ни разу (почти пустая карта): высадка на ближайшей к середине суше
+                if (landings.Length == 0)
+                    landings.Add(NearestLand());
                 PlaceWrecks(landings, occupied);
                 PlaceRuins(landings, occupied);
                 PlaceVegetation(shape, occupied);
@@ -315,7 +315,7 @@ public static partial class IslandLayout
         // Причалы: 6 лучей от края карты к середине, первый берег на луче смотрит в открытую воду
         void PlaceLandings(NativeList<int2> landings, NativeArray<bool> occupied)
         {
-            float start = rustAtoll ? atollAngle : rnd.NextFloat(0f, 2f * math.PI);
+            float start = rnd.NextFloat(0f, 2f * math.PI);
             for (int k = 0; k < 6; k++)
             {
                 if (!Shore(start + k * math.PI / 3f, out var cell, out var facing) || !Far(cell, landings, 30f))
