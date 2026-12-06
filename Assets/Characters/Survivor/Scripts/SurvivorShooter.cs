@@ -34,6 +34,10 @@ public class SurvivorShooter : MonoBehaviour
     static readonly int AimingId = Animator.StringToHash("Aiming");
     static readonly int ShootId = Animator.StringToHash("Shoot");
     static readonly int ReloadId = Animator.StringToHash("Reload");
+    static readonly int ReloadSpeedId = Animator.StringToHash("ReloadSpeed");
+    public const string ReloadClipName = "Reload_Rifle";
+    public const float ReloadExitFraction = 0.92f;
+    public const float ReloadExitBlend = 0.2f;
     static readonly int AimXId = Animator.StringToHash("AimX");
     static readonly int AimYId = Animator.StringToHash("AimY");
     // Ближе этого (по направлению прицела от ствола) точку прицела грудь не доворачивает: у стены доворот к ней
@@ -57,6 +61,8 @@ public class SurvivorShooter : MonoBehaviour
         {
             if (value && !fireInput && !botControlled)
                 firePressUntil = Time.time + FirePressBuffer;
+            if (!value)
+                continuingBurst = false;
             fireInput = value;
         }
     }
@@ -153,6 +159,7 @@ public class SurvivorShooter : MonoBehaviour
     Collider[] ownColliders;
 
     float defaultMoveSpeed;
+    float defaultJumpHeight;
     float defaultSprintSpeed;
     float defaultCameraDistance;
     Vector3 defaultShoulderOffset;
@@ -164,8 +171,12 @@ public class SurvivorShooter : MonoBehaviour
     float aimWeight;
     Vector2 aimMove;
     int ammo;
-    float nextShotTime;
+    double nextShotTime;
+    bool continuingBurst;
     float reloadEndTime = -1f;
+    bool reloadSoundNeedsPreparation;
+    GearBonuses bonuses;
+    float reloadClipUntilExit;
     // Накопленный вздрог в локальных осях персонажа (градусы).
     Vector3 kickEuler;
     DampedSpring headKick;
@@ -204,6 +215,16 @@ public class SurvivorShooter : MonoBehaviour
     }
     /// <summary>Ствол в руках</summary>
     public ShooterWeapon Weapon => weapon;
+    public GearBonuses Bonuses
+    {
+        get => bonuses;
+        set
+        {
+            reloadSoundNeedsPreparation |= bonuses.ReloadScale != value.ReloadScale;
+            bonuses = value;
+            controller.JumpHeight = defaultJumpHeight * bonuses.JumpHeightScale;
+        }
+    }
     public bool Reloading => reloadEndTime >= 0f;
     public bool BotControlled => botControlled;
     /// <summary>Точка у глаз персонажа: из неё целится бот</summary>
@@ -231,6 +252,9 @@ public class SurvivorShooter : MonoBehaviour
         // HUD рисуется только GUI.*, без GUILayout: без раскладки Unity не гоняет OnGUI лишний раз и не выделяет под неё память
         useGUILayout = false;
         animator = GetComponent<Animator>();
+        var reloadMotion = System.Array.Find(animator.runtimeAnimatorController.animationClips, clip => clip.name == ReloadClipName)
+            ?? throw new System.InvalidOperationException($"{name}: в контроллере нет анимации {ReloadClipName}");
+        reloadClipUntilExit = reloadMotion.length * ReloadExitFraction;
         shotLayer = animator.GetLayerIndex("Rifle Shot");
         controller = GetComponent<ThirdPersonController>();
         input = GetComponent<StarterAssetsInputs>();
@@ -275,6 +299,7 @@ public class SurvivorShooter : MonoBehaviour
 
         defaultMoveSpeed = controller.MoveSpeed;
         defaultSprintSpeed = controller.SprintSpeed;
+        defaultJumpHeight = controller.JumpHeight;
         SetWeapon(weaponPrefab.name, Color.white);
 
         if (botControlled)
@@ -314,16 +339,19 @@ public class SurvivorShooter : MonoBehaviour
         if (health.KnockedDown)
         {
             firePressUntil = float.NegativeInfinity;
+            continuingBurst = false;
+            weapon.StopReloadSound();
             return;
         }
-        if (LoopGui.ModalOpen || Time.timeScale == 0f)
+        bool fireBlocked = LoopGui.ModalOpen || Time.timeScale == 0f;
+        if (fireBlocked)
             firePressUntil = float.NegativeInfinity;
         bool fireHeld = FireInput;
         spreadBloom = Mathf.Max(0f, spreadBloom - weapon.SpreadRecovery * Time.deltaTime);
 
         if (Reloading && Time.time >= reloadEndTime)
         {
-            reloadEndTime = -1f;
+            EndReload();
             int need = MagazineSize - ammo;
             ammo += Reserve == null ? need : Reserve.TakeAmmo(need);
         }
@@ -337,12 +365,15 @@ public class SurvivorShooter : MonoBehaviour
         bool wantsShot = weapon.SemiAutomatic && !botControlled ? Time.time <= firePressUntil : fireHeld;
         aiming = (AimInput || fireHeld || wantsShot) && !Reloading;
         float aimSpeed = fireHeld || wantsShot ? aimBlendSpeed * 2f : aimBlendSpeed;
+        if (aiming)
+            aimSpeed *= Bonuses.AimSpeedScale;
         aimWeight = Mathf.MoveTowards(aimWeight, aiming ? 1f : 0f, aimSpeed * Time.deltaTime);
 
         if (aiming)
             input.sprint = false;
-        controller.MoveSpeed = aiming ? weapon.AimMoveSpeed : defaultMoveSpeed * weapon.MoveSpeedScale;
-        controller.SprintSpeed = defaultSprintSpeed * weapon.MoveSpeedScale;
+        float moveScale = Bonuses.MoveSpeedScale;
+        controller.MoveSpeed = (aiming ? weapon.AimMoveSpeed : defaultMoveSpeed * weapon.MoveSpeedScale) * moveScale;
+        controller.SprintSpeed = defaultSprintSpeed * weapon.MoveSpeedScale * moveScale;
 
         // Персонаж смотрит туда же, куда целится (игрок - куда камера). ThirdPersonController выше в этом кадре
         // повернул его по ходу движения, поэтому угол хранится здесь, догоняет прицел и ставится целиком,
@@ -364,20 +395,7 @@ public class SurvivorShooter : MonoBehaviour
         animator.SetFloat(AimXId, aimMove.x);
         animator.SetFloat(AimYId, aimMove.y);
 
-        // Огонь только после полного доведения ствола к плечу/прицелу, чтобы первый выстрел не уходил вбок.
-        if (wantsShot && aimWeight >= 0.99f && Time.time >= nextShotTime && !Reloading)
-        {
-            firePressUntil = float.NegativeInfinity;
-            nextShotTime = Time.time + weapon.FireInterval;
-            if (ammo > 0)
-                Shoot();
-            else
-            {
-                weapon.PlayEmpty();
-                if (HasReserve)
-                    StartReload();
-            }
-        }
+        FireWhenReady(wantsShot && !fireBlocked);
 
         if (!botControlled)
         {
@@ -404,7 +422,7 @@ public class SurvivorShooter : MonoBehaviour
     void ApplyCameraRecoil()
     {
         float dt = Time.deltaTime;
-        recoilTarget *= Mathf.Exp(-recoilReturn * dt);
+        recoilTarget *= Mathf.Exp(-recoilReturn * Bonuses.RecoilRecoveryScale * dt);
         var next = Vector2.Lerp(recoilApplied, recoilTarget, 1f - Mathf.Exp(-recoilRise * dt));
         var delta = next - recoilApplied;
         controller.AddCameraRotation(delta.x, delta.y);
@@ -470,7 +488,15 @@ public class SurvivorShooter : MonoBehaviour
         rightFoot.rotation = rightRotation;
     }
 
-    void OnDisable() => ResetWeaponMotion();
+    void OnEnable() => reloadSoundNeedsPreparation = true;
+
+    void OnDisable()
+    {
+        continuingBurst = false;
+        if (weapon != null)
+            weapon.StopReloadSound();
+        ResetWeaponMotion();
+    }
 
     void ResetWeaponMotion()
     {
@@ -526,6 +552,9 @@ public class SurvivorShooter : MonoBehaviour
             ResetWeaponMotion();
             return;
         }
+        if (reloadSoundNeedsPreparation && !Reloading)
+            reloadSoundNeedsPreparation = !weapon.PrepareReloadSound(ReloadDuration);
+
         // Винтовку держит кисть из анимации: её положение задаёт, куда смотрит ствол. Прошлый кадр сдвинул
         // кисть на рукоять (ниже), поэтому винтовку снова ставим по кисти из анимации этого кадра
         float bareAim = wornGear != null && wornGear.RightShoulderCovered ? 0f : aimWeight;
@@ -575,7 +604,7 @@ public class SurvivorShooter : MonoBehaviour
         }
 
         // Отдача груди и головы остаётся живой, а ствол перед IK доворачивается на цель: линия ствола и следа совпадают.
-        kickEuler *= Mathf.Exp(-kickRecovery * Time.deltaTime);
+        kickEuler *= Mathf.Exp(-kickRecovery * Bonuses.RecoilRecoveryScale * Time.deltaTime);
         if (kickEuler.sqrMagnitude > 0.0001f)
         {
             var chestKick = Quaternion.Euler(kickEuler.x * 0.6f, kickEuler.y * 0.6f, 0f);
@@ -684,30 +713,74 @@ public class SurvivorShooter : MonoBehaviour
         weapon.gameObject.SetActive(true);
         weapon.Paint(qualityColor);
         Refill();
+        reloadSoundNeedsPreparation = true;
     }
 
     /// <summary>Полный магазин, перезарядка прервана (возрождение)</summary>
     public void Refill()
     {
         ammo = MagazineSize;
-        reloadEndTime = -1f;
+        EndReload();
     }
 
     /// <summary>Сколько патронов в магазине сейчас (первый магазин вылазки берётся из рюкзака)</summary>
     public void SetLoaded(int count)
     {
         ammo = Mathf.Clamp(count, 0, MagazineSize);
+        EndReload();
+    }
+
+    void EndReload()
+    {
+        continuingBurst = false;
         reloadEndTime = -1f;
+        weapon.StopReloadSound();
     }
 
     bool HasReserve => Reserve == null || Reserve.Reserve > 0;
+    float ReloadDuration => weapon.ReloadTime * bonuses.ReloadScale;
+
+    void FireWhenReady(bool wantsShot)
+    {
+        // Первый выстрел ждёт, пока ствол полностью дойдёт до плеча.
+        if (!wantsShot || aimWeight < 0.99f || Reloading)
+        {
+            continuingBurst = false;
+            return;
+        }
+
+        double now = Time.timeAsDouble;
+        if (now < nextShotTime)
+            return;
+
+        firePressUntil = float.NegativeInfinity;
+        double interval = weapon.FireInterval * Bonuses.ShotIntervalScale;
+        bool automaticShot = ammo > 0 && !weapon.SemiAutomatic;
+        double scheduled = nextShotTime + interval;
+        // Сохраняем долю кадра только внутри непрерывной очереди. После длинного кадра очередь не догоняем.
+        nextShotTime = continuingBurst && automaticShot && scheduled > now ? scheduled : now + interval;
+        continuingBurst = automaticShot;
+
+        if (ammo > 0)
+            Shoot();
+        else
+        {
+            weapon.PlayEmpty();
+            if (HasReserve)
+                StartReload();
+        }
+    }
 
     void StartReload()
     {
+        continuingBurst = false;
         firePressUntil = float.NegativeInfinity;
-        reloadEndTime = Time.time + weapon.ReloadTime;
+        float duration = ReloadDuration;
+        reloadEndTime = Time.time + duration;
+        // Переход к хвату занимает фиксированное время в Animator Controller.
+        animator.SetFloat(ReloadSpeedId, reloadClipUntilExit / Mathf.Max(0.01f, duration - ReloadExitBlend));
         animator.SetTrigger(ReloadId);
-        weapon.PlayReload();
+        weapon.PlayReload(duration);
     }
 
     // Точка под прицелом: куда попадает луч прицела, а если никуда - точка на дальности ствола
@@ -721,18 +794,19 @@ public class SurvivorShooter : MonoBehaviour
     void Shoot()
     {
         ammo--;
-        Noise.Make(transform.position, Noise.ShotRadius, health);
+        Noise.Make(transform.position, Noise.ShotRadius * Bonuses.ShotNoiseScale, health);
         animator.SetTrigger(ShootId);
         weapon.PlayShot();
         float impulse = Random.value;
         animator.SetLayerWeight(shotLayer, Mathf.Lerp(1f - shotPoseVariation, 1f, impulse));
         float strength = Mathf.Lerp(1f - shotPoseVariation, 1f + shotPoseVariation, impulse);
         Vector2 tilt = Random.insideUnitCircle * shotPoseVariation;
-        kickEuler += weapon.KickAngle * new Vector3(-strength, tilt.x, tilt.y);
-        recoilTarget += new Vector2(-weapon.RecoilPitch, Random.Range(-weapon.RecoilYaw, weapon.RecoilYaw));
+        float recoilScale = Bonuses.RecoilScale;
+        kickEuler += weapon.KickAngle * recoilScale * new Vector3(-strength, tilt.x, tilt.y);
+        recoilTarget += recoilScale * new Vector2(-weapon.RecoilPitch, Random.Range(-weapon.RecoilYaw, weapon.RecoilYaw));
 
         // Новый выстрел меняет скорость, сохраняя текущее положение головы и рук посреди очереди.
-        float poseImpulse = shotPoseVariation * Mathf.Min(weapon.KickAngle, 4f);
+        float poseImpulse = shotPoseVariation * Mathf.Min(weapon.KickAngle, 4f) * recoilScale;
         if (poseImpulse > 0f)
         {
             headKick.Velocity = poseImpulse * new Vector3(
@@ -778,6 +852,9 @@ public class SurvivorShooter : MonoBehaviour
             return;
 
         var shootable = hit.collider.GetComponentInParent<IShootable>();
+        if (shootable is CharacterHealth victim && victim.DodgesShot(health))
+            return;
+
         float distance = Vector3.Distance(muzzle, hit.point);
         PlayImpact(shootable?.SurfaceAt(hit) ?? HitSurface.Default, hit, distance);
         ShowShotFeedback(ApplyBulletHit(hit, shootable, toTarget.normalized, distance, true,
@@ -828,17 +905,10 @@ public class SurvivorShooter : MonoBehaviour
 
             var shootable = hit.collider.GetComponentInParent<IShootable>();
             var victim = shootable as CharacterHealth;
-            bool hostile = victim != null && victim.Team != health.Team;
-            bool enemy = hostile && !victim.IsDead;
-            if (hostile)
-            {
-                float speed = weapon.PelletKnockbackAt(Vector3.Distance(start, hit.point));
-                if (speed > 0f)
-                {
-                    knockback.TryGetValue(victim, out float total);
-                    knockback[victim] = total + speed;
-                }
-            }
+            if (victim != null && victim.DodgesShot(health))
+                continue;
+
+            bool enemy = victim != null && victim.Team != health.Team && !victim.IsDead;
             if (impactIndex < 0 || (enemy && !pickedEnemy))
             {
                 impactIndex = hits.Count;
@@ -866,15 +936,29 @@ public class SurvivorShooter : MonoBehaviour
             var collider = hit.collider;
             if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy)
                 continue;
+            var victim = shootable as CharacterHealth;
+            bool affectsBody = victim != null && victim.IsDead;
             if (shootable is VoxelArenaShootable arena)
                 terrain.Add((arena, hit));
-            else if (shootable is not CharacterHealth { IsDead: true })
+            else if (!affectsBody)
             {
                 float hitImpulse = weapon.HitImpulse;
                 if (shootable is VoxelFragment)
                     hitImpulse += weapon.PelletFragmentBonusAt(hit.distance) * pelletShare;
-                feedback |= ApplyBulletHit(hit, shootable, direction, hit.distance,
+                var pelletFeedback = ApplyBulletHit(hit, shootable, direction, hit.distance,
                     (visibleHits & ~staticSand & (1 << i)) != 0, hitImpulse, weapon.PelletCraterRadiusAt(hit.distance));
+                affectsBody = pelletFeedback != HitFeedback.None;
+                feedback |= pelletFeedback;
+            }
+
+            if (affectsBody && victim != null && victim.Team != health.Team)
+            {
+                float speed = weapon.PelletKnockbackAt(Vector3.Distance(start, hit.point));
+                if (speed > 0f)
+                {
+                    knockback.TryGetValue(victim, out float total);
+                    knockback[victim] = total + speed;
+                }
             }
         }
 
@@ -957,8 +1041,16 @@ public class SurvivorShooter : MonoBehaviour
     {
         var victim = shootable as CharacterHealth;
         bool enemyHit = victim != null && victim.Team != health.Team && !victim.IsDead;
+        float healthBefore = enemyHit ? victim.Health : 0f;
         var impactBody = hit.rigidbody;
-        bool leaveDecal = shootable == null || shootable.OnShot(hit, direction, weapon.DamageAt(distance), health, shotRadius, hitImpulse);
+        bool leaveDecal = false;
+        float damage = weapon.DamageAt(distance);
+        if (victim != null)
+            victim.ReceiveShot(hit, direction, damage, health);
+        else
+            leaveDecal = shootable == null || shootable.OnShot(hit, direction, damage, health, shotRadius, hitImpulse);
+        if (enemyHit && victim.Health >= healthBefore)
+            return HitFeedback.None;
         if (leaveDecal && showDecal)
         {
             var decal = Instantiate(decalPrefab, hit.point + hit.normal * 0.01f, Quaternion.LookRotation(-hit.normal), hit.collider.transform);
@@ -968,7 +1060,7 @@ public class SurvivorShooter : MonoBehaviour
         if (shootable is not VoxelFragment && impactBody != null && impactBody.gameObject.activeInHierarchy)
             impactBody.AddForceAtPosition(direction * hitImpulse, hit.point, ForceMode.Impulse);
 
-        if (!enemyHit || botControlled)
+        if (!enemyHit)
             return HitFeedback.None;
         var feedback = victim.IsHead(hit.collider) ? HitFeedback.Head : HitFeedback.Body;
         return victim.IsDead ? feedback | HitFeedback.Kill : feedback;
@@ -976,7 +1068,7 @@ public class SurvivorShooter : MonoBehaviour
 
     void ShowShotFeedback(HitFeedback feedback)
     {
-        if (feedback != HitFeedback.None)
+        if (!botControlled && feedback != HitFeedback.None)
             ShowHitMarker((feedback & HitFeedback.Head) != 0, (feedback & HitFeedback.Kill) != 0);
     }
 

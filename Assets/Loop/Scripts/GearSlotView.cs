@@ -19,7 +19,7 @@ public class GearSlotView : MonoBehaviour
     static readonly Color EmptyText = new(0.5f, 0.55f, 0.58f);
 
     /// <summary>Показать надетое; piece null — слот пуст, placeholder — бледная иконка базовой части слота</summary>
-    public void Show(GearSlot slot, GearPiece piece, Sprite pieceIcon, Sprite placeholder)
+    public void Show(GearSlot slot, GearPiece piece, Sprite pieceIcon, Sprite placeholder, bool markRisk = true)
     {
         slotLabel.text = Gear.SlotName(slot).ToUpper();
         if (piece != null)
@@ -29,7 +29,7 @@ public class GearSlotView : MonoBehaviour
             icon.sprite = pieceIcon;
             icon.color = Color.white;
             qualityBar.color = Gear.QualityColor(piece.quality);
-            riskMark.SetActive(!Gear.IsFree(piece));
+            riskMark.SetActive(markRisk && !Gear.IsFree(piece));
         }
         else
         {

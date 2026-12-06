@@ -1,0 +1,23 @@
+fileFormatVersion: 2
+guid: 13bc309576e0d0b419d18a0484d6fa99
+AudioImporter:
+  externalObjects: {}
+  serializedVersion: 8
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 0
+    sampleRateSetting: 0
+    sampleRateOverride: 44100
+    compressionFormat: 0
+    quality: 1
+    conversionMode: 0
+    preloadAudioData: 1
+  platformSettingOverrides: {}
+  forceToMono: 0
+  normalize: 1
+  loadInBackground: 0
+  ambisonic: 0
+  3D: 1
+  userData: CC0 1.0 | Metal Impact Sounds by Brian MacIntosh (BMacZero), https://opengameart.org/content/metal-impact-sounds (clink1) | VSCO 2 Community Edition, recorded by Sam Gossner and Simon Dalzell, sample cutting by Elan Hickler (Soundemote), https://github.com/sgossner/VSCO-2-CE (Glock C5) | Edited and mixed for Game Tactick
+  assetBundleName: 
+  assetBundleVariant: 

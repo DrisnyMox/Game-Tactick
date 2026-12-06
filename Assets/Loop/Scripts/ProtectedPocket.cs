@@ -3,14 +3,14 @@ using UnityEngine;
 /// <summary>Защищённый карман игрока: что из рюкзака не выпадает, если персонажа уничтожат</summary>
 public static class ProtectedPocket
 {
-    /// <summary>Один чертёж, а без чертежа — до materials штук самого дорогого материала</summary>
+    /// <summary>Один неизвестный чертёж или до materials штук самого дорогого материала</summary>
     public static ItemCounts Of(ItemCounts items, int materials)
     {
         var pocket = new ItemCounts();
         for (int i = 0; i < Items.Count; i++)
         {
             var id = (ItemId)i;
-            if (Items.IsBlueprint(id) && items[id] > 0)
+            if (Items.IsBlueprint(id) && items[id] > 0 && !Profile.HasBlueprint(id))
             {
                 pocket[id] = 1;
                 return pocket;

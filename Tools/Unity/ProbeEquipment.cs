@@ -68,15 +68,15 @@ public static class ProbeEquipment
             case "open":
                 PlayerPrefs.SetString(Backup, PlayerPrefs.GetString("Profile.v1", ""));
                 var gear = Profile.Current.gear;
-                gear.Add(new GearPiece { kind = GearKind.NomadChest, quality = GearQuality.Green });
-                gear.Add(new GearPiece { kind = GearKind.SunShoes, quality = GearQuality.Blue });
-                gear.Add(new GearPiece { kind = GearKind.SunShoes, quality = GearQuality.Orange });
-                gear.Add(new GearPiece { kind = GearKind.SunHead, quality = GearQuality.Orange });
-                gear.Add(new GearPiece { kind = GearKind.SunGloves, quality = GearQuality.Orange });
-                gear.Add(new GearPiece { kind = GearKind.NomadCarbine, quality = GearQuality.Blue });
+                gear.Add(GearPiece.Create(GearKind.NomadChest, GearQuality.Green));
+                gear.Add(GearPiece.Create(GearKind.SunShoes, GearQuality.Blue));
+                gear.Add(GearPiece.Create(GearKind.SunShoes, GearQuality.Orange));
+                gear.Add(GearPiece.Create(GearKind.SunHead, GearQuality.Orange));
+                gear.Add(GearPiece.Create(GearKind.SunGloves, GearQuality.Orange));
+                gear.Add(GearPiece.Create(GearKind.NomadCarbine, GearQuality.Blue));
                 // Скрафченный базовый набор в цвете: ремни штанов и манжета перчаток красятся по маске
-                var pants = new GearPiece { kind = GearKind.ClothPantsRope, quality = GearQuality.Green };
-                var gloves = new GearPiece { kind = GearKind.ClothGloves, quality = GearQuality.Purple };
+                var pants = GearPiece.Create(GearKind.ClothPantsRope, GearQuality.Green);
+                var gloves = GearPiece.Create(GearKind.ClothGloves, GearQuality.Purple);
                 gear.Add(pants);
                 gear.Add(gloves);
                 Profile.Wear(pants);
@@ -88,23 +88,23 @@ public static class ProbeEquipment
                 Call(screen, "SelectSlot", GearSlot.Chest);
                 break;
             case "wear_tunic":
-                Call(screen, "SelectCard", GearKind.NomadChest, GearQuality.Green);
+                SelectCard(screen, GearKind.NomadChest, GearQuality.Green);
                 Call(screen, "WearSelected");
                 break;
             case "feet":
                 Call(screen, "SelectSlot", GearSlot.Feet);
-                Call(screen, "SelectCard", GearKind.SunShoes, GearQuality.Orange);
+                SelectCard(screen, GearKind.SunShoes, GearQuality.Orange);
                 break;
             case "wear_boots":
                 Call(screen, "WearSelected");
                 break;
             case "head":
                 Call(screen, "SelectSlot", GearSlot.Head);
-                Call(screen, "SelectCard", GearKind.SunHead, GearQuality.Orange);
+                SelectCard(screen, GearKind.SunHead, GearQuality.Orange);
                 break;
             case "hands":
                 Call(screen, "SelectSlot", GearSlot.Hands);
-                Call(screen, "SelectCard", GearKind.SunGloves, GearQuality.Orange);
+                SelectCard(screen, GearKind.SunGloves, GearQuality.Orange);
                 break;
             case "wear_hands":
                 Call(screen, "WearSelected");
@@ -114,7 +114,7 @@ public static class ProbeEquipment
                 break;
             case "weapon":
                 Call(screen, "SelectSlot", GearSlot.Weapon);
-                Call(screen, "SelectCard", GearKind.NomadCarbine, GearQuality.Blue);
+                SelectCard(screen, GearKind.NomadCarbine, GearQuality.Blue);
                 break;
             case "wear_weapon":
                 Call(screen, "WearSelected");
@@ -124,6 +124,9 @@ public static class ProbeEquipment
                 break;
         }
     }
+
+    static void SelectCard(EquipmentScreen screen, GearKind kind, GearQuality quality) =>
+        Call(screen, "SelectCard", Profile.Current.gear.Find(piece => piece.kind == kind && piece.quality == quality));
 
     static void Call(EquipmentScreen screen, string method, params object[] args) =>
         typeof(EquipmentScreen).GetMethod(method, Private).Invoke(screen, args);

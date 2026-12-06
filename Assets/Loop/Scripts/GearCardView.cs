@@ -1,10 +1,12 @@
+using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 /// <summary>
 /// Карточка части в списке окна снаряжения (EquipmentScreen): иконка, имя, комплект, цвет качества, сколько штук,
 /// отметка «надето». Нажатие выбирает часть. Шаблон собирает Tools/Unity/SetupEquipment.cs, копии делает окно.
 /// </summary>
-public class GearCardView : MonoBehaviour
+public class GearCardView : MonoBehaviour, IMoveHandler
 {
     [SerializeField] UnityEngine.UI.Button button;
     [SerializeField] UnityEngine.UI.Image icon;
@@ -16,20 +18,28 @@ public class GearCardView : MonoBehaviour
     [SerializeField] GameObject wornBadge;
 
     public UnityEngine.UI.Button Button => button;
-    public GearKind Kind { get; private set; }
-    public GearQuality Quality { get; private set; }
+    public GearPiece Piece { get; private set; }
+    public event Action<GearCardView, AxisEventData> MoveRequested;
 
-    public void Show(GearKind kind, GearQuality quality, int count, bool worn, Sprite pieceIcon)
+    public void OnMove(AxisEventData eventData)
     {
-        Kind = kind;
-        Quality = quality;
+        if (eventData.moveDir is MoveDirection.Up or MoveDirection.Down)
+            MoveRequested?.Invoke(this, eventData);
+    }
+
+    public void Show(GearPiece piece, int count, Sprite pieceIcon)
+    {
+        Piece = piece;
+        var quality = piece.quality;
         icon.sprite = pieceIcon;
-        nameLabel.text = Gear.Name(kind);
-        setLabel.text = $"{Gear.QualityName(quality)}  ·  {Gear.SetName(Gear.Set(kind))}";
+        nameLabel.text = Gear.Name(piece.kind);
+        setLabel.text = piece.buffs is { Length: > 0 }
+            ? GearBuffs.Format(piece.buffs[0])
+            : $"{Gear.QualityName(quality)}  ·  {Gear.SetName(Gear.Set(piece.kind))}";
         setLabel.color = Color.Lerp(Gear.QualityColor(quality), new Color(0.55f, 0.6f, 0.63f), 0.45f);
         countLabel.text = count > 1 ? "×" + count : "";
         qualityBar.color = Gear.QualityColor(quality);
-        wornBadge.SetActive(worn);
+        wornBadge.SetActive(piece.worn);
     }
 
     public void SetSelected(bool value) => selection.enabled = value;

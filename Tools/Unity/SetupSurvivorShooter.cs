@@ -228,6 +228,12 @@ public static class SetupSurvivorShooter
         controller.AddParameter("Aiming", AnimatorControllerParameterType.Bool);
         controller.AddParameter("Shoot", AnimatorControllerParameterType.Trigger);
         controller.AddParameter("Reload", AnimatorControllerParameterType.Trigger);
+        controller.AddParameter(new AnimatorControllerParameter
+        {
+            name = "ReloadSpeed",
+            type = AnimatorControllerParameterType.Float,
+            defaultFloat = 1f,
+        });
         controller.AddParameter("AimX", AnimatorControllerParameterType.Float);
         controller.AddParameter("AimY", AnimatorControllerParameterType.Float);
 
@@ -279,7 +285,9 @@ public static class SetupSurvivorShooter
         var aim = sm.AddState("Aim", new Vector3(300, 120));
         aim.motion = Clip("Shooter_UpperBodyPoses", "Aiming@Rifle");
         var reload = sm.AddState("Reload", new Vector3(550, 0));
-        reload.motion = Clip("Shooter_Shot&Reload", "Reload_Rifle");
+        reload.motion = Clip("Shooter_Shot&Reload", SurvivorShooter.ReloadClipName);
+        reload.speedParameter = "ReloadSpeed";
+        reload.speedParameterActive = true;
         sm.defaultState = hold;
 
         Transition(hold, aim, 0.1f).AddCondition(AnimatorConditionMode.If, 0, "Aiming");
@@ -291,8 +299,8 @@ public static class SetupSurvivorShooter
         toReload.AddCondition(AnimatorConditionMode.If, 0, "Reload");
         var reloadBack = reload.AddTransition(hold);
         reloadBack.hasExitTime = true;
-        reloadBack.exitTime = 0.92f;
-        reloadBack.duration = 0.2f;
+        reloadBack.exitTime = SurvivorShooter.ReloadExitFraction;
+        reloadBack.duration = SurvivorShooter.ReloadExitBlend;
 
         // Отдача - отдельный слой Additive, как у Invector (маска ShotAdditive): Shot_Rifle целиком
         // опускает винтовку, а сложение даёт только толчок поверх позы прицела

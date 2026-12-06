@@ -5245,6 +5245,7 @@ GameObject:
   m_Component:
   - component: {fileID: 429068630}
   - component: {fileID: 429068629}
+  - component: {fileID: 429068631}
   m_Layer: 0
   m_Name: Base Hub
   m_TagString: Untagged
@@ -5271,6 +5272,7 @@ MonoBehaviour:
   - {fileID: 608862987}
   - {fileID: 1593484346}
   workbench: {fileID: 1963754796}
+  raidMap: {fileID: 429068631}
 --- !u!4 &429068630
 Transform:
   m_ObjectHideFlags: 0
@@ -5286,6 +5288,23 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &429068631
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 429068628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6772b32c6c493b14d9ec6ec845fbdbb1, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::RaidMapScreen
+  player: {fileID: 143757592}
+  events: {fileID: 1620667045}
+  chart: {fileID: 2800000, guid: 4b6ff1034cc2b9943b32425b60b41fc2, type: 3}
+  islandPreview: {fileID: 2800000, guid: 2cc4c8b035973a440bbaa2a1c1011ff5, type: 3}
+  atollPreview: {fileID: 2800000, guid: d59c7223ddcc39b41a339fd37bf6222e, type: 3}
 --- !u!1 &434912282
 GameObject:
   m_ObjectHideFlags: 0

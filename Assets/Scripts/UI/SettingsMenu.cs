@@ -61,12 +61,17 @@ public class SettingsMenu : MonoBehaviour
 
     void Update()
     {
-        if (!Keyboard.current.escapeKey.wasPressedThisFrame)
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame != true)
             return;
         if (IsOpen)
+        {
             Close();
+            return;
+        }
+        if (RaidDirector.Current && RaidDirector.Current.TryCloseBackpack())
+            return;
         // Под окном базы или итогом вылазки меню не открывается: они сами держат ввод игрока
-        else if (!ArenaLoadingScreen.IsShown && !LoopGui.ModalOpen && LoopGui.ClosedFrame != Time.frameCount)
+        if (!ArenaLoadingScreen.IsShown && !LoopGui.ModalOpen && LoopGui.ClosedFrame != Time.frameCount)
             Open();
     }
 

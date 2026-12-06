@@ -73,11 +73,12 @@ public static class ProbeRaidRules
                  $"чертёж магазина был {hadBlueprint} стал {Profile.HasBlueprint(ItemId.BigMagazineBlueprint)}, " +
                  $"электроника на складе {stashTech} -> {Profile.Current.stash[ItemId.Tech]}");
 
-        Profile.Current.carried[ItemId.Ammo] = 0;
-        Profile.Current.stash[ItemId.Ammo] = 0;
-        bool can = Profile.CanTakeFreeKit;
-        Profile.TakeFreeKit();
-        s.Append($"\nнабор: можно {can}, взят -> патронов {Profile.Current.carried[ItemId.Ammo]}, можно ещё {Profile.CanTakeFreeKit}");
+        Profile.Current.carried[ItemId.Ammo] = 17;
+        Profile.Current.stash[ItemId.Ammo] = 53;
+        var issuedWeapon = Profile.RollFreeRaidWeapon();
+        var (_, _, issued) = Profile.TakeRaidLoadout(issuedWeapon);
+        s.Append($"\nнабор: {Gear.Name(issuedWeapon)}, {issued[ItemId.Ammo]} патронов на вылазку, " +
+                 $"в личном рюкзаке {Profile.Current.carried[ItemId.Ammo]}, на складе {Profile.Current.stash[ItemId.Ammo]}");
 
         // Профиль как был до проверки
         PlayerPrefs.SetString("Profile.v1", PlayerPrefs.GetString(Backup));

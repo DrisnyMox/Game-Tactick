@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 ///  * Склад — что лежит на складе и что в рюкзаке; снаряжение перекладывается между ними. В вылазку идёт рюкзак.
 ///  * Торговец — продажа со склада за кредиты, покупка патронов и аптечек на склад.
 ///  * Верстак — своё окно на Canvas (WorkbenchScreen): крафт снаряжения и припасов.
-///  * Причал — выбор района и выход в вылазку (сцена Raid).
+///  * Причал — карта районов (RaidMapScreen) и выход в вылазку.
 /// После вылазки сначала показывается её итог (Profile.LastRaid).
 /// Сцену и места собирает Tools/Unity/SetupBase.cs.
 /// </summary>
@@ -17,6 +17,7 @@ public class BaseHub : MonoBehaviour
     [SerializeField] BaseStation[] stations;
     [Tooltip("Окно верстака: у верстака E открывает его вместо окна базы")]
     [SerializeField] WorkbenchScreen workbench;
+    [SerializeField] RaidMapScreen raidMap;
 
     BaseStation near;
     BaseStation open;
@@ -75,6 +76,11 @@ public class BaseHub : MonoBehaviour
                 workbench.Open();
                 return;
             }
+            if (near.Kind == BaseStation.StationKind.Exit)
+            {
+                raidMap.Open();
+                return;
+            }
             open = near;
             scroll = Vector2.zero;
             LoopGui.SetModal(true, player);
@@ -99,7 +105,7 @@ public class BaseHub : MonoBehaviour
 
     void OnGUI()
     {
-        // OnGUI рисуется поверх любого Canvas: под меню настроек, окнами снаряжения и верстака надписи базы не нужны
+        // OnGUI рисуется поверх Canvas. Под другими модальными окнами подсказки базы скрыты.
         var result = Profile.LastRaid;
         if (SettingsMenu.IsOpen || LoopGui.ModalOpen && open == null && result == null)
             return;
@@ -140,9 +146,6 @@ public class BaseHub : MonoBehaviour
             case BaseStation.StationKind.Trader:
                 DrawTrader();
                 break;
-            case BaseStation.StationKind.Exit:
-                DrawExit();
-                break;
         }
         GUILayout.EndScrollView();
         if (GUILayout.Button("Закрыть  [E]", button))
@@ -164,20 +167,23 @@ public class BaseHub : MonoBehaviour
 
     void DrawResult(int font, Profile.RaidResult result)
     {
-        float w = Mathf.Min(Screen.width - 40, font * 26), h = font * 12;
-        var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
-        LoopGui.Panel(rect, 0.9f);
-        GUILayout.BeginArea(new Rect(rect.x + font, rect.y + font * 0.6f, w - font * 2, h - font * 1.2f));
-        GUILayout.Label(result.extracted ? "Вы вернулись с вылазки" : "Вылазка провалена", title);
+        float w = Mathf.Min(Screen.width - 40, font * 26);
         string body = result.extracted
-            ? $"Вынесено: {result.items.Describe()}.\nМатериалы — на складе, снаряжение — в рюкзаке."
-            : $"Персонаж уничтожен. Потеряно: {result.items.Describe()}.";
+            ? $"Вынесено: {result.DescribeExtracted()}.\nПрипасы — в рюкзаке, материалы — на складе."
+            : $"Персонаж уничтожен. Потеряно: {result.DescribeLost()}.";
         if (!result.extracted && !result.kept.IsEmpty)
             body += $"\nЗащищённый карман сохранил: {result.kept.Describe()}.";
         if (result.lostGear.Length > 0)
             body += $"\nСнаряжение потеряно: {string.Join(", ", result.lostGear)}. В пустые слоты надет базовый набор.";
+        if (result.savedGear.Length > 0)
+            body += $"\nСнаряжение сохранено: {string.Join(", ", result.savedGear)}.";
         if (result.unlocked.Length > 0)
             body += $"\n\n<color=#66b3ff>Открыты рецепты: {string.Join(", ", result.unlocked)}</color>";
+        float h = Mathf.Max(font * 12, font * 6 + text.CalcHeight(new GUIContent(body), w - font * 2));
+        var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+        LoopGui.Panel(rect, 0.9f);
+        GUILayout.BeginArea(new Rect(rect.x + font, rect.y + font * 0.6f, w - font * 2, h - font * 1.2f));
+        GUILayout.Label(result.extracted ? "Вы вернулись с вылазки" : "Вылазка провалена", title);
         GUILayout.Label(body, text);
         GUILayout.FlexibleSpace();
         if (GUILayout.Button("Дальше  [Enter]", button))
@@ -200,14 +206,12 @@ public class BaseHub : MonoBehaviour
             GUILayout.Label($"{Items.Name(id)}:  склад {stored}" + (Items.IsGear(id) ? $",  рюкзак {carried}" : ""), text, GUILayout.ExpandWidth(true));
             if (Items.IsGear(id))
             {
-                int step = id == ItemId.Ammo ? 30 : 1;
-                bool canTake = stored > 0 && !(Items.IsSingle(id) && carried > 0);
-                GUI.enabled = canTake;
+                GUI.enabled = Profile.SupplyTransferCount(id, true) > 0;
                 if (GUILayout.Button("В рюкзак", small, GUILayout.Width(text.fontSize * 7)))
-                    Move(profile.stash, profile.carried, id, step);
-                GUI.enabled = carried > 0;
+                    Profile.MoveSupply(id, true);
+                GUI.enabled = Profile.SupplyTransferCount(id, false) > 0;
                 if (GUILayout.Button("На склад", small, GUILayout.Width(text.fontSize * 7)))
-                    Move(profile.carried, profile.stash, id, step);
+                    Profile.MoveSupply(id, false);
                 GUI.enabled = true;
             }
             GUILayout.EndHorizontal();
@@ -232,14 +236,6 @@ public class BaseHub : MonoBehaviour
             else
                 resetArmedUntil = Time.unscaledTime + 3f;
         }
-    }
-
-    static void Move(ItemCounts from, ItemCounts to, ItemId id, int step)
-    {
-        int count = Mathf.Min(step, from[id]);
-        from[id] -= count;
-        to[id] += count;
-        Profile.Save();
     }
 
     void DrawTrader()
@@ -292,35 +288,4 @@ public class BaseHub : MonoBehaviour
         Profile.Save();
     }
 
-    void DrawExit()
-    {
-        var profile = Profile.Current;
-        var carried = profile.carried;
-        GUILayout.Label($"В рюкзаке: {carried.Describe()}.", text);
-        if (carried[ItemId.Ammo] == 0)
-            GUILayout.Label("<color=#ff8a7a>Патронов нет: возьми их на складе или купи у торговца.</color>", text);
-        // Бесплатный набор: патронов нет ни в рюкзаке, ни на складе — без него из вылазок не выбраться
-        if (Profile.CanTakeFreeKit)
-        {
-            GUILayout.Space(6);
-            GUILayout.Label($"Можно взять бесплатный набор: {Profile.FreeKit.Describe()}. Он даётся, когда патронов нет совсем.", text);
-            if (GUILayout.Button("Взять бесплатный набор", small))
-                Profile.TakeFreeKit();
-            GUILayout.Space(6);
-        }
-        GUILayout.Label("Всё, что в рюкзаке, можно потерять, кроме защищённого кармана: в нём остаётся один чертёж, " +
-                        "а без чертежа — несколько штук самого дорогого материала. Эвакуация — 10 секунд в зелёном луче.", text);
-        GUILayout.Space(10);
-        GUILayout.Label("Куда отправиться?", title);
-        if (GUILayout.Button("Бирюзовые Пределы", button, GUILayout.Height(text.fontSize * 2.4f)))
-            Depart(ArenaShape.Island);
-        if (GUILayout.Button("Ржавый Атолл", button, GUILayout.Height(text.fontSize * 2.4f)))
-            Depart(ArenaShape.RustAtoll);
-    }
-
-    void Depart(ArenaShape destination)
-    {
-        Close();
-        RaidDirector.Depart(destination);
-    }
 }
