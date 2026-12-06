@@ -90,7 +90,7 @@ public sealed class RaidGatherSpots
                     var root = SiteRoot(arena, cell);
                     int shed = ArenaDecorator.SalvageConsole;
                     spots.Add(OrientedBox(root, resource.facing, new int3(shed + 1, 0, -9), new int3(shed + 3, 2, 9)));
-                    spots.Add(OrientedBox(root, resource.facing, new int3(-14, 0, -11), new int3(-4, 7, 11)));
+                    spots.Add(OrientedBox(root, resource.facing, new int3(-20, 0, -11), new int3(-6, 9, 11)));
                     break;
                 }
                 case ResourceKind.Shipyard:
@@ -98,8 +98,8 @@ public sealed class RaidGatherSpots
                     var root = SiteRoot(arena, cell);
                     int console = ArenaDecorator.YardConsole;
                     spots.Add(OrientedBox(root, resource.facing, new int3(console - 2, 0, 12), new int3(console + 2, 3, 14)));
-                    spots.Add(OrientedBox(root, resource.facing, new int3(-21, 0, 6), new int3(-5, 16, 21)));
-                    spots.Add(OrientedBox(root, resource.facing, new int3(-21, 0, -21), new int3(-5, 16, -6)));
+                    spots.Add(OrientedBox(root, resource.facing, new int3(-24, 0, 6), new int3(-7, 16, 21)));
+                    spots.Add(OrientedBox(root, resource.facing, new int3(-24, 0, -21), new int3(-7, 16, -6)));
                     break;
                 }
             }

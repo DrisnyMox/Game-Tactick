@@ -12,6 +12,8 @@ public enum ResourceKind
     Freighter,
     /// <summary>Ржавый Атолл: площадка разбора металлолома</summary>
     SalvagePlatform,
-    /// <summary>Ржавый Атолл: береговая верфь с разобранными корпусами</summary>
+    /// <summary>Ржавый Атолл: береговая верфь</summary>
     Shipyard,
+    /// <summary>Ржавый Атолл: баржи и береговые укрытия без ящика с добычей</summary>
+    AtollDebris,
 }
