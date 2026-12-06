@@ -33,7 +33,7 @@ public class GrenadeThrower : MonoBehaviour
     /// <summary>Откуда берутся гранаты. null — без счёта</summary>
     public Backpack Supply { get; set; }
     /// <summary>Радиус, в котором граната задевает персонажей: бот не бросает её под ноги союзникам</summary>
-    public float BlastRadius => grenadePrefab.BlastRadius;
+    public float BlastRadius => grenadePrefab.RadiusFor(shooter.Bonuses);
     public float ThrowSpeed => throwSpeed;
 
     public bool CanThrow => !health.IsDead && !health.KnockedDown && Time.time >= nextThrow &&

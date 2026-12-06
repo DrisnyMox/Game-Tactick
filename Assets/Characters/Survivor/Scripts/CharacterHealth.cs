@@ -91,6 +91,9 @@ public class CharacterHealth : MonoBehaviour, IShootable
     public Transform Chest { get; private set; }
     public float Health { get; private set; }
     public float MaxHealth => maxHealth;
+    internal float BaseMaxHealth { get; private set; }
+    internal GearBonuses Bonuses => shooter.Bonuses;
+    public float KnockTimeScale { get; set; } = 1f;
     public bool IsDead => Health <= 0f;
     /// <summary>Сбит с ног и ещё не встал: лежит рэгдоллом или поднимается</summary>
     public bool KnockedDown => pose != Pose.Standing;
@@ -159,6 +162,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
         behaviours.AddRange(GetComponents<CharacterFootsteps>());
         aliveOnly = behaviours.ToArray();
 
+        BaseMaxHealth = maxHealth;
         Health = maxHealth;
         SetRagdoll(false);
     }
@@ -178,26 +182,37 @@ public class CharacterHealth : MonoBehaviour, IShootable
 
     public HitSurface SurfaceAt(RaycastHit hit) => HitSurface.Body;
 
+    internal bool DodgesShot(CharacterHealth attacker) =>
+        attacker.Team != team && !IsDead && !KnockedDown && GearBonuses.RollChance(Bonuses.DodgeChance);
+
     public bool OnShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker, float shotRadius = 0f, float hitImpulse = 0f)
     {
+        if (!DodgesShot(attacker))
+            ReceiveShot(hit, direction, damage, attacker);
+        return false;
+    }
+
+    internal void ReceiveShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker)
+    {
         if (attacker.Team == team)
-            return false;
+            return;
         if (IsDead)
         {
             if (hit.rigidbody != null)
                 hit.rigidbody.AddForceAtPosition(direction * deathImpulse * 0.3f, hit.point, ForceMode.Impulse);
-            return false;
+            return;
         }
 
+        var bonuses = Bonuses;
         bool headshot = IsHead(hit.collider);
-        TakeDamage(damage * (headshot ? headMultiplier : 1f), attacker.transform.position, attacker, headshot);
+        float critical = GearBonuses.RollChance(attacker.Bonuses.CriticalChance) ? GearBonuses.CriticalDamageMultiplier : 1f;
+        float amount = damage * critical * (headshot ? headMultiplier : 1f) * bonuses.BulletDamageScale;
+        TakeDamage(amount, attacker.transform.position, attacker, headshot);
         // Лежащий рэгдоллом вздрагивает от пули, как уничтоженный
         if (pose == Pose.Knocked && !IsDead && hit.rigidbody != null)
             hit.rigidbody.AddForceAtPosition(direction * deathImpulse * 0.3f, hit.point, ForceMode.Impulse);
         else if (IsDead && hit.rigidbody != null)
             hit.rigidbody.AddForceAtPosition(direction * deathImpulse, hit.point, ForceMode.Impulse);
-        // След от пули на теле не нужен: он висел бы на месте, а тело ходит
-        return false;
     }
 
     /// <summary>
@@ -216,7 +231,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
         float falloff = 1f - distance / radius;
         if (!IsDead)
         {
-            TakeDamage(damage * falloff, center, attacker, false);
+            TakeDamage(damage * falloff * Bonuses.BlastDamageScale, center, attacker, false);
             if (!IsDead)
                 KnockDown();
         }
@@ -244,7 +259,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
 
     void TakeDamage(float amount, Vector3 from, CharacterHealth attacker, bool headshot)
     {
-        Health -= amount;
+        Health -= amount * Bonuses.ArmorScale;
         LastHitTime = Time.time;
         LastHitFrom = from;
         LastAttacker = attacker;
@@ -292,7 +307,8 @@ public class CharacterHealth : MonoBehaviour, IShootable
         else if (settledSince < 0f)
             settledSince = Time.time;
         float lying = Time.time - knockStart;
-        if (lying >= maxKnockTime || (lying >= minKnockTime && settledSince >= 0f && Time.time - settledSince >= 0.3f))
+        if (lying >= maxKnockTime * KnockTimeScale ||
+            (lying >= minKnockTime * KnockTimeScale && settledSince >= 0f && Time.time - settledSince >= 0.3f))
             StartGetUp();
     }
 

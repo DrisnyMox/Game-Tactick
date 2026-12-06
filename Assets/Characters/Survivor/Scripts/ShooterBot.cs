@@ -124,9 +124,10 @@ public class ShooterBot : MonoBehaviour
     float heardUntil = float.NegativeInfinity;
 
     public bool Raider => raider;
+    internal Vector3? GuardPosition { get; set; }
 
     /// <summary>Рейдер набрал добычи или пробыл на карте долго: идёт на эвакуацию, и точка эвакуации его выпустит</summary>
-    public bool WantsExtract => raider &&
+    public bool WantsExtract => raider && !GuardPosition.HasValue &&
         (backpack.MaterialCount >= extractAtMaterials || backpack.IsFull || Time.time - raidStart > extractAfter);
 
     /// <summary>Рейдер вышел на карту: отсчёт до эвакуации заново, место добычи не выбрано</summary>
@@ -377,15 +378,19 @@ public class ShooterBot : MonoBehaviour
             // Дошёл — стоит с поднятой винтовкой и смотрит в сторону шума, пока не выйдет время
             if (Flat(heardPosition - transform.position).magnitude <= 4f)
             {
-                input.move = Vector2.zero;
-                input.sprint = false;
-                hasPath = false;
-                float t = Time.time * 0.6f + noiseSeed;
-                shooter.AimTarget = heardPosition + Vector3.up * 1.3f + Quaternion.Euler(0f, Mathf.Sin(t) * 120f, 0f) * Vector3.forward * 6f;
-                shooter.AimInput = true;
+                Watch(heardPosition);
                 return;
             }
             goal = heardPosition;
+        }
+        else if (GuardPosition is Vector3 guard)
+        {
+            if (Flat(guard - transform.position).sqrMagnitude <= 9f)
+            {
+                Watch(guard);
+                return;
+            }
+            goal = guard;
         }
         else if (NearestPickup(out var pickup))
             goal = pickup;
@@ -432,6 +437,17 @@ public class ShooterBot : MonoBehaviour
         input.sprint = Flat(goal - transform.position).magnitude > 12f;
         SetMove(move);
         UpdateStuck(move);
+    }
+
+    void Watch(Vector3 center)
+    {
+        input.move = Vector2.zero;
+        input.sprint = false;
+        hasPath = false;
+        float t = Time.time * 0.6f + noiseSeed;
+        shooter.AimTarget = center + Vector3.up * 1.3f +
+                            Quaternion.Euler(0f, Mathf.Sin(t) * 120f, 0f) * Vector3.forward * 6f;
+        shooter.AimInput = true;
     }
 
     // Место добычи: случайное из нескольких ближайших

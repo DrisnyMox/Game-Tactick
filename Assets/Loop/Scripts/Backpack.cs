@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -19,6 +20,7 @@ public class Backpack : MonoBehaviour, IAmmoReserve
     [SerializeField] float medkitCooldown = 2f;
 
     readonly ItemCounts contents = new();
+    readonly List<GearPiece> gearLoot = new();
     // Выбитые воксели, которые ещё не набрали на штуку материала
     readonly int[] mined = new int[Items.Count];
     CharacterHealth health;
@@ -26,13 +28,17 @@ public class Backpack : MonoBehaviour, IAmmoReserve
 
     /// <summary>В рюкзак легло count предметов id (для всплывающих надписей у игрока)</summary>
     public event Action<ItemId, int> Gained;
+    /// <summary>В рюкзак легло снаряжение. Второй аргумент отмечает находку из ценного ящика.</summary>
+    public event Action<GearPiece, bool> GearGained;
 
     /// <summary>Рюкзак выпал: чей, где, что в нём было. Содержимое — копия, рюкзак после события пуст</summary>
-    public static event Action<Backpack, Vector3, ItemCounts> Dropped;
+    public static event Action<Backpack, Vector3, ItemCounts, IReadOnlyList<GearPiece>> Dropped;
 
     public ItemCounts Contents => contents;
-    public int Capacity => capacity;
-    public bool IsFull => Weight >= capacity;
+    public IReadOnlyList<GearPiece> GearLoot => gearLoot;
+    public float CapacityScale { get; set; } = 1f;
+    public int Capacity => Mathf.RoundToInt(capacity * CapacityScale);
+    public bool IsFull => Weight >= Capacity;
     public CharacterHealth Owner => health;
 
     public int Weight
@@ -77,16 +83,27 @@ public class Backpack : MonoBehaviour, IAmmoReserve
     public int TakeAmmo(int count) => Remove(ItemId.Ammo, count);
 
     /// <summary>Положить до count штук; материалы — сколько влезет. Возвращает, сколько легло</summary>
-    public int Add(ItemId id, int count)
+    public int Add(ItemId id, int count) => AddFitting(id, FittingCount(id, count));
+
+    int FittingCount(ItemId id, int count)
     {
         int weight = Items.Weight(id);
-        if (weight > 0)
-            count = Mathf.Min(count, (capacity - Weight) / weight);
+        return weight > 0 ? Mathf.Min(count, (Capacity - Weight) / weight) : count;
+    }
+
+    int AddFitting(ItemId id, int count)
+    {
         if (count <= 0)
             return 0;
         contents[id] += count;
         Gained?.Invoke(id, count);
         return count;
+    }
+
+    public void AddGear(GearPiece piece, bool fromValuableCache = false)
+    {
+        gearLoot.Add(piece);
+        GearGained?.Invoke(piece, fromValuableCache);
     }
 
     public int Remove(ItemId id, int count)
@@ -100,20 +117,24 @@ public class Backpack : MonoBehaviour, IAmmoReserve
     public void Load(ItemCounts items)
     {
         contents.CopyFrom(items);
+        gearLoot.Clear();
         Array.Clear(mined, 0, mined.Length);
     }
 
     /// <summary>Выбит воксель блока block: копится на штуку материала</summary>
     public void Mine(byte block)
     {
-        if (!Items.FromBlock(block, out var id))
+        if (health.IsDead || !Items.FromBlock(block, out var id))
             return;
         int i = (int)id;
         if (++mined[i] < Items.VoxelsPerUnit(id))
             return;
         // Рюкзак полон: воксели не копятся, материал пропал
         mined[i] = 0;
-        Add(id, 1);
+        int count = FittingCount(id, 2);
+        if (count == 2 && !GearBonuses.RollChance(health.Bonuses.DoubleMaterialsChance))
+            count = 1;
+        AddFitting(id, count);
     }
 
     /// <summary>Аптечка: если ранен и аптечка есть. Возвращает, использована ли</summary>
@@ -123,18 +144,20 @@ public class Backpack : MonoBehaviour, IAmmoReserve
             return false;
         contents[ItemId.Medkit]--;
         nextMedkit = Time.time + medkitCooldown;
-        health.Heal(medkitHeal);
+        health.Heal(medkitHeal * health.Bonuses.HealingScale);
         return true;
     }
 
     void Health_Died(CharacterHealth character)
     {
         Array.Clear(mined, 0, mined.Length);
-        if (contents.IsEmpty)
+        if (contents.IsEmpty && gearLoot.Count == 0)
             return;
         var dropped = new ItemCounts();
         dropped.CopyFrom(contents);
+        var droppedGear = gearLoot.ToArray();
         contents.Clear();
-        Dropped?.Invoke(this, character.Chest.position, dropped);
+        gearLoot.Clear();
+        Dropped?.Invoke(this, character.Chest.position, dropped, droppedGear);
     }
 }

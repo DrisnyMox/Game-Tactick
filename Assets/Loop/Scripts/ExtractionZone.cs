@@ -10,6 +10,7 @@ using UnityEngine;
 /// </summary>
 public class ExtractionZone : MonoBehaviour
 {
+    static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     static readonly List<ExtractionZone> all = new();
     public static IReadOnlyList<ExtractionZone> All => all;
 
@@ -41,22 +42,37 @@ public class ExtractionZone : MonoBehaviour
         root.transform.position = ground;
         var zone = root.AddComponent<ExtractionZone>();
         float d = zone.radius * 2f;
-        Part(root.transform, beam, new Vector3(0.6f, 30f, 0.6f), 30f);
+        SpawnBeam(root.transform, beam);
         Part(root.transform, ring, new Vector3(d, 0.05f, d), 0.05f);
         return zone;
     }
 
-    static void Part(Transform parent, Material material, Vector3 scale, float y)
+    internal static void SpawnBeam(Transform parent, Material material, Color? tint = null)
+    {
+        var renderer = Part(parent, material, new Vector3(0.6f, 30f, 0.6f), 30f);
+        if (tint is Color color)
+        {
+            color.a = material.GetColor(BaseColor).a;
+            var properties = new MaterialPropertyBlock();
+            properties.SetColor(BaseColor, color);
+            renderer.SetPropertyBlock(properties);
+        }
+    }
+
+    static MeshRenderer Part(Transform parent, Material material, Vector3 scale, float y)
     {
         // Цилиндр Unity высотой 2: центр на половине высоты
         var part = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        Destroy(part.GetComponent<Collider>());
+        var collider = part.GetComponent<Collider>();
+        collider.enabled = false;
+        Destroy(collider);
         part.transform.SetParent(parent, false);
         part.transform.localScale = scale;
         part.transform.localPosition = Vector3.up * y;
         var renderer = part.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return renderer;
     }
 
     void OnEnable() => all.Add(this);

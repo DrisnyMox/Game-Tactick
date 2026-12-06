@@ -92,6 +92,7 @@ public class WorkbenchScreen : MonoBehaviour
     bool resultShown;
     float resultStart;
     Vector2 windowPosition;
+    Vector2 resultCardSize, resultNoteSize, resultLevelPosition;
 
     void Awake()
     {
@@ -119,6 +120,10 @@ public class WorkbenchScreen : MonoBehaviour
             Make();
         });
         windowPosition = window.anchoredPosition;
+        resultCardSize = resultCard.sizeDelta;
+        resultNoteSize = resultNote.rectTransform.sizeDelta;
+        resultLevelPosition = resultLevel.rectTransform.anchoredPosition;
+        resultNote.horizontalOverflow = HorizontalWrapMode.Wrap;
         canvas.enabled = false;
         resultGroup.gameObject.SetActive(false);
     }
@@ -231,7 +236,7 @@ public class WorkbenchScreen : MonoBehaviour
                 : usual != Crafting.Usual(levelBefore) ? $"УРОВЕНЬ КОМПЛЕКТА {level}  ·  теперь обычно {Gear.QualityName(usual).ToLower()}"
                 : $"УРОВЕНЬ КОМПЛЕКТА {level}  ·  {Gear.QualityName(usual + 1).ToLower()} чаще";
             ShowResult(Icon(piece.kind, piece.quality), Gear.Name(piece.kind), Gear.QualityName(piece.quality).ToUpper(), color,
-                $"{Gear.SlotName(Gear.Slot(piece.kind))}  ·  надеть — в окне снаряжения [I]", color, levelUp);
+                $"{Gear.SlotName(Gear.Slot(piece.kind))}  ·  надеть — в окне снаряжения [I]", color, levelUp, GearBuffs.Describe(piece));
         }
         else
         {
@@ -244,7 +249,8 @@ public class WorkbenchScreen : MonoBehaviour
         Refresh();
     }
 
-    void ShowResult(Sprite icon, string itemName, string quality, Color qualityColor, string note, Color glow, string levelUp)
+    void ShowResult(Sprite icon, string itemName, string quality, Color qualityColor, string note, Color glow,
+        string levelUp, string buffs = "")
     {
         resultShown = true;
         resultStart = Time.unscaledTime;
@@ -254,7 +260,11 @@ public class WorkbenchScreen : MonoBehaviour
         resultName.text = itemName;
         resultQuality.text = quality;
         resultQuality.color = qualityColor;
-        resultNote.text = note;
+        var extra = buffs.Length == 0 ? Vector2.zero : Vector2.up * 90f;
+        resultCard.sizeDelta = resultCardSize + extra;
+        resultNote.rectTransform.sizeDelta = resultNoteSize + extra;
+        resultLevel.rectTransform.anchoredPosition = resultLevelPosition - extra;
+        resultNote.text = buffs.Length == 0 ? note : $"{note}\n<size=20>{buffs}</size>";
         resultGlow.color = new Color(glow.r, glow.g, glow.b, 0f);
         resultLevel.text = levelUp;
         resultAgain.interactable = CanMake(selected);

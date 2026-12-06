@@ -76,6 +76,12 @@ public class ShooterWeapon : MonoBehaviour
     [SerializeField] AudioSource audioSource;
     [SerializeField] AudioSource distantShotSource;
     AudioSource shotSource;
+    AudioSource reloadSource;
+    ReloadSound preparedReloadSound;
+    float reloadSoundDuration;
+    float reloadSoundStartedAt;
+    bool reloadSoundPending;
+    bool reloadSoundPaused;
 
     [SerializeField] AudioClip fireClip;
     [Tooltip("Ещё варианты звука выстрела: каждый выстрел берёт случайный из fireClip и этих, иначе очередь звучит " +
@@ -345,6 +351,8 @@ public class ShooterWeapon : MonoBehaviour
     {
         if (flashLight.enabled && Time.time >= flashUntil)
             flashLight.enabled = false;
+        if (reloadSoundDuration > 0f)
+            UpdateReloadSound();
     }
 
     public void RecordBullet(Vector3 end, int pelletIndex = 0)
@@ -403,6 +411,9 @@ public class ShooterWeapon : MonoBehaviour
 
     void OnDisable()
     {
+        StopReloadSound();
+        preparedReloadSound?.Release();
+        preparedReloadSound = null;
         pendingTracers = 0;
         pendingFlashStrength = 0f;
     }
@@ -583,10 +594,121 @@ public class ShooterWeapon : MonoBehaviour
             audioSource.time = Random.Range(fireTailHoldFrom, fireTailHoldTo);
     }
 
-    public void PlayReload()
+    internal bool PrepareReloadSound(float duration)
     {
-        audioSource.pitch = basePitch;
-        audioSource.PlayOneShot(reloadClip);
+        if (reloadClip == null || reloadClip.loadType != AudioClipLoadType.DecompressOnLoad)
+            throw new System.InvalidOperationException($"{name}: для звука перезарядки нужен клип с Decompress On Load");
+
+        var state = reloadClip.loadState;
+        if (state == AudioDataLoadState.Unloaded)
+        {
+            if (!reloadClip.LoadAudioData())
+                throw new System.InvalidOperationException($"{name}: не удалось загрузить звук перезарядки");
+            state = reloadClip.loadState;
+        }
+        if (state == AudioDataLoadState.Failed)
+            throw new System.InvalidOperationException($"{name}: не удалось загрузить звук перезарядки");
+        if (state != AudioDataLoadState.Loaded)
+            return false;
+
+        int frames = Mathf.Max(1, Mathf.RoundToInt(duration * reloadClip.frequency));
+        if (preparedReloadSound != null && preparedReloadSound.Clip.samples == frames)
+            return true;
+
+        var sound = ReloadSound.Acquire(reloadClip, frames);
+        preparedReloadSound?.Release();
+        preparedReloadSound = sound;
+        return true;
+    }
+
+    public void PlayReload(float duration)
+    {
+        if (reloadSource == null)
+        {
+            reloadSource = audioSource.gameObject.AddComponent<AudioSource>();
+            reloadSource.playOnAwake = false;
+            reloadSource.outputAudioMixerGroup = audioSource.outputAudioMixerGroup;
+            reloadSource.volume = audioSource.volume;
+            reloadSource.mute = audioSource.mute;
+            reloadSource.priority = audioSource.priority;
+            reloadSource.panStereo = audioSource.panStereo;
+            reloadSource.spatialBlend = audioSource.spatialBlend;
+            reloadSource.spread = audioSource.spread;
+            reloadSource.minDistance = audioSource.minDistance;
+            reloadSource.maxDistance = audioSource.maxDistance;
+            reloadSource.rolloffMode = audioSource.rolloffMode;
+            if (audioSource.rolloffMode == AudioRolloffMode.Custom)
+                reloadSource.SetCustomCurve(AudioSourceCurveType.CustomRolloff,
+                                            audioSource.GetCustomCurve(AudioSourceCurveType.CustomRolloff));
+            reloadSource.reverbZoneMix = audioSource.reverbZoneMix;
+            // Движение стрелка не должно сдвигать скорость записи относительно анимации.
+            reloadSource.dopplerLevel = 0f;
+        }
+
+        StopReloadSound();
+        reloadSoundDuration = duration;
+        reloadSoundStartedAt = Time.time;
+        reloadSoundPending = true;
+        UpdateReloadSound();
+    }
+
+    void UpdateReloadSound()
+    {
+        float timeScale = Time.timeScale;
+        if (timeScale == 0f)
+        {
+            if (!reloadSoundPending && !reloadSoundPaused)
+            {
+                reloadSource.Pause();
+                reloadSoundPaused = true;
+            }
+            return;
+        }
+
+        if (reloadSource.pitch != timeScale)
+            reloadSource.pitch = timeScale;
+        if (reloadSoundPending)
+        {
+            if (!PrepareReloadSound(reloadSoundDuration))
+                return;
+
+            float position = Time.time - reloadSoundStartedAt;
+            if (position >= reloadSoundDuration)
+                return;
+            reloadSource.clip = preparedReloadSound.Clip;
+            reloadSource.Play();
+            if (position > 0f)
+                reloadSource.time = position;
+            reloadSoundPending = false;
+        }
+        else if (reloadSoundPaused)
+        {
+            reloadSource.UnPause();
+            reloadSoundPaused = false;
+        }
+        else if (Time.unscaledDeltaTime * timeScale - Time.deltaTime > 0.001f)
+        {
+            // При длинном кадре Unity ограничивает шаг игрового времени, а звук идёт по времени аудиодвижка.
+            float position = Time.time - reloadSoundStartedAt;
+            if (position < reloadSource.clip.length)
+            {
+                if (!reloadSource.isPlaying)
+                    reloadSource.Play();
+                reloadSource.time = position;
+            }
+        }
+    }
+
+    public void StopReloadSound()
+    {
+        if (reloadSoundDuration == 0f)
+            return;
+
+        reloadSource.Stop();
+        reloadSource.clip = null;
+        reloadSoundDuration = 0f;
+        reloadSoundPending = false;
+        reloadSoundPaused = false;
     }
 
     public void PlayEmpty()

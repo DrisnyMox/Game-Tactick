@@ -85,8 +85,14 @@ public class VoxelArenaShootable : MonoBehaviour, IShootable
         miner = attacker != null ? attacker.GetComponent<Backpack>() : null;
         float radius = shotRadius > 0f ? shotRadius : craterRadiusInVoxels;
         using var lease = UnityEngine.Pool.ListPool<VoxelFragment>.Get(out var struckPieces);
-        arena.Explode(center, radius * arena.VoxelSize, struckPieces: struckPieces);
-        miner = null;
+        try
+        {
+            arena.Explode(center, radius * arena.VoxelSize, struckPieces: struckPieces);
+        }
+        finally
+        {
+            miner = null;
+        }
         VoxelFragment.PushNearest(struckPieces, hit.point, direction * hitImpulse);
         return false;
     }

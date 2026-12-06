@@ -16,10 +16,14 @@ public class Pickup : MonoBehaviour
     [SerializeField] float radius = 1.4f;
 
     readonly ItemCounts contents = new();
+    readonly List<GearPiece> gearLoot = new();
+    string gearLabel;
     Transform visual;
     float spin;
 
     public ItemCounts Contents => contents;
+    public IReadOnlyList<GearPiece> GearLoot => gearLoot;
+    public string DisplayLabel => gearLoot.Count > 0 ? gearLabel : Label;
     /// <summary>Подпись над добычей: «рюкзак Raider 2», «ящик», «чертёж»</summary>
     public string Label { get; private set; }
 
@@ -27,13 +31,20 @@ public class Pickup : MonoBehaviour
     static void ResetStatics() => all.Clear();
 
     /// <summary>Добыча с содержимым items на земле в точке ground, кубик размера size с материалом material</summary>
-    public static Pickup Spawn(Vector3 ground, ItemCounts items, string label, Material material, float size)
+    public static Pickup Spawn(Vector3 ground, ItemCounts items, string label, Material material, float size,
+        IReadOnlyList<GearPiece> gear = null)
     {
         var root = new GameObject("Pickup " + label);
         root.transform.position = ground;
         var pickup = root.AddComponent<Pickup>();
         pickup.contents.CopyFrom(items);
         pickup.Label = label;
+        if (gear != null && gear.Count > 0)
+        {
+            pickup.gearLoot.AddRange(gear);
+            var name = Gear.FullName(gear[0]);
+            pickup.gearLabel = gear.Count == 1 ? name : $"{name} +{gear.Count - 1}";
+        }
 
         var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
         Destroy(cube.GetComponent<Collider>());
@@ -66,7 +77,7 @@ public class Pickup : MonoBehaviour
             if (Mathf.Abs(offset.y) > 2f || offset.x * offset.x + offset.z * offset.z > radius * radius)
                 continue;
             TakeBy(character.GetComponent<Backpack>());
-            if (contents.IsEmpty)
+            if (contents.IsEmpty && gearLoot.Count == 0)
             {
                 Destroy(gameObject);
                 return;
@@ -82,5 +93,8 @@ public class Pickup : MonoBehaviour
             if (count > 0)
                 contents.counts[i] -= backpack.Add((ItemId)i, count);
         }
+        foreach (var piece in gearLoot)
+            backpack.AddGear(piece);
+        gearLoot.Clear();
     }
 }

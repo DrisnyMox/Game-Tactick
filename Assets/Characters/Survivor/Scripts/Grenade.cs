@@ -77,12 +77,18 @@ public class Grenade : MonoBehaviour
     TrailRenderer flightTrail;
     float nextImpactSound;
     CharacterHealth thrower;
+    float blastScale = 1f;
+    float damageScale = 1f;
     float explodeTime;
     float explodedAt = -1f;
     float flashIntensity;
     bool landed;
 
-    public float BlastRadius => blastRadius;
+    public float BlastRadius => blastRadius * blastScale;
+
+    internal float RadiusFor(GearBonuses bonuses) => blastRadius * ScaleFor(bonuses);
+
+    float ScaleFor(GearBonuses bonuses) => explodeOnImpact ? 1f : bonuses.GrenadeScale;
 
     // Буферы для двух последовательных запросов: разрушение, затем толчок уцелевших тел.
     static Collider[] Nearby = new Collider[32];
@@ -103,6 +109,11 @@ public class Grenade : MonoBehaviour
     public void Launch(CharacterHealth owner, Vector3 velocity, Collider[] ownerColliders)
     {
         thrower = owner;
+        var bonuses = owner.Bonuses;
+        blastScale = ScaleFor(bonuses);
+        // Критический урон снаряда определяется в момент выстрела.
+        bool critical = explodeOnImpact && GearBonuses.RollChance(bonuses.CriticalChance);
+        damageScale = blastScale * (critical ? GearBonuses.CriticalDamageMultiplier : 1f);
         var own = GetComponent<Collider>();
         foreach (var collider in ownerColliders)
             Physics.IgnoreCollision(own, collider);
@@ -199,10 +210,10 @@ public class Grenade : MonoBehaviour
 
         ApplyVoxelBlast(center);
 
-        // Ушедший с карты рейдер (Withdraw) выключен: его взрыв не задевает
+        // Ушедший с карты рейдер (Withdraw) выключен: его взрыв не задевает.
         foreach (var character in CharacterHealth.All)
             if (character.gameObject.activeInHierarchy)
-                character.OnBlast(center, blastRadius, damage, knockSpeed, knockLift, thrower);
+                character.OnBlast(center, BlastRadius, damage * damageScale, knockSpeed * blastScale, knockLift, thrower);
 
         Noise.Make(center, Noise.BlastRadius, thrower);
     }

@@ -102,7 +102,7 @@ public static class Crafting
         int level = Level(Gear.Set(recipe.result));
         var quality = Random.value < NextChance(level) ? Usual(level) + 1 : Usual(level);
         Spend(recipe.cost);
-        var piece = new GearPiece { kind = recipe.result, quality = quality };
+        var piece = GearPiece.Create(recipe.result, quality);
         profile.gear.Add(piece);
         profile.setXp[(int)Gear.Set(recipe.result)]++;
         Profile.Save();

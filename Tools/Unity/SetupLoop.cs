@@ -164,6 +164,7 @@ public static class SetupLoop
         so.FindProperty("crateMaterial").objectReferenceValue = materials["Crate"];
         so.FindProperty("blueprintMaterial").objectReferenceValue = materials["Blueprint"];
         so.FindProperty("oceanMaterial").objectReferenceValue = materials["Ocean"];
+        SetCacheFeedback(so);
         so.ApplyModifiedPropertiesWithoutUndo();
 
         // Карта вылазки — остров в тропиках (Бирюзовые Пределы)
@@ -186,6 +187,42 @@ public static class SetupLoop
         EditorSceneManager.SaveScene(scene);
         log.AppendLine($"raid: {n} raiders, director on {arena.name}");
     }
+
+    static void SetCacheFeedback(SerializedObject director)
+    {
+        var sparks = RequiredAsset<Material>("Assets/ThirdParty/Invector/Shooter/Scripts/DecalManager/BulletEffect/Resources/materials/MetalSparkBunch.mat");
+        var glow = RequiredAsset<Texture2D>("Assets/Loop/UI/Sprites/Glow.png");
+        const string flashPath = MaterialDir + "/RaidCacheFlash.mat";
+        var flash = AssetDatabase.LoadAssetAtPath<Material>(flashPath);
+        if (!flash)
+        {
+            flash = new Material(sparks) { name = "RaidCacheFlash" };
+            flash.SetTexture("_BaseMap", glow);
+            AssetDatabase.CreateAsset(flash, flashPath);
+        }
+
+        director.FindProperty("cacheSparkMaterial").objectReferenceValue = sparks;
+        director.FindProperty("cacheFlashMaterial").objectReferenceValue = flash;
+        director.FindProperty("lootCardGlow").objectReferenceValue = glow;
+        director.FindProperty("cacheOpenSound").objectReferenceValue = RequiredAsset<AudioClip>("Assets/Audio/Generated/RaidCacheOpen.wav");
+        director.FindProperty("cacheRewardSound").objectReferenceValue = RequiredAsset<AudioClip>("Assets/Audio/Generated/RaidCacheReward.wav");
+        director.FindProperty("cacheRareRewardSound").objectReferenceValue = RequiredAsset<AudioClip>("Assets/Audio/Generated/RaidCacheRareReward.wav");
+        var icons = director.FindProperty("lootGearIcons");
+        icons.arraySize = Gear.All.Length * Gear.QualityCount;
+        foreach (var kind in Gear.All)
+        {
+            for (int q = 0; q < Gear.QualityCount; q++)
+            {
+                var icon = RequiredAsset<Sprite>($"Assets/Loop/UI/Icons/{Gear.Model(kind)}_{(GearQuality)q}.png");
+                icons.GetArrayElementAtIndex((int)kind * Gear.QualityCount + q).objectReferenceValue = icon;
+            }
+        }
+    }
+
+    static T RequiredAsset<T>(string path) where T : UnityEngine.Object =>
+        AssetDatabase.LoadAssetAtPath<T>(path) is { } asset && asset
+            ? asset
+            : throw new System.InvalidOperationException($"Не найден ассет для ценного ящика: {path}");
 
     // ---------- 4. База ----------
 
