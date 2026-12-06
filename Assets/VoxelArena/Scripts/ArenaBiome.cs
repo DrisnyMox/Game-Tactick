@@ -6,5 +6,6 @@ public enum ArenaBiome
     Desert,
     // Тропики: остров вылазки (Бирюзовые Пределы)
     Tropic,
+    RustAtoll,
 }
 

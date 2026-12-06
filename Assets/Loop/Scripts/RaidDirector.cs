@@ -32,6 +32,8 @@ public class RaidDirector : MonoBehaviour
 {
     /// <summary>Вылазка в этой сцене; null — сцена без вылазки (бой на арене)</summary>
     public static RaidDirector Current { get; private set; }
+    static ArenaShape? departure;
+    static readonly int OceanBaseColor = Shader.PropertyToID("_BaseColor");
 
     [SerializeField] CharacterHealth player;
     [Header("Материалы")]
@@ -98,13 +100,29 @@ public class RaidDirector : MonoBehaviour
     public RaidGatherSpots GatherSpots { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => Current = null;
+    static void ResetStatics()
+    {
+        Current = null;
+        departure = null;
+    }
+
+    /// <summary>Передаёт район из окна причала в новую сцену вылазки</summary>
+    public static void Depart(ArenaShape destination)
+    {
+        departure = destination;
+        SceneManager.LoadScene(SceneNames.Raid);
+    }
 
     void Awake()
     {
         Current = this;
         useGUILayout = false;
         arena = GetComponent<VoxelArena>();
+        if (departure is ArenaShape destination)
+        {
+            arena.Shape = destination;
+            departure = null;
+        }
         GatherSpots = new RaidGatherSpots(arena);
         // Каждая вылазка — новая карта. Сид ставится до VoxelArena.Start, где начинается генерация
         arena.Seed = UnityEngine.Random.Range(1, int.MaxValue);
@@ -195,7 +213,7 @@ public class RaidDirector : MonoBehaviour
             else
                 crates.Add(SiteFloor(resource));
         }
-        if (island)
+        if (island && arena.Shape != ArenaShape.RustAtoll)
             AddSandCrates(layout, crates);
         if (!island)
             exits.Add(Ground(arena.BaseTwo));
@@ -290,6 +308,12 @@ public class RaidDirector : MonoBehaviour
         strip.transform.localScale = new Vector3((max.x - min.x) / 10f, 1f, (max.z - min.z) / 10f);
         var renderer = strip.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = oceanMaterial;
+        if (arena.Biome == ArenaBiome.RustAtoll)
+        {
+            var properties = new MaterialPropertyBlock();
+            properties.SetColor(OceanBaseColor, new Color32(54, 83, 104, 255));
+            renderer.SetPropertyBlock(properties);
+        }
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 

@@ -32,6 +32,15 @@ public sealed class RaidGatherSpots
 
     static GatherSpot Box(int3 root, int3 min, int3 max) => new GatherSpot { min = root + min, max = root + max };
 
+    static GatherSpot OrientedBox(int3 root, int2 facing, int3 a, int3 b)
+    {
+        var forward = new int3(facing.x, 0, facing.y);
+        var across = new int3(-facing.y, 0, facing.x);
+        var first = forward * a.x + new int3(0, a.y, 0) + across * a.z;
+        var last = forward * b.x + new int3(0, b.y, 0) + across * b.z;
+        return Box(root, math.min(first, last), math.max(first, last) + 1);
+    }
+
     // Деревья, камни, рудные бугры, руины и остовы: боксы вокселей, где рейдеры добывают. Причалы не трогают.
     // На острове постройки в вокселях (ArenaDecorator): у деревьев низ ствола до 2,3 м, где пальма ещё не клонится,
     // руины 27×19 со стенами 14, остов до 25 вокселей от центра в любую сторону
@@ -67,6 +76,32 @@ public sealed class RaidGatherSpots
                 case ResourceKind.Wreck:
                     spots.Add(Box(SiteRoot(arena, cell), new int3(-25, -2, -25), new int3(26, 19, 26)));
                     break;
+                case ResourceKind.Freighter:
+                {
+                    var root = SiteRoot(arena, cell);
+                    int bridge = ArenaDecorator.BridgeConsole;
+                    spots.Add(OrientedBox(root, resource.facing, new int3(bridge - 2, 0, 4), new int3(bridge + 2, 3, 6)));
+                    spots.Add(OrientedBox(root, resource.facing, new int3(-20, 0, -12), new int3(-10, 8, 12)));
+                    spots.Add(OrientedBox(root, resource.facing, new int3(22, 0, -9), new int3(32, 7, 9)));
+                    break;
+                }
+                case ResourceKind.SalvagePlatform:
+                {
+                    var root = SiteRoot(arena, cell);
+                    int shed = ArenaDecorator.SalvageConsole;
+                    spots.Add(OrientedBox(root, resource.facing, new int3(shed + 1, 0, -9), new int3(shed + 3, 2, 9)));
+                    spots.Add(OrientedBox(root, resource.facing, new int3(-14, 0, -11), new int3(-4, 7, 11)));
+                    break;
+                }
+                case ResourceKind.Shipyard:
+                {
+                    var root = SiteRoot(arena, cell);
+                    int console = ArenaDecorator.YardConsole;
+                    spots.Add(OrientedBox(root, resource.facing, new int3(console - 2, 0, 12), new int3(console + 2, 3, 14)));
+                    spots.Add(OrientedBox(root, resource.facing, new int3(-21, 0, 6), new int3(-5, 16, 21)));
+                    spots.Add(OrientedBox(root, resource.facing, new int3(-21, 0, -21), new int3(-5, 16, -6)));
+                    break;
+                }
             }
         }
     }

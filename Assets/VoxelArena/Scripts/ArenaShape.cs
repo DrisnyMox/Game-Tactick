@@ -3,4 +3,5 @@ public enum ArenaShape
 {
     Arena,
     Island,
+    RustAtoll,
 }

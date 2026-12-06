@@ -8,7 +8,7 @@ using static VoxelBlocks;
 /// Ставит в воксели деревья, камни и рудные площадки из раскладки.
 /// Всё из вокселей, поэтому разрушается взрывами наравне с рельефом.
 /// </summary>
-public static class ArenaDecorator
+public static partial class ArenaDecorator
 {
     /// <summary>
     /// Запускает джобу построек после dependsOn. Координаты всех построек — в клетках раскладки;
@@ -118,13 +118,25 @@ public static class ArenaDecorator
                 switch (resource.kind)
                 {
                     case ResourceKind.Landing:
-                        Landing(ref fine, VoxelRoot(cell), facing);
+                        if (biome == ArenaBiome.RustAtoll)
+                            AtollLanding(ref fine, VoxelRoot(cell), facing);
+                        else
+                            Landing(ref fine, VoxelRoot(cell), facing);
                         break;
                     case ResourceKind.Ruin:
                         Ruin(ref fine, VoxelRoot(cell), ref rnd);
                         break;
                     case ResourceKind.Wreck:
                         Wreck(ref fine, VoxelRoot(cell), facing, ref rnd);
+                        break;
+                    case ResourceKind.Freighter:
+                        Freighter(ref fine, VoxelRoot(cell), facing, ref rnd);
+                        break;
+                    case ResourceKind.SalvagePlatform:
+                        SalvagePlatform(ref fine, VoxelRoot(cell), facing, ref rnd);
+                        break;
+                    case ResourceKind.Shipyard:
+                        Shipyard(ref fine, VoxelRoot(cell), facing, ref rnd);
                         break;
                     default:
                         // Точки идут парами (точка и её зеркало): пары по очереди с железом и с золотом

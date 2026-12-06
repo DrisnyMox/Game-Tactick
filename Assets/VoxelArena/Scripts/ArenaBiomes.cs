@@ -22,6 +22,7 @@ public static class ArenaBiomes
         ArenaBiome.Autumn => "осень",
         ArenaBiome.Winter => "зима",
         ArenaBiome.Tropic => "тропики",
+        ArenaBiome.RustAtoll => "Ржавый Атолл",
         _ => "пустыня",
     };
 
@@ -31,7 +32,7 @@ public static class ArenaBiomes
         {
             ArenaBiome.Winter => highHeight + 3,
             // В тропиках снега нет
-            ArenaBiome.Tropic => int.MaxValue / 4,
+            ArenaBiome.Tropic or ArenaBiome.RustAtoll => int.MaxValue / 4,
             _ => highHeight + 15,
         };
 
@@ -125,6 +126,25 @@ public static class ArenaBiomes
                 // Бетон руин
                 p[SlotWallTop] = new Color32(176, 174, 166, 255);
                 p[SlotWallSide] = new Color32(148, 146, 138, 255);
+                break;
+
+            case ArenaBiome.RustAtoll:
+                p[SlotStoneTop] = new Color32(93, 101, 104, 255);
+                p[SlotStoneSide] = new Color32(72, 80, 86, 255);
+                p[SlotDirt] = new Color32(84, 77, 68, 255);
+                p[SlotGrassTop] = new Color32(111, 111, 109, 255);
+                p[SlotSand] = new Color32(132, 122, 110, 255);
+                p[SlotWater] = new Color32(56, 88, 109, 255);
+                p[SlotWoodSide] = new Color32(96, 68, 48, 255);
+                p[SlotWoodTop] = new Color32(128, 98, 70, 255);
+                p[SlotLeaves] = new Color32(86, 106, 75, 255);
+                p[SlotLeavesAlt] = new Color32(106, 119, 87, 255);
+                p[SlotWallTop] = new Color32(125, 131, 134, 255);
+                p[SlotWallSide] = new Color32(91, 99, 105, 255);
+                p[SlotMetal] = new Color32(80, 96, 108, 255);
+                p[SlotRustTop] = new Color32(177, 89, 48, 255);
+                p[SlotRustSide] = new Color32(137, 57, 32, 255);
+                p[SlotMarker] = new Color32(235, 177, 73, 255);
                 break;
 
             default: // Desert

@@ -18,7 +18,7 @@ using Unity.Mathematics;
 ///  * Пальмы на островах, на больших островах вперемешку с лиственными деревьями; валуны на суше и в воде.
 /// Баз, стен, рамп нет. height — та же высота в клетках с округлением вниз (для построек в клетках и проверок воды).
 /// </summary>
-public static class IslandLayout
+public static partial class IslandLayout
 {
     /// <summary>Вода стоит до этой высоты (клетки раскладки) без одного вокселя</summary>
     public const int SeaLevel = 8;
@@ -31,7 +31,7 @@ public static class IslandLayout
             seaLevel = SeaLevel,
             waterDropVoxels = WaterDrop,
             wadeableWater = true,
-            grassRaiseVoxels = 1,
+            grassRaiseVoxels = settings.shape == ArenaShape.RustAtoll ? 0 : 1,
             fineSurface = true,
         };
         var random = new Random(math.hash(new int2(settings.seed, 11)) | 1u);
@@ -46,6 +46,7 @@ public static class IslandLayout
             sz = sizeZ,
             k = cellVoxels,
             seaTop = SeaLevel * cellVoxels - WaterDrop,
+            rustAtoll = settings.shape == ArenaShape.RustAtoll,
             seed = random.NextUInt() | 1u,
             islandOffset = random.NextFloat2(-5000f, 5000f),
             densityOffset = random.NextFloat2(-5000f, 5000f),
@@ -68,7 +69,7 @@ public static class IslandLayout
 
     // Strict: архипелаг по сиду один и тот же в редакторе (Burst) и в WebGL (без Burst)
     [BurstCompile(FloatMode = FloatMode.Strict)]
-    struct IslandJob : IJob
+    partial struct IslandJob : IJob
     {
         // Ширина кольца у края карты, где вода глубокая, и докуда от края острова редеют, в клетках
         const int DeepRing = 22;
@@ -82,6 +83,7 @@ public static class IslandLayout
         public int sx, sz;
         // Вокселей в клетке; верх воды в вокселях: вода стоит в вокселях ниже seaTop
         public int k, seaTop;
+        public bool rustAtoll;
         public uint seed;
         public float2 islandOffset, densityOffset, grassOffset;
 
@@ -119,18 +121,32 @@ public static class IslandLayout
             var shape = new NativeArray<float>(n, Allocator.Temp);
             var occupied = new NativeArray<bool>(n, Allocator.Temp);
             rnd = new Random(seed);
+            if (rustAtoll)
+                atollAngle = rnd.NextFloat(0f, 2f * math.PI);
 
             Terrain(shape);
-            Sand(shape);
+            if (rustAtoll)
+            {
+                for (int i = 0; i < n; i++)
+                    if (IsWater(i) || shape[i] < 0.045f)
+                        outFlags[i] |= ArenaLayout.FlagSand;
+            }
+            else
+                Sand(shape);
 
             var landings = new NativeList<int2>(8, Allocator.Temp);
             PlaceLandings(landings, occupied);
             // Луч не нашёл берега ни разу (почти пустая карта): высадка на ближайшей к середине суше
             if (landings.Length == 0)
                 landings.Add(NearestLand());
-            PlaceWrecks(landings, occupied);
-            PlaceRuins(landings, occupied);
-            PlaceVegetation(shape, occupied);
+            if (rustAtoll)
+                PlaceAtollSites(occupied);
+            else
+            {
+                PlaceWrecks(landings, occupied);
+                PlaceRuins(landings, occupied);
+                PlaceVegetation(shape, occupied);
+            }
 
             // База один — высадка игрока, база два — самый дальний причал, ворота — в сторону суши
             int2 one = landings[0], two = landings[0];
@@ -164,6 +180,7 @@ public static class IslandLayout
             int n = sx * sz;
             var toWater = new NativeArray<float>(n, Allocator.Temp);
             var toLand = new NativeArray<float>(n, Allocator.Temp);
+            float2 atollAxis = new(math.cos(atollAngle), math.sin(atollAngle));
             for (int z = 0; z < sz; z++)
             {
                 for (int x = 0; x < sx; x++)
@@ -171,9 +188,15 @@ public static class IslandLayout
                     int i = Idx(x, z);
                     var p = new float2(x, z);
                     int edge = EdgeDistance(x, z);
-                    float density = Fbm(p, 0.004f, 2, densityOffset) * 0.12f;
-                    float s = Fbm(p, 0.011f, 4, islandOffset) - 0.1f + density;
-                    s -= math.saturate((FadeTo - edge) / (float)(FadeTo - DeepRing)) * 0.7f;
+                    float s;
+                    if (rustAtoll)
+                        s = AtollDensity(p, atollAxis);
+                    else
+                    {
+                        float density = Fbm(p, 0.004f, 2, densityOffset) * 0.12f;
+                        s = Fbm(p, 0.011f, 4, islandOffset) - 0.1f + density;
+                        s -= math.saturate((FadeTo - edge) / (float)(FadeTo - DeepRing)) * 0.7f;
+                    }
                     shape[i] = s;
                     toWater[i] = s < 0f ? 0f : float.MaxValue;
                     toLand[i] = s < 0f ? float.MaxValue : 0f;
@@ -192,7 +215,9 @@ public static class IslandLayout
                     if (shape[i] >= 0f)
                     {
                         float fromShore = (toWater[i] - 0.5f) * k;
-                        surface = seaTop + math.min(fromShore / StepVoxels, MaxLand) - 0.49f;
+                        surface = rustAtoll
+                            ? seaTop + math.min(fromShore / 5f, 7f) - 0.49f
+                            : seaTop + math.min(fromShore / StepVoxels, MaxLand) - 0.49f;
                     }
                     else if (EdgeDistance(x, z) < DeepRing)
                     {
@@ -290,7 +315,7 @@ public static class IslandLayout
         // Причалы: 6 лучей от края карты к середине, первый берег на луче смотрит в открытую воду
         void PlaceLandings(NativeList<int2> landings, NativeArray<bool> occupied)
         {
-            float start = rnd.NextFloat(0f, 2f * math.PI);
+            float start = rustAtoll ? atollAngle : rnd.NextFloat(0f, 2f * math.PI);
             for (int k = 0; k < 6; k++)
             {
                 if (!Shore(start + k * math.PI / 3f, out var cell, out var facing) || !Far(cell, landings, 30f))
