@@ -8,4 +8,10 @@ public enum ResourceKind
     Ruin,
     /// <summary>Остров: ржавый остов корабля на пляже</summary>
     Wreck,
+    /// <summary>Ржавый Атолл: сухогруз на мели в центре лагуны</summary>
+    Freighter,
+    /// <summary>Ржавый Атолл: площадка разбора металлолома</summary>
+    SalvagePlatform,
+    /// <summary>Ржавый Атолл: береговая верфь с разобранными корпусами</summary>
+    Shipyard,
 }

@@ -69,7 +69,9 @@ public partial class VoxelArena
         if (ChunkSize % cellVoxels != 0)
             throw new InvalidOperationException($"cellVoxels = {cellVoxels}: размер чанка {ChunkSize} должен делиться на него");
 
-        Biome = ArenaBiomes.Resolve(generation.biome, generation.seed);
+        Biome = generation.shape == ArenaShape.RustAtoll
+            ? ArenaBiome.RustAtoll
+            : ArenaBiomes.Resolve(generation.biome, generation.seed);
         int k = cellVoxels;
         pendingLayout = ArenaLayoutGenerator.Schedule(generation, Biome, dims.x / k, dims.y / k, dims.z / k, k);
         if (spread)

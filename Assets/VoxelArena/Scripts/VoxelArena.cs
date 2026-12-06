@@ -109,6 +109,13 @@ public partial class VoxelArena : MonoBehaviour
         set => generation.seed = value;
     }
 
+    /// <summary>Раскладка для следующей генерации карты</summary>
+    public ArenaShape Shape
+    {
+        get => generation.shape;
+        set => generation.shape = value;
+    }
+
     /// <summary>Мировая коробка без гор по краю: камере дальше смотреть незачем</summary>
     public Bounds PlayableBounds
     {
@@ -260,8 +267,10 @@ public partial class VoxelArena : MonoBehaviour
         if (generation.version != ArenaGenSettings.CurrentVersion)
         {
             int seed = generation.seed;
+            ArenaShape shape = generation.shape;
             generation = ArenaGenSettings.Default;
             generation.seed = seed;
+            generation.shape = shape;
             Debug.Log("[Arena] Настройки генерации из старой версии, взяты значения по умолчанию");
         }
 

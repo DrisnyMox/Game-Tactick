@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 
 /// <summary>
 /// База между вылазками: сцена Base. Персонаж ходит по острову; у места (BaseStation) по E открывается окно,
@@ -8,7 +7,7 @@ using UnityEngine.SceneManagement;
 ///  * Склад — что лежит на складе и что в рюкзаке; снаряжение перекладывается между ними. В вылазку идёт рюкзак.
 ///  * Торговец — продажа со склада за кредиты, покупка патронов и аптечек на склад.
 ///  * Верстак — своё окно на Canvas (WorkbenchScreen): крафт снаряжения и припасов.
-///  * Причал — выход в вылазку (сцена Raid).
+///  * Причал — выбор района и выход в вылазку (сцена Raid).
 /// После вылазки сначала показывается её итог (Profile.LastRaid).
 /// Сцену и места собирает Tools/Unity/SetupBase.cs.
 /// </summary>
@@ -21,7 +20,6 @@ public class BaseHub : MonoBehaviour
 
     BaseStation near;
     BaseStation open;
-    bool showResult;
     Vector2 scroll;
     float resetArmedUntil = -1f;
     GUIStyle title, text, button, small;
@@ -29,8 +27,7 @@ public class BaseHub : MonoBehaviour
     void Start()
     {
         Cursor.lockState = CursorLockMode.Locked;
-        showResult = Profile.LastRaid != null;
-        if (showResult)
+        if (Profile.LastRaid != null)
             LoopGui.SetModal(true, player);
     }
 
@@ -56,7 +53,7 @@ public class BaseHub : MonoBehaviour
         }
 
         var keyboard = Keyboard.current;
-        if (showResult)
+        if (Profile.LastRaid != null)
         {
             if (keyboard.enterKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)
                 CloseResult();
@@ -92,7 +89,6 @@ public class BaseHub : MonoBehaviour
 
     void CloseResult()
     {
-        showResult = false;
         Profile.LastRaid = null;
         LoopGui.SetModal(false, player);
     }
@@ -104,7 +100,8 @@ public class BaseHub : MonoBehaviour
     void OnGUI()
     {
         // OnGUI рисуется поверх любого Canvas: под меню настроек, окнами снаряжения и верстака надписи базы не нужны
-        if (SettingsMenu.IsOpen || LoopGui.ModalOpen && open == null && !showResult)
+        var result = Profile.LastRaid;
+        if (SettingsMenu.IsOpen || LoopGui.ModalOpen && open == null && result == null)
             return;
         int font = LoopGui.FontSize;
         MakeStyles(font);
@@ -114,9 +111,9 @@ public class BaseHub : MonoBehaviour
         LoopGui.Shadowed(new Rect(20, 20 + font * 1.6f, 600, font * 1.5f), $"Кредиты: {profile.credits}     Вылазок: {profile.raids}, эвакуаций: {profile.extractions}",
             LoopGui.Label(font, TextAnchor.UpperLeft), new Color(1f, 0.9f, 0.5f));
 
-        if (showResult)
+        if (result != null)
         {
-            DrawResult(font);
+            DrawResult(font, result);
             return;
         }
         if (open == null)
@@ -165,9 +162,8 @@ public class BaseHub : MonoBehaviour
         small.fontSize = Mathf.RoundToInt(font * 0.85f);
     }
 
-    void DrawResult(int font)
+    void DrawResult(int font, Profile.RaidResult result)
     {
-        var result = Profile.LastRaid;
         float w = Mathf.Min(Screen.width - 40, font * 26), h = font * 12;
         var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
         LoopGui.Panel(rect, 0.9f);
@@ -315,11 +311,16 @@ public class BaseHub : MonoBehaviour
         GUILayout.Label("Всё, что в рюкзаке, можно потерять, кроме защищённого кармана: в нём остаётся один чертёж, " +
                         "а без чертежа — несколько штук самого дорогого материала. Эвакуация — 10 секунд в зелёном луче.", text);
         GUILayout.Space(10);
-        if (GUILayout.Button("В вылазку", button, GUILayout.Height(text.fontSize * 2.4f)))
-        {
-            open = null;
-            LoopGui.SetModal(false, player);
-            SceneManager.LoadScene(SceneNames.Raid);
-        }
+        GUILayout.Label("Куда отправиться?", title);
+        if (GUILayout.Button("Бирюзовые Пределы", button, GUILayout.Height(text.fontSize * 2.4f)))
+            Depart(ArenaShape.Island);
+        if (GUILayout.Button("Ржавый Атолл", button, GUILayout.Height(text.fontSize * 2.4f)))
+            Depart(ArenaShape.RustAtoll);
+    }
+
+    void Depart(ArenaShape destination)
+    {
+        Close();
+        RaidDirector.Depart(destination);
     }
 }
