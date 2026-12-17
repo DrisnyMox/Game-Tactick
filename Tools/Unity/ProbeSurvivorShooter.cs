@@ -44,7 +44,7 @@ public static class ProbeSurvivorShooter
         if (animator.GetCurrentAnimatorStateInfo(2).IsName("Shot"))
             layerState += "+Shot";
         var baseState = animator.GetCurrentAnimatorStateInfo(0);
-        string baseName = new[] { "Idle Walk Run Blend", "Aim Strafe", "JumpStart", "InAir", "JumpLand" }.FirstOrDefault(n => baseState.IsName(n)) ?? baseState.fullPathHash.ToString();
+        string baseName = new[] { "Idle Walk Run Blend", "Aim Strafe", "JumpStart", "InAir", "JumpLand", "SideFlipLeft", "SideFlipRight", "AerialFlipLeft", "AerialFlipRight" }.FirstOrDefault(n => baseState.IsName(n)) ?? baseState.fullPathHash.ToString();
 
         var s = new StringBuilder();
         s.AppendLine($"time={Time.time:0.00} pos={t.position:F2} yaw={t.eulerAngles.y:0} cam yaw={cam.eulerAngles.y:0} pitch={cam.eulerAngles.x:0}");

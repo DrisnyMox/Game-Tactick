@@ -30,6 +30,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
     static readonly int JumpId = Animator.StringToHash("Jump");
     static readonly int FreeFallId = Animator.StringToHash("FreeFall");
     static readonly int AimingId = Animator.StringToHash("Aiming");
+    static readonly int SideFlippingId = Animator.StringToHash("SideFlipping");
 
     [Tooltip("Команда: 0 - игрок и союзники, 1 - противник. Своя пуля своему урона не наносит. На вылазке RaidDirector даёт каждому рейдеру свою")]
     [SerializeField] int team;
@@ -160,6 +161,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
         behaviours.AddRange(GetComponents<ShooterBot>());
         behaviours.AddRange(GetComponents<GrenadeThrower>());
         behaviours.AddRange(GetComponents<CharacterFootsteps>());
+        behaviours.AddRange(GetComponents<SurvivorAcrobatics>());
         aliveOnly = behaviours.ToArray();
 
         BaseMaxHealth = maxHealth;
@@ -349,6 +351,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
         animator.SetBool(JumpId, false);
         animator.SetBool(FreeFallId, false);
         animator.SetBool(AimingId, false);
+        animator.SetBool(SideFlippingId, false);
     }
 
     void LateUpdate()
@@ -437,9 +440,20 @@ public class CharacterHealth : MonoBehaviour, IShootable
     {
         foreach (var bone in bones)
             bone.isKinematic = !on;
-        animator.enabled = !on;
-        controller.enabled = !on;
-        foreach (var behaviour in aliveOnly)
-            behaviour.enabled = !on || (keepShooter && behaviour is SurvivorShooter);
+        if (on)
+        {
+            // Отключаем живые компоненты до выключения аниматора, чтобы CancelFlip сбросил параметры без предупреждений.
+            foreach (var behaviour in aliveOnly)
+                behaviour.enabled = keepShooter && behaviour is SurvivorShooter;
+            animator.enabled = false;
+            controller.enabled = false;
+        }
+        else
+        {
+            animator.enabled = true;
+            controller.enabled = true;
+            foreach (var behaviour in aliveOnly)
+                behaviour.enabled = true;
+        }
     }
 }

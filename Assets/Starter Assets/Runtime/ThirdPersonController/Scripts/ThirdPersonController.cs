@@ -156,6 +156,12 @@ namespace StarterAssets
         {
             _hasAnimator = TryGetComponent(out _animator);
 
+            if (ExternalMotionActive)
+            {
+                GroundedCheck();
+                return;
+            }
+
             JumpAndGravity();
             GroundedCheck();
             Move();
@@ -164,6 +170,53 @@ namespace StarterAssets
         private void LateUpdate()
         {
             CameraRotation();
+        }
+
+        /// <summary>Занят ли контроллер внешним акробатическим манёвром (SurvivorAcrobatics)</summary>
+        public bool ExternalMotionActive { get; private set; }
+
+        /// <summary>Если задано и возвращает true, обычный прыжок подавляется (например, при перехвате в боковое сальто)</summary>
+        public System.Func<bool> ExternalJumpBlocker { get; set; }
+
+        /// <summary>Вызывается в кадр запуска обычного прыжка с земли</summary>
+        public event System.Action NormalJumpTriggered;
+
+        /// <summary>Текущий горизонтальный угол камеры игрока в градусах</summary>
+        public float CameraYaw => _cinemachineTargetYaw;
+
+        private void OnDisable()
+        {
+            ExternalMotionActive = false;
+            _verticalVelocity = -2f;
+            _speed = 0f;
+            _animationBlend = 0f;
+        }
+
+        /// <summary>Передать движение на время манёвра (обычный разгон и прыжок приостанавливаются)</summary>
+        public void BeginExternalMotion()
+        {
+            ExternalMotionActive = true;
+            _input.jump = false;
+            _speed = 0f;
+            _animationBlend = 0f;
+            if (_hasAnimator)
+            {
+                _animator.SetBool(_animIDJump, false);
+                _animator.SetBool(_animIDFreeFall, false);
+            }
+        }
+
+        /// <summary>Вернуть управление контроллеру после манёвра с плавной передачей скоростей</summary>
+        public void EndExternalMotion(float verticalVelocity, float horizontalSpeed)
+        {
+            ExternalMotionActive = false;
+            _input.jump = false;
+            _verticalVelocity = verticalVelocity;
+            _speed = horizontalSpeed;
+            _animationBlend = horizontalSpeed;
+            _jumpTimeoutDelta = JumpTimeout;
+            _fallTimeoutDelta = FallTimeout;
+            GroundedCheck();
         }
 
         /// <summary>Повернуть камеру по горизонтали на yaw градусов и выровнять по вертикали (появление на базе)</summary>
@@ -284,6 +337,10 @@ namespace StarterAssets
             // move the player
             _controller.Move(targetDirection.normalized * (_speed * Time.deltaTime) +
                              new Vector3(0.0f, _verticalVelocity, 0.0f) * Time.deltaTime);
+            if ((_controller.collisionFlags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f)
+            {
+                _verticalVelocity = 0f;
+            }
 
             // update animator if using character
             if (_hasAnimator)
@@ -314,7 +371,11 @@ namespace StarterAssets
                 }
 
                 // Jump
-                if (_input.jump && _jumpTimeoutDelta <= 0.0f)
+                if (ExternalJumpBlocker != null && ExternalJumpBlocker())
+                {
+                    _input.jump = false;
+                }
+                else if (_input.jump && _jumpTimeoutDelta <= 0.0f)
                 {
                     // the square root of H * -2 * G = how much velocity needed to reach desired height
                     _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
@@ -324,6 +385,8 @@ namespace StarterAssets
                     {
                         _animator.SetBool(_animIDJump, true);
                     }
+
+                    NormalJumpTriggered?.Invoke();
                 }
 
                 // jump timeout

@@ -139,15 +139,19 @@ public class SurvivorShooter : MonoBehaviour
 
     Animator animator;
     int shotLayer;
+    int rifleTorsoLayer;
     Transform hips;
     Transform leftThigh, leftShin, leftFoot, rightThigh, rightShin, rightFoot;
     float groundLoad;
     float heavyRunWeight;
+    float flipCameraBlend;
+    float flipTorsoBlend;
     readonly HeavyWeaponInertia carryInertia = new();
     ThirdPersonController controller;
     StarterAssetsInputs input;
     CharacterHealth health;
     WornGear wornGear;
+    SurvivorAcrobatics acrobatics;
     Transform cam;
     Transform eye;
     ShooterWeapon weapon;
@@ -227,6 +231,11 @@ public class SurvivorShooter : MonoBehaviour
     }
     public bool Reloading => reloadEndTime >= 0f;
     public bool BotControlled => botControlled;
+    internal bool Aiming => aiming;
+    // SurvivorAcrobatics выполняется раньше SurvivorShooter (DefaultExecutionOrder -10 < 100),
+    // поэтому в кадр нажатия ПКМ/ЛКМ смотрим ещё и на сырой ввод, не дожидаясь следующего Update.
+    internal bool WantsCompactFlip => !Reloading && (aiming || AimInput || FireInput);
+    internal float MoveSpeedScaleForAcrobatics => weapon.MoveSpeedScale * Bonuses.MoveSpeedScale;
     /// <summary>Точка у глаз персонажа: из неё целится бот</summary>
     public Vector3 EyePosition => eye.position;
 
@@ -256,10 +265,14 @@ public class SurvivorShooter : MonoBehaviour
             ?? throw new System.InvalidOperationException($"{name}: в контроллере нет анимации {ReloadClipName}");
         reloadClipUntilExit = reloadMotion.length * ReloadExitFraction;
         shotLayer = animator.GetLayerIndex("Rifle Shot");
+        rifleTorsoLayer = animator.GetLayerIndex("Rifle Torso");
+        if (rifleTorsoLayer < 0)
+            throw new System.InvalidOperationException($"{name}: в контроллере нет слоя Rifle Torso (Tools/Unity/SetupSideFlip.cs)");
         controller = GetComponent<ThirdPersonController>();
         input = GetComponent<StarterAssetsInputs>();
         health = GetComponent<CharacterHealth>();
         wornGear = GetComponent<WornGear>();
+        acrobatics = GetComponent<SurvivorAcrobatics>();
         hud = new ShooterHud(this, health);
         ownColliders = GetComponentsInChildren<Collider>(true);
         eye = controller.CinemachineCameraTarget.transform;
@@ -340,7 +353,13 @@ public class SurvivorShooter : MonoBehaviour
         {
             firePressUntil = float.NegativeInfinity;
             continuingBurst = false;
-            weapon.StopReloadSound();
+            if (Reloading)
+                EndReload();
+            else
+                weapon.StopReloadSound();
+            flipTorsoBlend = 0f;
+            flipCameraBlend = 0f;
+            animator.SetLayerWeight(rifleTorsoLayer, 1f);
             return;
         }
         bool fireBlocked = LoopGui.ModalOpen || Time.timeScale == 0f;
@@ -362,12 +381,18 @@ public class SurvivorShooter : MonoBehaviour
                 StartReload();
         }
 
+        bool flipping = acrobatics != null && acrobatics.IsFlipping;
+        // В перевёрнутой фазе переднего/заднего сальто (~36..280°) временно убираем наводку ствола и стрельбу,
+        // чтобы персонаж не стрелял сквозь собственные ноги; на взлёте и выходе на посадку огонь работает сразу.
+        bool verticalFlipInverted = flipping && (acrobatics.IsBackFlip || acrobatics.IsFrontFlip)
+            && acrobatics.FlipProgress > 0.10f && acrobatics.FlipProgress < 0.78f;
         bool wantsShot = weapon.SemiAutomatic && !botControlled ? Time.time <= firePressUntil : fireHeld;
         aiming = (AimInput || fireHeld || wantsShot) && !Reloading;
-        float aimSpeed = fireHeld || wantsShot ? aimBlendSpeed * 2f : aimBlendSpeed;
-        if (aiming)
+        float aimTarget = aiming && !verticalFlipInverted ? 1f : 0f;
+        float aimSpeed = verticalFlipInverted ? aimBlendSpeed * 2.5f : (fireHeld || wantsShot ? aimBlendSpeed * 2f : aimBlendSpeed);
+        if (aiming && !verticalFlipInverted)
             aimSpeed *= Bonuses.AimSpeedScale;
-        aimWeight = Mathf.MoveTowards(aimWeight, aiming ? 1f : 0f, aimSpeed * Time.deltaTime);
+        aimWeight = Mathf.MoveTowards(aimWeight, aimTarget, aimSpeed * Time.deltaTime);
 
         if (aiming)
             input.sprint = false;
@@ -391,17 +416,17 @@ public class SurvivorShooter : MonoBehaviour
         wasAiming = aiming;
 
         aimMove = Vector2.MoveTowards(aimMove, aiming ? MoveInFacing() : Vector2.zero, 6f * Time.deltaTime);
-        animator.SetBool(AimingId, aiming);
+        animator.SetBool(AimingId, aiming && !verticalFlipInverted);
         animator.SetFloat(AimXId, aimMove.x);
         animator.SetFloat(AimYId, aimMove.y);
 
-        FireWhenReady(wantsShot && !fireBlocked);
+        FireWhenReady(wantsShot && !fireBlocked && !verticalFlipInverted);
 
         if (!botControlled)
         {
             ApplyCameraRecoil();
             aimedCharacter = null;
-            if (aiming && Raycast(cam.position, cam.forward, weapon.Range, out var aimed, true))
+            if (aiming && !verticalFlipInverted && Raycast(cam.position, cam.forward, weapon.Range, out var aimed, true))
             {
                 var character = aimed.collider.GetComponentInParent<CharacterHealth>();
                 if (character != null && !character.IsDead)
@@ -409,9 +434,20 @@ public class SurvivorShooter : MonoBehaviour
             }
         }
 
+        flipCameraBlend = Mathf.MoveTowards(flipCameraBlend, flipping ? 1f : 0f, 10f * Time.deltaTime);
+        flipTorsoBlend = Mathf.MoveTowards(flipTorsoBlend, flipping ? 1f : 0f, (flipping ? 18f : 8f) * Time.deltaTime);
+        // Во время сальто отпускаем слой Rifle Torso (Body+Head), чтобы позвоночник, грудь и голова
+        // отрабатывали скрутку, группировку и амортизацию приземления из SideFlipLeft/Right; руки и хват остаются на слое Rifle.
+        animator.SetLayerWeight(rifleTorsoLayer, Reloading ? 1f : Mathf.Lerp(1f, Mathf.Lerp(0f, 0.35f, aimWeight), flipTorsoBlend));
         if (!botControlled)
         {
-            followCamera.CameraDistance = Mathf.Lerp(defaultCameraDistance, aimCameraDistance, aimWeight);
+            float targetDistance = Mathf.Lerp(defaultCameraDistance, aimCameraDistance, aimWeight);
+            if (flipCameraBlend > 0f)
+            {
+                float flipDistance = Mathf.Max(targetDistance, Mathf.Lerp(aimCameraDistance, defaultCameraDistance, 0.78f));
+                targetDistance = Mathf.Lerp(targetDistance, flipDistance, flipCameraBlend);
+            }
+            followCamera.CameraDistance = targetDistance;
             followCamera.ShoulderOffset = Vector3.Lerp(defaultShoulderOffset, aimShoulderOffset, aimWeight);
             followCamera.CameraSide = Mathf.Lerp(defaultCameraSide, aimCameraSide, aimWeight);
         }
@@ -444,26 +480,76 @@ public class SurvivorShooter : MonoBehaviour
 
     Vector3 AimDirection() => botControlled ? (AimTarget - eye.position).normalized : cam.forward;
 
-    void PlaceAtHip(Vector3 look, Vector3 aimGoal, float kickRoll, float inertiaRotationScale)
+    Quaternion ResolveFlipRoll(bool flipping)
+    {
+        if (acrobatics == null)
+            return Quaternion.identity;
+        var current = animator.GetCurrentAnimatorStateInfo(0);
+        int activeHash = current.shortNameHash;
+        bool inFlipState = SurvivorAcrobatics.IsFlipAnimatorState(activeHash);
+        if (!inFlipState && animator.IsInTransition(0))
+        {
+            var next = animator.GetNextAnimatorStateInfo(0);
+            activeHash = next.shortNameHash;
+            inFlipState = SurvivorAcrobatics.IsFlipAnimatorState(activeHash);
+        }
+        if (!flipping && !inFlipState)
+            return Quaternion.identity;
+
+        // Для бокового сальто считываем крен вокруг forward, для переднего/заднего — тангаж вокруг right,
+        // а для скрутки 360° (FrontFlipTwist) отслеживаем полную 3D-ориентацию таза, чтобы ствол и кисти следовали за винтом.
+        bool isBack = acrobatics.IsBackFlip || activeHash == SurvivorAcrobatics.BackFlipId;
+        bool isFront = acrobatics.IsFrontFlip || SurvivorAcrobatics.IsFrontFlipAnimatorState(activeHash);
+        bool isTwist = acrobatics.IsTwistingFlip || activeHash == SurvivorAcrobatics.FrontFlipTwistId;
+        if (isTwist)
+        {
+            Vector3 up = chest.position - hips.position;
+            Vector3 right = rightThigh.position - leftThigh.position;
+            Vector3 forward = Vector3.Cross(right, up);
+            if (up.sqrMagnitude > 1e-4f && forward.sqrMagnitude > 1e-4f)
+            {
+                Quaternion torsoWorld = Quaternion.LookRotation(forward.normalized, up.normalized);
+                return torsoWorld * Quaternion.Inverse(transform.rotation);
+            }
+            if (!flipping)
+                return Quaternion.identity;
+            return Quaternion.AngleAxis(acrobatics.FlipPitchDegrees, transform.right);
+        }
+
+        Vector3 axis = (isBack || isFront) ? transform.right : transform.forward;
+        Vector3 torsoUp = Vector3.ProjectOnPlane(chest.position - hips.position, axis);
+        if (torsoUp.sqrMagnitude < 1e-4f)
+        {
+            if (!flipping)
+                return Quaternion.identity;
+            float fallback = (isBack || isFront) ? acrobatics.FlipPitchDegrees : acrobatics.FlipRollDegrees;
+            return Quaternion.AngleAxis(fallback, axis);
+        }
+        float angle = Vector3.SignedAngle(transform.up, torsoUp, axis);
+        return Quaternion.AngleAxis(angle, axis);
+    }
+
+    void PlaceAtHip(Vector3 look, Vector3 aimGoal, float kickRoll, float inertiaRotationScale, Quaternion flipRoll)
     {
         // Запястье следует за тазом при шаге. Обе кисти догоняют рукояти после постановки ствола.
         Vector3 wristOffset = new Vector3(0.225f, 0.155f, 0.10f);
         wristOffset.z += 0.055f * heavyRunWeight;
-        Vector3 wrist = hips.position + transform.TransformVector(wristOffset);
-        Vector3 carry = transform.TransformDirection(new Vector3(-0.22f, -0.1f, 1f)).normalized;
+        Vector3 flipUp = flipRoll * transform.up;
+        Vector3 wrist = hips.position + flipRoll * transform.TransformVector(wristOffset);
+        Vector3 carry = flipRoll * transform.TransformDirection(new Vector3(-0.22f, -0.1f, 1f)).normalized;
         var root = weapon.transform;
         var muzzle = weapon.Muzzle;
         var localBarrel = Quaternion.Inverse(root.rotation) * muzzle.rotation;
         Vector3 wristToMuzzle = Quaternion.Inverse(muzzle.rotation) * (muzzle.position - weapon.RightHandGrip.position);
         Vector3 direction = Vector3.Slerp(carry, look, aimWeight);
-        var facing = Quaternion.LookRotation(direction, transform.up);
+        var facing = Quaternion.LookRotation(direction, flipUp);
         if (aimWeight > 0f)
         {
             for (int pass = 0; pass < 2; pass++)
             {
                 var toTarget = aimGoal - (wrist + facing * wristToMuzzle);
                 Vector3 aimedDir = Vector3.Dot(toTarget, look) > 0.25f ? toTarget.normalized : look;
-                facing = Quaternion.LookRotation(Vector3.Slerp(carry, aimedDir, aimWeight), transform.up);
+                facing = Quaternion.LookRotation(Vector3.Slerp(carry, aimedDir, aimWeight), flipUp);
             }
         }
         carryInertia.Apply(transform, aimWeight, Time.deltaTime, ref wrist, ref facing, inertiaRotationScale);
@@ -493,6 +579,9 @@ public class SurvivorShooter : MonoBehaviour
     void OnDisable()
     {
         continuingBurst = false;
+        flipTorsoBlend = 0f;
+        if (animator != null && rifleTorsoLayer >= 0)
+            animator.SetLayerWeight(rifleTorsoLayer, 1f);
         if (weapon != null)
             weapon.StopReloadSound();
         ResetWeaponMotion();
@@ -562,16 +651,19 @@ public class SurvivorShooter : MonoBehaviour
         weapon.transform.SetLocalPositionAndRotation(mountPosition, weaponLocalRotation);
         var look = AimDirection();
 
-        bool heavyRun = weapon.HipCarry && input.sprint && input.move.sqrMagnitude > 0.01f && !aiming;
+        bool flipping = acrobatics != null && acrobatics.IsFlipping;
+        Quaternion flipRoll = ResolveFlipRoll(flipping);
+
+        bool heavyRun = !flipping && weapon.HipCarry && input.sprint && input.move.sqrMagnitude > 0.01f && !aiming;
         heavyRunWeight = Mathf.MoveTowards(heavyRunWeight, heavyRun ? 1f : 0f, 6f * Time.deltaTime);
-        groundLoad = Mathf.MoveTowards(groundLoad, weapon.HipCarry && controller.Grounded ? 1f : 0f, 9f * Time.deltaTime);
+        groundLoad = Mathf.MoveTowards(groundLoad, !flipping && weapon.HipCarry && controller.Grounded ? 1f : 0f, 9f * Time.deltaTime);
         if (groundLoad > 0f)
             ApplyLoadedStep();
 
         if (weapon.HipCarry)
         {
             // Корпус служит противовесом стволу. Голова остаётся обращена к цели.
-            var axis = transform.right;
+            var axis = flipRoll * transform.right;
             spine.rotation = Quaternion.AngleAxis(-9f - 4f * aimWeight, axis) * spine.rotation;
             chest.rotation = Quaternion.AngleAxis(-4f, axis) * chest.rotation;
             head.rotation = Quaternion.AngleAxis(10f, axis) * head.rotation;
@@ -582,14 +674,22 @@ public class SurvivorShooter : MonoBehaviour
 
         if (aimWeight > 0f)
         {
+            // При переднем/заднем сальто корпус уходит вниз головой: ослабляем доворот груди вперёд,
+            // пока торс перевёрнут, чтобы поясница не выворачивалась на 180° (ствол доводит AlignBarrelAroundGrip).
+            float chestFixWeight = aimWeight;
+            if (flipping && (acrobatics.IsBackFlip || acrobatics.IsFrontFlip))
+            {
+                float upright = Mathf.Clamp01(Vector3.Dot((chest.position - hips.position).normalized, transform.up));
+                chestFixWeight *= upright;
+            }
             // Наклон корпуса вверх и вниз за камерой. Позы Invector держат ствол горизонтально
-            float pitch = -Mathf.Asin(Mathf.Clamp(look.y, -1f, 1f)) * Mathf.Rad2Deg * aimWeight;
+            float pitch = -Mathf.Asin(Mathf.Clamp(look.y, -1f, 1f)) * Mathf.Rad2Deg * chestFixWeight;
             var axis = transform.right;
             spine.rotation = Quaternion.AngleAxis(pitch * spinePitchShare, axis) * spine.rotation;
             chest.rotation = Quaternion.AngleAxis(pitch * (1f - spinePitchShare), axis) * chest.rotation;
 
             // Довернуть грудь в два прохода (учёт смещения дула на длинном стволе).
-            if (!weapon.HipCarry)
+            if (!weapon.HipCarry && chestFixWeight > 0f)
             {
                 var muzzle = weapon.Muzzle;
                 for (int pass = 0; pass < 2; pass++)
@@ -598,7 +698,7 @@ public class SurvivorShooter : MonoBehaviour
                     if (Vector3.Dot(toTarget, look) < MinAimFixDistance)
                         toTarget = look;
                     var fix = Quaternion.FromToRotation(muzzle.forward, toTarget);
-                    chest.rotation = Quaternion.Slerp(Quaternion.identity, fix, aimWeight) * chest.rotation;
+                    chest.rotation = Quaternion.Slerp(Quaternion.identity, fix, chestFixWeight) * chest.rotation;
                 }
             }
         }
@@ -624,7 +724,7 @@ public class SurvivorShooter : MonoBehaviour
         // Позы Invector сделаны под другую винтовку и другие руки: кисть из анимации не обхватывает рукоять.
         // Винтовка уже стоит где надо, кисть переносится на рукоять (точка rightHandIK), а винтовка остаётся на месте
         if (weapon.HipCarry)
-            PlaceAtHip(look, aimGoal, kickEuler.z, 1f - shotTrack);
+            PlaceAtHip(look, aimGoal, kickEuler.z, 1f - shotTrack, flipRoll);
         else if (aimWeight > 0f)
             AlignBarrelAroundGrip(aimGoal, look, kickEuler.z, aimWeight);
         // Пружина рук управляет подъёмом и продольным откатом модели перед постановкой кистей через IK.
@@ -632,7 +732,7 @@ public class SurvivorShooter : MonoBehaviour
         if (kick != 0f)
         {
             if (weapon.BarrelKickPitch != 0f)
-                weapon.transform.RotateAround(weapon.RightHandGrip.position, transform.right, -weapon.BarrelKickPitch * kick);
+                weapon.transform.RotateAround(weapon.RightHandGrip.position, flipRoll * transform.right, -weapon.BarrelKickPitch * kick);
             weapon.transform.position -= weapon.Muzzle.forward * (weapon.BarrelKickTravel * kick);
         }
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
@@ -650,7 +750,7 @@ public class SurvivorShooter : MonoBehaviour
                 ReachWithShoulder(weapon.LeftHandGrip.position, weapon.MaxSupportShoulderAngle);
             TwoBoneIK.Solve(leftUpperArm, leftLowerArm, leftHand, weapon.LeftHandGrip.position, gripWeight);
             if (weapon.HipCarry)
-                GuideCarryElbow();
+                GuideCarryElbow(flipRoll);
             SwivelElbow(leftUpperArm, leftHand, armKick.Offset.y);
             // Поворот кисти из анимации подходит под цевьё Invector, а не под эту винтовку.
             // Точка leftHandIK хранит и поворот кисти: ладонь снизу, пальцы обхватывают цевьё
@@ -666,14 +766,14 @@ public class SurvivorShooter : MonoBehaviour
             upperArm.rotation = Quaternion.AngleAxis(angle, hand.position - upperArm.position) * upperArm.rotation;
     }
 
-    void GuideCarryElbow()
+    void GuideCarryElbow(Quaternion flipRoll)
     {
         // В стойке и на ходу удерживаем локоть снаружи корпуса,
         // поворачивая плечо вокруг линии до уже поставленной на рукоять кисти.
         Vector3 axis = (leftHand.position - leftUpperArm.position).normalized;
         Vector3 elbow = Vector3.ProjectOnPlane(leftLowerArm.position - leftUpperArm.position, axis);
         float drop = Mathf.Lerp(1f, 0.55f, heavyRunWeight);
-        Vector3 outward = Vector3.ProjectOnPlane(-transform.right + 0.45f * transform.forward - drop * transform.up, axis);
+        Vector3 outward = Vector3.ProjectOnPlane(flipRoll * (-transform.right + 0.45f * transform.forward - drop * transform.up), axis);
         float angle = Vector3.SignedAngle(elbow, outward, axis);
         leftUpperArm.rotation = Quaternion.AngleAxis(angle * Mathf.Max(1f - aimWeight, heavyRunWeight), axis) * leftUpperArm.rotation;
     }

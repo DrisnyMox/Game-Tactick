@@ -84,6 +84,26 @@ public class GameAudioSettings : ScriptableObject
     [SerializeField] FootstepBank footstepTech = new();
     [SerializeField] FootstepBank footstepWater = new();
 
+    internal enum FlipSoundRole { Compact, Aerial, Back, Front }
+
+    [Header("Акробатика (свист сальто)")]
+    [Tooltip("Общая громкость звука ветра/движения при сальто")]
+    [Range(0f, 1.3f)] [SerializeField] float flipWhooshVolume = 0.38f;
+    [Tooltip("Множитель громкости для размашистого сальто «солнышко»")]
+    [Range(0.4f, 1.5f)] [SerializeField] float aerialWhooshVolumeScale = 1.05f;
+    [Tooltip("Множитель громкости для компактного сальто в бою")]
+    [Range(0.4f, 1.5f)] [SerializeField] float compactWhooshVolumeScale = 0.90f;
+    [Tooltip("Множитель громкости для заднего сальто без группировки")]
+    [Range(0.4f, 1.5f)] [SerializeField] float backWhooshVolumeScale = 1.08f;
+    [Tooltip("Множитель громкости для передних сальто (Layout / Scissor / Twist)")]
+    [Range(0.4f, 1.5f)] [SerializeField] float frontWhooshVolumeScale = 1.02f;
+    [Tooltip("Случайное отклонение высоты тона (±) между прыжками")]
+    [Range(0f, 0.2f)] [SerializeField] float flipWhooshPitchVariation = 0.045f;
+    [Tooltip("0 — звук строго по центру, 1 — полное 3D-позиционирование по сторонам")]
+    [Range(0f, 1f)] [SerializeField] float flipWhooshSpatialBlend = 0.85f;
+    [Min(1f)] [SerializeField] float flipWhooshMinDistance = 4f;
+    [Min(5f)] [SerializeField] float flipWhooshMaxDistance = 28f;
+
     public float BlockImpactVolume => blockImpactVolume;
     public float BodyImpactVolume => bodyImpactVolume;
     public float BotImpactVolume => botImpactVolume;
@@ -150,6 +170,38 @@ public class GameAudioSettings : ScriptableObject
 
         source.pitch = Mathf.Clamp(basePitch + pitchJitter, 0.7f, 1.4f);
         source.volume = Mathf.Clamp01(roleVolume * bankVolume * movementScale * volumeJitter);
+    }
+
+    /// <summary>Настраивает 3D-параметры, высоту и громкость для звука движения и ветра при сальто.</summary>
+    internal void ConfigureFlipWhooshSource(AudioSource source, FlipSoundRole role, float playbackSpeedScale)
+    {
+        // maxDistance задаём до minDistance, чтобы Unity не зажимал minDistance значением по умолчанию.
+        source.spatialBlend = flipWhooshSpatialBlend;
+        source.spread = 20f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.maxDistance = flipWhooshMaxDistance;
+        source.minDistance = flipWhooshMinDistance;
+        source.priority = 76;
+
+        float rolePitch = role switch
+        {
+            FlipSoundRole.Back => 0.94f,
+            FlipSoundRole.Front => 1.04f,
+            _ => 1f,
+        };
+        float speedPitch = Mathf.Lerp(1f, playbackSpeedScale, 0.40f);
+        float pitchJitter = Random.Range(-flipWhooshPitchVariation, flipWhooshPitchVariation);
+        source.pitch = Mathf.Clamp(rolePitch * speedPitch + pitchJitter, 0.78f, 1.24f);
+
+        float roleScale = role switch
+        {
+            FlipSoundRole.Aerial => aerialWhooshVolumeScale,
+            FlipSoundRole.Back => backWhooshVolumeScale,
+            FlipSoundRole.Front => frontWhooshVolumeScale,
+            _ => compactWhooshVolumeScale,
+        };
+        source.volume = Mathf.Clamp01(flipWhooshVolume * roleScale);
     }
     internal AudioClip NextTimberLanding() => SurfaceImpact.NextSound(timberOnGround, ref lastTimber);
     internal AudioClip NextTimberSettle() => SurfaceImpact.NextSound(timberSettling, ref lastTimberSettle);
