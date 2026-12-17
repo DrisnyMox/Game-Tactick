@@ -69,6 +69,7 @@ public sealed class ArenaLayout : IDisposable
     /// </summary>
     public NativeArray<float> surface;
     public bool fineSurface;
+    public bool isBase;
 
     public ArenaLayout(int sizeX, int sizeZ)
     {
