@@ -2061,6 +2061,7 @@ GameObject:
   - component: {fileID: 7781584955266196869}
   - component: {fileID: 5123757755794430735}
   - component: {fileID: 6942817503182940123}
+  - component: {fileID: 568523668065486188}
   m_Layer: 8
   m_Name: PlayerSurvivor
   m_TagString: Player
@@ -2557,6 +2558,59 @@ MonoBehaviour:
   minStepInterval: 0.21
   strafeStepHeight: 0.032
   minLandAirTime: 0.24
+--- !u!114 &568523668065486188
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6039154663972180722}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 45ed1388691f1034c865e709f8425a2a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SurvivorAcrobatics
+  playbackSpeed: 0.9
+  flipDuration: 0.64
+  flipHeight: 1.12
+  flipGravity: -23.5
+  flipSpeed: 7.6
+  aerialDuration: 0.72
+  aerialHeight: 1.24
+  aerialGravity: -21.5
+  aerialSpeed: 8
+  minAirTime: 0.14
+  backDuration: 0.72
+  backHeight: 1.28
+  backGravity: -21
+  backSpeed: 6.6
+  frontDuration: 0.72
+  frontHeight: 1.28
+  frontGravity: -21
+  frontSpeed: 7.4
+  cooldown: 0.12
+  jumpBufferTime: 0.2
+  turnSpeed: 28
+  noiseRadius: 10
+  animNoiseAmount: 1
+  legSwapChance: 0.65
+  audioSettings: {fileID: 11400000, guid: e4b406619912fb04b9a3944daa1cecd9, type: 2}
+  sideFlipClips:
+  - {fileID: 8300000, guid: 4c87239e578f69646a74a0cc1bdefd46, type: 3}
+  - {fileID: 8300000, guid: 7c951c75a4ebda2489c0e0b79447307a, type: 3}
+  - {fileID: 8300000, guid: 3485702289dc1054abc106a9c9775f65, type: 3}
+  aerialFlipClips:
+  - {fileID: 8300000, guid: dab8df175f45d384e8811b4d3130142b, type: 3}
+  - {fileID: 8300000, guid: a6069a7d63153c34aac9e17cc4fd1e41, type: 3}
+  - {fileID: 8300000, guid: fa486ebad518ea3409e203012183e8e7, type: 3}
+  backFlipClips:
+  - {fileID: 8300000, guid: a3be050ca03dda64b9b186efb2310e3a, type: 3}
+  - {fileID: 8300000, guid: d9997f66799bd5a40aab0c3cd737da95, type: 3}
+  - {fileID: 8300000, guid: 89b62685c76b94d4b993994fc9f3e01d, type: 3}
+  frontFlipClips:
+  - {fileID: 8300000, guid: 174a1ec254c2e7a44b5ef8005cd1c54e, type: 3}
+  - {fileID: 8300000, guid: c35bbf0ef4fa7fe4a8ce6da09f52dab3, type: 3}
+  - {fileID: 8300000, guid: 133381b046fa4fc449446dcd15ed1825, type: 3}
 --- !u!1 &6169901924289589089
 GameObject:
   m_ObjectHideFlags: 0

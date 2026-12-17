@@ -38,6 +38,8 @@ public static class SetupSurvivorShooter
     const string SurvivorFolder = "Assets/Characters/Survivor/";
     const string RiflePath = "Assets/Weapons/ScrapRifle.prefab";
     const string MaskPath = SurvivorFolder + "Animations/SurvivorUpperBody.mask";
+    const string ArmsMaskPath = SurvivorFolder + "Animations/SurvivorRifleArms.mask";
+    const string TorsoMaskPath = SurvivorFolder + "Animations/SurvivorRifleTorso.mask";
     const string SourceController = "Assets/Starter Assets/Runtime/ThirdPersonController/Character/Animations/StarterAssetsThirdPerson.controller";
     const string ControllerPath = SurvivorFolder + "Animations/SurvivorShooter.controller";
     const string PlayerPath = SurvivorFolder + "PlayerSurvivor.prefab";
@@ -205,20 +207,24 @@ public static class SetupSurvivorShooter
     }
 
     // 5 ------------------------------------------------------------------------------------------
-    static AvatarMask BuildMask()
+    static AvatarMask BuildMask(string path, bool torsoAndHead, bool armsAndHands)
     {
         var mask = new AvatarMask();
         for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++)
         {
             var part = (AvatarMaskBodyPart)i;
-            bool upper = part is AvatarMaskBodyPart.Body or AvatarMaskBodyPart.Head or AvatarMaskBodyPart.LeftArm or AvatarMaskBodyPart.RightArm
-                or AvatarMaskBodyPart.LeftFingers or AvatarMaskBodyPart.RightFingers or AvatarMaskBodyPart.LeftHandIK or AvatarMaskBodyPart.RightHandIK;
-            mask.SetHumanoidBodyPartActive(part, upper);
+            bool torso = part is AvatarMaskBodyPart.Body or AvatarMaskBodyPart.Head;
+            bool arms = part is AvatarMaskBodyPart.LeftArm or AvatarMaskBodyPart.RightArm
+                or AvatarMaskBodyPart.LeftFingers or AvatarMaskBodyPart.RightFingers
+                or AvatarMaskBodyPart.LeftHandIK or AvatarMaskBodyPart.RightHandIK;
+            mask.SetHumanoidBodyPartActive(part, (torsoAndHead && torso) || (armsAndHands && arms));
         }
-        AssetDatabase.DeleteAsset(MaskPath);
-        AssetDatabase.CreateAsset(mask, MaskPath);
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(mask, path);
         return mask;
     }
+
+    static AvatarMask BuildMask() => BuildMask(MaskPath, torsoAndHead: true, armsAndHands: true);
 
     static AnimatorController BuildController(AvatarMask mask)
     {
@@ -270,42 +276,20 @@ public static class SetupSurvivorShooter
         fromStrafe.duration = 0.2f;
         fromStrafe.AddCondition(AnimatorConditionMode.IfNot, 0, "Aiming");
 
-        // Слой верха тела
-        controller.AddLayer("Rifle");
-        var layers = controller.layers;
-        var rifleLayer = layers[^1];
-        rifleLayer.defaultWeight = 1f;
-        rifleLayer.avatarMask = mask;
-        rifleLayer.blendingMode = AnimatorLayerBlendingMode.Override;
-        controller.layers = layers;
-        var sm = rifleLayer.stateMachine;
+        AddSideFlipStates(controller, baseSm, locomotion, strafe, locomotionChild.position, log);
 
-        var hold = sm.AddState("Hold", new Vector3(300, 0));
-        hold.motion = Clip("Shooter_UpperBodyPoses", "Idle@Rifle");
-        var aim = sm.AddState("Aim", new Vector3(300, 120));
-        aim.motion = Clip("Shooter_UpperBodyPoses", "Aiming@Rifle");
-        var reload = sm.AddState("Reload", new Vector3(550, 0));
-        reload.motion = Clip("Shooter_Shot&Reload", SurvivorShooter.ReloadClipName);
-        reload.speedParameter = "ReloadSpeed";
-        reload.speedParameterActive = true;
-        sm.defaultState = hold;
-
-        Transition(hold, aim, 0.1f).AddCondition(AnimatorConditionMode.If, 0, "Aiming");
-        Transition(aim, hold, 0.15f).AddCondition(AnimatorConditionMode.IfNot, 0, "Aiming");
-        var toReload = sm.AddAnyStateTransition(reload);
-        toReload.hasExitTime = false;
-        toReload.duration = 0.1f;
-        toReload.canTransitionToSelf = false;
-        toReload.AddCondition(AnimatorConditionMode.If, 0, "Reload");
-        var reloadBack = reload.AddTransition(hold);
-        reloadBack.hasExitTime = true;
-        reloadBack.exitTime = SurvivorShooter.ReloadExitFraction;
-        reloadBack.duration = SurvivorShooter.ReloadExitBlend;
+        // Слой рук и хвата (всегда держит винтовку и пальцы на рукоятях)
+        var armsMask = BuildMask(ArmsMaskPath, torsoAndHead: false, armsAndHands: true);
+        var torsoMask = BuildMask(TorsoMaskPath, torsoAndHead: true, armsAndHands: false);
+        var holdClip = Clip("Shooter_UpperBodyPoses", "Idle@Rifle");
+        var aimClip = Clip("Shooter_UpperBodyPoses", "Aiming@Rifle");
+        var reloadClip = Clip("Shooter_Shot&Reload", SurvivorShooter.ReloadClipName);
+        AddRifleOverrideLayer(controller, "Rifle", armsMask, holdClip, aimClip, reloadClip);
 
         // Отдача - отдельный слой Additive, как у Invector (маска ShotAdditive): Shot_Rifle целиком
         // опускает винтовку, а сложение даёт только толчок поверх позы прицела
         controller.AddLayer("Rifle Shot");
-        layers = controller.layers;
+        var layers = controller.layers;
         var shotLayer = layers[^1];
         shotLayer.defaultWeight = 1f;
         shotLayer.avatarMask = mask;
@@ -323,9 +307,47 @@ public static class SetupSurvivorShooter
         shotBack.exitTime = 0.9f;
         shotBack.duration = 0.05f;
 
+        // Слой осанки туловища и головы: на сальто отпускается к Base Layer, не сковывая скрутку и голову
+        AddRifleOverrideLayer(controller, "Rifle Torso", torsoMask, holdClip, aimClip, reloadClip);
+
         EditorUtility.SetDirty(controller);
         log.AppendLine($"controller {ControllerPath}: layers {string.Join(", ", controller.layers.Select(l => l.name))}");
         return controller;
+    }
+
+    static void AddRifleOverrideLayer(AnimatorController controller, string layerName, AvatarMask mask,
+        AnimationClip holdClip, AnimationClip aimClip, AnimationClip reloadClip)
+    {
+        controller.AddLayer(layerName);
+        var layers = controller.layers;
+        var layer = layers[^1];
+        layer.defaultWeight = 1f;
+        layer.avatarMask = mask;
+        layer.blendingMode = AnimatorLayerBlendingMode.Override;
+        controller.layers = layers;
+        var sm = layer.stateMachine;
+
+        var hold = sm.AddState("Hold", new Vector3(300, 0));
+        hold.motion = holdClip;
+        var aim = sm.AddState("Aim", new Vector3(300, 120));
+        aim.motion = aimClip;
+        var reload = sm.AddState("Reload", new Vector3(550, 0));
+        reload.motion = reloadClip;
+        reload.speedParameter = "ReloadSpeed";
+        reload.speedParameterActive = true;
+        sm.defaultState = hold;
+
+        Transition(hold, aim, 0.1f).AddCondition(AnimatorConditionMode.If, 0, "Aiming");
+        Transition(aim, hold, 0.15f).AddCondition(AnimatorConditionMode.IfNot, 0, "Aiming");
+        var toReload = sm.AddAnyStateTransition(reload);
+        toReload.hasExitTime = false;
+        toReload.duration = 0.1f;
+        toReload.canTransitionToSelf = false;
+        toReload.AddCondition(AnimatorConditionMode.If, 0, "Reload");
+        var reloadBack = reload.AddTransition(hold);
+        reloadBack.hasExitTime = true;
+        reloadBack.exitTime = SurvivorShooter.ReloadExitFraction;
+        reloadBack.duration = SurvivorShooter.ReloadExitBlend;
     }
 
     static AnimatorStateTransition Transition(AnimatorState from, AnimatorState to, float duration)
@@ -334,6 +356,72 @@ public static class SetupSurvivorShooter
         t.hasExitTime = false;
         t.duration = duration;
         return t;
+    }
+
+    static void AddSideFlipStates(AnimatorController controller, AnimatorStateMachine baseSm, AnimatorState locomotion,
+        AnimatorState strafe, Vector3 locomotionPos, StringBuilder log)
+    {
+        var specs = new (string name, Vector3 offset)[]
+        {
+            ("SideFlipLeft", new Vector3(-280f, 120f)),
+            ("SideFlipRight", new Vector3(280f, 120f)),
+            ("AerialFlipLeft", new Vector3(-280f, 220f)),
+            ("AerialFlipRight", new Vector3(280f, 220f)),
+            ("BackFlip", new Vector3(0f, 260f)),
+        };
+        var clips = specs.Select(s => (s.name, s.offset, clip: AssetDatabase.LoadAllAssetsAtPath($"{SurvivorFolder}Animations/{s.name}.fbx")
+            .OfType<AnimationClip>().FirstOrDefault(c => !c.name.StartsWith("__preview__", StringComparison.Ordinal)))).ToArray();
+        if (clips.Any(c => c.clip == null))
+            return;
+
+        controller.AddParameter("SideFlipping", AnimatorControllerParameterType.Bool);
+        controller.AddParameter("FlipMirror", AnimatorControllerParameterType.Bool);
+        controller.AddParameter(new AnimatorControllerParameter
+        {
+            name = "SideFlipSpeed",
+            type = AnimatorControllerParameterType.Float,
+            defaultFloat = 0.67f,
+        });
+        var inAir = baseSm.states.Single(s => s.state.name == "InAir").state;
+        foreach (var c in clips)
+        {
+            controller.AddParameter(c.name, AnimatorControllerParameterType.Trigger);
+            AddSideFlipState(baseSm, c.name, c.clip, c.name, locomotionPos + c.offset, locomotion, strafe, inAir);
+        }
+        log.AppendLine("controller: added SideFlipLeft, SideFlipRight, AerialFlipLeft, AerialFlipRight");
+    }
+
+    static void AddSideFlipState(AnimatorStateMachine sm, string stateName, AnimationClip clip, string triggerParam,
+        Vector3 position, AnimatorState locomotion, AnimatorState aimStrafe, AnimatorState inAir)
+    {
+        var state = sm.AddState(stateName, position);
+        state.motion = clip;
+        state.speed = 1f;
+        state.speedParameter = "SideFlipSpeed";
+        state.speedParameterActive = true;
+        bool mirrorBackFlip = stateName == "BackFlip";
+        state.mirrorParameterActive = mirrorBackFlip;
+        state.mirrorParameter = mirrorBackFlip ? "FlipMirror" : string.Empty;
+
+        var enter = sm.AddAnyStateTransition(state);
+        enter.hasExitTime = false;
+        enter.duration = 0.05f;
+        enter.canTransitionToSelf = false;
+        enter.AddCondition(AnimatorConditionMode.If, 0f, triggerParam);
+
+        var toLocomotion = Transition(state, locomotion, 0.16f);
+        toLocomotion.AddCondition(AnimatorConditionMode.IfNot, 0f, "SideFlipping");
+        toLocomotion.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
+        toLocomotion.AddCondition(AnimatorConditionMode.IfNot, 0f, "Aiming");
+
+        var toAimStrafe = Transition(state, aimStrafe, 0.16f);
+        toAimStrafe.AddCondition(AnimatorConditionMode.IfNot, 0f, "SideFlipping");
+        toAimStrafe.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
+        toAimStrafe.AddCondition(AnimatorConditionMode.If, 0f, "Aiming");
+
+        var toInAir = Transition(state, inAir, 0.14f);
+        toInAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "SideFlipping");
+        toInAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "Grounded");
     }
 
     // 6 ------------------------------------------------------------------------------------------

@@ -234,3 +234,12 @@ MonoBehaviour:
     - {fileID: 8300000, guid: dba2c0e95037565ab7adf063dc21ecc7, type: 3}
     - {fileID: 8300000, guid: 694e296e64925547a35896ac98dbb2fa, type: 3}
     volumeMultiplier: 1
+  flipWhooshVolume: 0.38
+  aerialWhooshVolumeScale: 1.05
+  compactWhooshVolumeScale: 0.9
+  backWhooshVolumeScale: 1.08
+  frontWhooshVolumeScale: 1.02
+  flipWhooshPitchVariation: 0.045
+  flipWhooshSpatialBlend: 0.85
+  flipWhooshMinDistance: 4
+  flipWhooshMaxDistance: 28
