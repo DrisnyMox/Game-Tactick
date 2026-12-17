@@ -58,6 +58,8 @@ public static partial class ArenaLayoutGenerator
     /// </summary>
     public static Pending Schedule(ArenaGenSettings settings, ArenaBiome biome, int sizeX, int sizeY, int sizeZ, int cellVoxels)
     {
+        if (settings.shape == ArenaShape.Base)
+            return BaseLayout.Schedule(settings, sizeX, sizeY, sizeZ, cellVoxels);
         if (settings.shape is ArenaShape.Island or ArenaShape.RustAtoll)
             return IslandLayout.Schedule(settings, sizeX, sizeY, sizeZ, cellVoxels);
 

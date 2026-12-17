@@ -40,6 +40,8 @@ public partial class VoxelArena : MonoBehaviour
     [Tooltip("Сколько вокселей по каждой оси приходится на клетку раскладки. Размеры арены (sizeX/Y/Z) " +
              "задаются в вокселях, раскладка строится на сетке в cellVoxels раз крупнее")]
     [SerializeField] int cellVoxels = 1;
+    [Tooltip("Генерировать карту сразу в Awake без экрана загрузки (для базы)")]
+    [SerializeField] bool generateOnAwake;
     [SerializeField] ArenaGenSettings generation = ArenaGenSettings.Default;
 
     [Header("Листва при ударе обломка")]
@@ -237,6 +239,7 @@ public partial class VoxelArena : MonoBehaviour
     NativeArray<byte> genFlags;
     NativeArray<int3> rebuildOrigins;
     NativeArray<byte> rebuildFaces;
+    bool generated;
 
     void Awake()
     {
@@ -276,11 +279,20 @@ public partial class VoxelArena : MonoBehaviour
 
         CreateSupportBuffers();
         CreateChunkObjects();
+        if (generateOnAwake)
+        {
+            generated = true;
+            Generate();
+        }
     }
 
     void Start()
     {
-        StartGeneration();
+        if (!generated)
+        {
+            generated = true;
+            StartGeneration();
+        }
     }
 
     void LateUpdate()

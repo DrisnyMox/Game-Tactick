@@ -30,6 +30,7 @@ public static partial class ArenaDecorator
             walls = layout.walls.AsArray(),
             resources = layout.resources.AsArray(),
             biome = biome,
+            isBase = layout.isBase,
             seed = seed,
             wallHeight = wallHeight,
             columnHeight = columnHeight,
@@ -52,6 +53,7 @@ public static partial class ArenaDecorator
         [ReadOnly] public NativeArray<WallCell> walls;
         [ReadOnly] public NativeArray<ResourcePoint> resources;
         public ArenaBiome biome;
+        public bool isBase;
         public int seed;
         public int wallHeight;
         // Поверхность рельефа столбцов в вокселях (до построек): от неё встают постройки острова
@@ -63,6 +65,9 @@ public static partial class ArenaDecorator
             // Постройки острова — вокселями под рост персонажа (8 вокселей), а не клетками раскладки
             var fine = new Writer(voxels, dims, 1);
             var rnd = new DotNetRandom(seed * 31 + 5);
+
+            if (isBase)
+                DecorateBase(ref fine, dims, ref rnd);
 
             for (int k = 0; k < trees.Length; k++)
             {

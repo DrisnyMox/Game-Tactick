@@ -1,3 +1,4 @@
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -9,11 +10,14 @@ using UnityEngine.InputSystem;
 ///  * Верстак — своё окно на Canvas (WorkbenchScreen): крафт снаряжения и припасов.
 ///  * Причал — карта районов (RaidMapScreen) и выход в вылазку.
 /// После вылазки сначала показывается её итог (Profile.LastRaid).
-/// Сцену и места собирает Tools/Unity/SetupBase.cs.
+/// Сцену и места собирает Tools/Unity/SetupBase.cs (вызывается из SetupLoop.cs).
 /// </summary>
 public class BaseHub : MonoBehaviour
 {
+    const int MaxWadeVoxels = 4;
+
     [SerializeField] GameObject player;
+    [SerializeField] VoxelArena arena;
     [SerializeField] BaseStation[] stations;
     [Tooltip("Окно верстака: у верстака E открывает его вместо окна базы")]
     [SerializeField] WorkbenchScreen workbench;
@@ -23,11 +27,16 @@ public class BaseHub : MonoBehaviour
     BaseStation open;
     Vector2 scroll;
     float resetArmedUntil = -1f;
+    float deepNoticeUntil = float.NegativeInfinity;
+    Vector3 lastDry;
+    CharacterController characterController;
     GUIStyle title, text, button, small;
 
     void Start()
     {
         Cursor.lockState = CursorLockMode.Locked;
+        characterController = player.GetComponent<CharacterController>();
+        lastDry = player.transform.position;
         if (Profile.LastRaid != null)
             LoopGui.SetModal(true, player);
     }
@@ -41,6 +50,8 @@ public class BaseHub : MonoBehaviour
 
     void Update()
     {
+        if (!LoopGui.ModalOpen)
+            KeepOutOfDeepWater();
         near = null;
         float best = float.MaxValue;
         foreach (var station in stations)
@@ -101,6 +112,54 @@ public class BaseHub : MonoBehaviour
 
     static Vector3 Flat(Vector3 v) => new(v.x, 0f, v.z);
 
+    // По мелководью у берега игрок ходит, а глубже или за краем карты его возвращает на сушу или пирс.
+    // Проверка высоты выше зеркала воды не мешает ходить по деревянному настилу пирса над глубиной.
+    void KeepOutOfDeepWater()
+    {
+        var layout = arena.Layout;
+        if (layout == null || layout.seaLevel <= 0)
+            return;
+
+        var position = player.transform.position;
+        var bounds = arena.WorldBounds;
+        bool insideWorld = position.x >= bounds.min.x + 1f && position.x <= bounds.max.x - 1f &&
+                           position.z >= bounds.min.z + 1f && position.z <= bounds.max.z - 1f;
+        int seaTop = layout.seaLevel * arena.CellVoxels - layout.waterDropVoxels;
+        float waterSurfaceY = arena.VoxelToWorld(new float3(0f, seaTop, 0f)).y;
+
+        if (insideWorld && position.y > waterSurfaceY + 0.08f)
+        {
+            lastDry = position;
+            return;
+        }
+
+        int depth = int.MaxValue;
+        if (insideWorld)
+        {
+            var voxel = (int3)math.floor(arena.WorldToVoxel(position));
+            var dims = arena.Dims;
+            if (voxel.x >= 0 && voxel.z >= 0 && voxel.x < dims.x && voxel.z < dims.z)
+            {
+                depth = 0;
+                for (int y = arena.SurfaceY(voxel.x, voxel.z); arena.GetBlock(new int3(voxel.x, y, voxel.z)) == VoxelBlocks.Water; y++)
+                    depth++;
+            }
+        }
+
+        if (depth == 0)
+        {
+            lastDry = position;
+            return;
+        }
+        if (depth < MaxWadeVoxels)
+            return;
+
+        characterController.enabled = false;
+        player.transform.position = lastDry;
+        characterController.enabled = true;
+        deepNoticeUntil = Time.time + 2.5f;
+    }
+
     // ---------- Окна ----------
 
     void OnGUI()
@@ -127,6 +186,10 @@ public class BaseHub : MonoBehaviour
             if (near != null)
                 LoopGui.Shadowed(new Rect(0, Screen.height * 0.62f, Screen.width, font * 2), $"[E]  {near.Title}",
                     LoopGui.Label(Mathf.RoundToInt(font * 1.2f), TextAnchor.MiddleCenter), Color.white);
+            if (Time.time < deepNoticeUntil)
+                LoopGui.Shadowed(new Rect(0, Screen.height * 0.72f, Screen.width, font * 2),
+                    "Глубоко: без лодки дальше не пройти",
+                    LoopGui.Label(font, TextAnchor.MiddleCenter), new Color(0.75f, 0.94f, 0.95f));
             LoopGui.Shadowed(new Rect(20, 20 + font * 3.1f, 600, font * 1.5f), "[I]  Снаряжение",
                 LoopGui.Label(font, TextAnchor.UpperLeft), new Color(0.6f, 0.92f, 0.9f));
             return;
