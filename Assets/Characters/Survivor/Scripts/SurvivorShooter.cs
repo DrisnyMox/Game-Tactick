@@ -383,9 +383,9 @@ public class SurvivorShooter : MonoBehaviour
 
         bool flipping = acrobatics != null && acrobatics.IsFlipping;
         // В перевёрнутой фазе переднего/заднего сальто (~36..280°) временно убираем наводку ствола и стрельбу,
-        // чтобы персонаж не стрелял сквозь собственные ноги; на взлёте и выходе на посадку огонь работает сразу.
+        // чтобы персонаж не стрелял сквозь собственные ноги; на наземном толчке и посадке огонь работает сразу.
         bool verticalFlipInverted = flipping && (acrobatics.IsBackFlip || acrobatics.IsFrontFlip)
-            && acrobatics.FlipProgress > 0.10f && acrobatics.FlipProgress < 0.78f;
+            && acrobatics.IsAirborneFlip && acrobatics.FlipProgress > 0.16f && acrobatics.FlipProgress < 0.80f;
         bool wantsShot = weapon.SemiAutomatic && !botControlled ? Time.time <= firePressUntil : fireHeld;
         aiming = (AimInput || fireHeld || wantsShot) && !Reloading;
         float aimTarget = aiming && !verticalFlipInverted ? 1f : 0f;
@@ -435,9 +435,9 @@ public class SurvivorShooter : MonoBehaviour
         }
 
         flipCameraBlend = Mathf.MoveTowards(flipCameraBlend, flipping ? 1f : 0f, 10f * Time.deltaTime);
-        flipTorsoBlend = Mathf.MoveTowards(flipTorsoBlend, flipping ? 1f : 0f, (flipping ? 18f : 8f) * Time.deltaTime);
-        // Во время сальто отпускаем слой Rifle Torso (Body+Head), чтобы позвоночник, грудь и голова
-        // отрабатывали скрутку, группировку и амортизацию приземления из SideFlipLeft/Right; руки и хват остаются на слое Rifle.
+        flipTorsoBlend = Mathf.MoveTowards(flipTorsoBlend, flipping ? 1f : 0f, (flipping ? 35f : 9f) * Time.deltaTime);
+        // На старте сальто быстро отпускаем слой Rifle Torso (Body+Head), чтобы позвоночник, грудь и голова
+        // сразу сжимались в присед отталкивания, а затем отрабатывали скрутку; руки и хват остаются на слое Rifle.
         animator.SetLayerWeight(rifleTorsoLayer, Reloading ? 1f : Mathf.Lerp(1f, Mathf.Lerp(0f, 0.35f, aimWeight), flipTorsoBlend));
         if (!botControlled)
         {
@@ -660,13 +660,14 @@ public class SurvivorShooter : MonoBehaviour
         if (groundLoad > 0f)
             ApplyLoadedStep();
 
-        if (weapon.HipCarry)
+        float hipCounterWeight = weapon.HipCarry ? (1f - flipTorsoBlend) : 0f;
+        if (hipCounterWeight > 0.001f)
         {
-            // Корпус служит противовесом стволу. Голова остаётся обращена к цели.
+            // Корпус служит противовесом стволу (во время сальто плавно отпускается, не сковывая присед и прогиб).
             var axis = flipRoll * transform.right;
-            spine.rotation = Quaternion.AngleAxis(-9f - 4f * aimWeight, axis) * spine.rotation;
-            chest.rotation = Quaternion.AngleAxis(-4f, axis) * chest.rotation;
-            head.rotation = Quaternion.AngleAxis(10f, axis) * head.rotation;
+            spine.rotation = Quaternion.AngleAxis((-9f - 4f * aimWeight) * hipCounterWeight, axis) * spine.rotation;
+            chest.rotation = Quaternion.AngleAxis(-4f * hipCounterWeight, axis) * chest.rotation;
+            head.rotation = Quaternion.AngleAxis(10f * hipCounterWeight, axis) * head.rotation;
         }
 
         float shotTrack = 0f;

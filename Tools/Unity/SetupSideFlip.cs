@@ -78,69 +78,82 @@ public static class SetupSideFlip
         var importer = (ModelImporter)AssetImporter.GetAtPath(fbxPath)
             ?? throw new InvalidOperationException($"Нет ModelImporter для {fbxPath}");
 
-        importer.globalScale = globalScale;
-        importer.useFileScale = true;
-        importer.importAnimation = true;
-        importer.importBlendShapes = false;
-        importer.materialImportMode = ModelImporterMaterialImportMode.None;
-        importer.animationCompression = ModelImporterAnimationCompression.Optimal;
-        importer.animationType = ModelImporterAnimationType.Human;
-        importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-        importer.SaveAndReimport();
+        bool alreadyConfigured = importer.animationType == ModelImporterAnimationType.Human
+            && Mathf.Approximately(importer.globalScale, globalScale)
+            && importer.useFileScale
+            && importer.clipAnimations.Length > 0
+            && importer.clipAnimations[0].name == clipName
+            && importer.clipAnimations[0].lockRootRotation
+            && importer.clipAnimations[0].lockRootHeightY
+            && importer.clipAnimations[0].lockRootPositionXZ
+            && importer.defaultClipAnimations.Length > 0
+            && Mathf.Approximately(importer.clipAnimations[0].lastFrame, importer.defaultClipAnimations[0].lastFrame);
 
-        var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
-        var transforms = model.GetComponentsInChildren<Transform>(true);
-        var names = new System.Collections.Generic.HashSet<string>(transforms.Select(t => t.name));
-        var human = new System.Collections.Generic.List<HumanBone>();
-        foreach (var humanName in HumanTrait.BoneName)
+        if (!alreadyConfigured)
         {
-            var boneName = humanName.Replace(" ", "");
-            if (!names.Contains(boneName))
-                continue;
-            var bone = new HumanBone { boneName = boneName, humanName = humanName };
-            bone.limit.useDefaultValues = true;
-            human.Add(bone);
-        }
-        // Берём локальные углы и позиции костей от Hips и ниже из эталонной T-позы BodyModelPath,
-        // чтобы стартовый присед кадра 0 в FBX не занижал сгибы колен и позвоночника при ретаргете Humanoid.
-        var skeleton = transforms.Select(t =>
-        {
-            var src = bodyBones.TryGetValue(t.name, out var bt) ? bt : t;
-            return new SkeletonBone
+            importer.globalScale = globalScale;
+            importer.useFileScale = true;
+            importer.importAnimation = true;
+            importer.importBlendShapes = false;
+            importer.materialImportMode = ModelImporterMaterialImportMode.None;
+            importer.animationCompression = ModelImporterAnimationCompression.Optimal;
+            importer.animationType = ModelImporterAnimationType.Human;
+            importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            importer.SaveAndReimport();
+
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+            var transforms = model.GetComponentsInChildren<Transform>(true);
+            var names = new System.Collections.Generic.HashSet<string>(transforms.Select(t => t.name));
+            var human = new System.Collections.Generic.List<HumanBone>();
+            foreach (var humanName in HumanTrait.BoneName)
             {
-                name = t.name,
-                position = src.localPosition,
-                rotation = src.localRotation,
-                scale = src.localScale,
-            };
-        }).ToArray();
-        var description = importer.humanDescription;
-        description.human = human.ToArray();
-        description.skeleton = skeleton;
-        importer.humanDescription = description;
-        importer.SaveAndReimport();
+                var boneName = humanName.Replace(" ", "");
+                if (!names.Contains(boneName))
+                    continue;
+                var bone = new HumanBone { boneName = boneName, humanName = humanName };
+                bone.limit.useDefaultValues = true;
+                human.Add(bone);
+            }
+            // Берём локальные углы и позиции костей от Hips и ниже из эталонной T-позы BodyModelPath,
+            // чтобы стартовый присед кадра 0 в FBX не занижал сгибы колен и позвоночника при ретаргете Humanoid.
+            var skeleton = transforms.Select(t =>
+            {
+                var src = bodyBones.TryGetValue(t.name, out var bt) ? bt : t;
+                return new SkeletonBone
+                {
+                    name = t.name,
+                    position = src.localPosition,
+                    rotation = src.localRotation,
+                    scale = src.localScale,
+                };
+            }).ToArray();
+            var description = importer.humanDescription;
+            description.human = human.ToArray();
+            description.skeleton = skeleton;
+            importer.humanDescription = description;
 
-        var clipInfos = importer.defaultClipAnimations;
-        if (clipInfos.Length == 0)
-            throw new InvalidOperationException($"{fbxPath}: в FBX не найдено анимационных клипов");
+            var clipInfos = importer.defaultClipAnimations;
+            if (clipInfos.Length == 0)
+                throw new InvalidOperationException($"{fbxPath}: в FBX не найдено анимационных клипов");
 
-        for (int i = 0; i < clipInfos.Length; i++)
-        {
-            var info = clipInfos[i];
-            info.name = clipName;
-            info.loopTime = false;
-            info.loopPose = false;
-            // Движение корня в мире ведёт CharacterController (SurvivorAcrobatics), а наклон/высота позы остаются на Hips.
-            info.lockRootRotation = true;
-            info.keepOriginalOrientation = true;
-            info.lockRootHeightY = true;
-            info.keepOriginalPositionY = true;
-            info.lockRootPositionXZ = true;
-            info.keepOriginalPositionXZ = true;
-            clipInfos[i] = info;
+            for (int i = 0; i < clipInfos.Length; i++)
+            {
+                var info = clipInfos[i];
+                info.name = clipName;
+                info.loopTime = false;
+                info.loopPose = false;
+                // Движение корня в мире ведёт CharacterController (SurvivorAcrobatics), а наклон/высота позы остаются на Hips.
+                info.lockRootRotation = true;
+                info.keepOriginalOrientation = true;
+                info.lockRootHeightY = true;
+                info.keepOriginalPositionY = true;
+                info.lockRootPositionXZ = true;
+                info.keepOriginalPositionXZ = true;
+                clipInfos[i] = info;
+            }
+            importer.clipAnimations = clipInfos;
+            importer.SaveAndReimport();
         }
-        importer.clipAnimations = clipInfos;
-        importer.SaveAndReimport();
 
         var clip = AssetDatabase.LoadAllAssetsAtPath(fbxPath).OfType<AnimationClip>()
             .FirstOrDefault(c => !c.name.StartsWith("__preview__", StringComparison.Ordinal))
@@ -172,7 +185,17 @@ public static class SetupSideFlip
         var locomotion = baseSm.states.Single(s => s.state.name == "Idle Walk Run Blend").state;
         var aimStrafe = baseSm.states.Single(s => s.state.name == "Aim Strafe").state;
         var inAir = baseSm.states.Single(s => s.state.name == "InAir").state;
+        var jumpLand = baseSm.states.FirstOrDefault(s => s.state.name == "JumpLand").state;
         var locomotionPos = baseSm.states.Single(s => s.state.name == "Idle Walk Run Blend").position;
+
+        // Разрешаем триггеру AnyState прерывать активные переходы ходьбы/посадки для плавного бленда без скачка позы.
+        foreach (var st in new[] { locomotion, aimStrafe, jumpLand })
+        {
+            if (st == null)
+                continue;
+            foreach (var tr in st.transitions)
+                tr.interruptionSource = TransitionInterruptionSource.SourceThenDestination;
+        }
 
         foreach (var spec in FlipSpecs)
         {
@@ -290,13 +313,16 @@ public static class SetupSideFlip
 
         var enter = sm.AddAnyStateTransition(state);
         enter.hasExitTime = false;
-        enter.duration = 0.05f;
-        enter.canTransitionToSelf = false;
+        enter.hasFixedDuration = true;
+        enter.duration = 0.045f;
+        // Разрешаем прерывать переход выхода (например BackFlip -> Idle) при быстрой цепочке того же сальто.
+        enter.canTransitionToSelf = true;
         enter.AddCondition(AnimatorConditionMode.If, 0f, triggerParam);
 
         var toLocomotion = state.AddTransition(locomotion);
         toLocomotion.hasExitTime = false;
         toLocomotion.duration = 0.16f;
+        toLocomotion.interruptionSource = TransitionInterruptionSource.SourceThenDestination;
         toLocomotion.AddCondition(AnimatorConditionMode.IfNot, 0f, "SideFlipping");
         toLocomotion.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
         toLocomotion.AddCondition(AnimatorConditionMode.IfNot, 0f, "Aiming");
@@ -304,6 +330,7 @@ public static class SetupSideFlip
         var toAimStrafe = state.AddTransition(aimStrafe);
         toAimStrafe.hasExitTime = false;
         toAimStrafe.duration = 0.16f;
+        toAimStrafe.interruptionSource = TransitionInterruptionSource.SourceThenDestination;
         toAimStrafe.AddCondition(AnimatorConditionMode.IfNot, 0f, "SideFlipping");
         toAimStrafe.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
         toAimStrafe.AddCondition(AnimatorConditionMode.If, 0f, "Aiming");
@@ -311,6 +338,7 @@ public static class SetupSideFlip
         var toInAir = state.AddTransition(inAir);
         toInAir.hasExitTime = false;
         toInAir.duration = 0.14f;
+        toInAir.interruptionSource = TransitionInterruptionSource.SourceThenDestination;
         toInAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "SideFlipping");
         toInAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "Grounded");
 
@@ -365,6 +393,7 @@ public static class SetupSideFlip
         acrobatics.enabled = true;
         var so = new SerializedObject(acrobatics);
         so.FindProperty("playbackSpeed").floatValue = DefaultFlipSpeed;
+        so.FindProperty("takeoffDuration").floatValue = 0.10f;
         so.FindProperty("flipDuration").floatValue = 0.64f;
         so.FindProperty("flipHeight").floatValue = 1.12f;
         so.FindProperty("flipGravity").floatValue = -23.5f;
@@ -426,22 +455,27 @@ public static class SetupSideFlip
         for (int i = 0; i < WhooshVariants; i++)
         {
             string sidePath = $"{SoundFolder}/SideFlipWhoosh_{i + 1}.wav";
-            WriteMonoWav(sidePath, SynthesizeFlipWhoosh(WhooshProfile.Compact, sideSeeds[i], i), 0.78f, log);
-            side[i] = ImportWhooshClip(sidePath);
+            side[i] = EnsureWhooshClip(sidePath, WhooshProfile.Compact, sideSeeds[i], i, 0.78f, log);
 
             string aerialPath = $"{SoundFolder}/AerialFlipWhoosh_{i + 1}.wav";
-            WriteMonoWav(aerialPath, SynthesizeFlipWhoosh(WhooshProfile.Aerial, aerialSeeds[i], i), 0.82f, log);
-            aerial[i] = ImportWhooshClip(aerialPath);
+            aerial[i] = EnsureWhooshClip(aerialPath, WhooshProfile.Aerial, aerialSeeds[i], i, 0.82f, log);
 
             string backPath = $"{SoundFolder}/BackFlipWhoosh_{i + 1}.wav";
-            WriteMonoWav(backPath, SynthesizeFlipWhoosh(WhooshProfile.Back, backSeeds[i], i), 0.80f, log);
-            back[i] = ImportWhooshClip(backPath);
+            back[i] = EnsureWhooshClip(backPath, WhooshProfile.Back, backSeeds[i], i, 0.80f, log);
 
             string frontPath = $"{SoundFolder}/FrontFlipWhoosh_{i + 1}.wav";
-            WriteMonoWav(frontPath, SynthesizeFlipWhoosh(WhooshProfile.Front, frontSeeds[i], i), 0.81f, log);
-            front[i] = ImportWhooshClip(frontPath);
+            front[i] = EnsureWhooshClip(frontPath, WhooshProfile.Front, frontSeeds[i], i, 0.81f, log);
         }
         return (side, aerial, back, front);
+    }
+
+    static AudioClip EnsureWhooshClip(string path, WhooshProfile profile, int seed, int variant, float targetPeak, StringBuilder log)
+    {
+        var existing = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+        if (existing != null)
+            return existing;
+        WriteMonoWav(path, SynthesizeFlipWhoosh(profile, seed, variant), targetPeak, log);
+        return ImportWhooshClip(path);
     }
 
     static AudioClip ImportWhooshClip(string path)
