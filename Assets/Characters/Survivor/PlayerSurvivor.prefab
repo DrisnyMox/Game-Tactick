@@ -2588,6 +2588,7 @@ MonoBehaviour:
   frontHeight: 1.28
   frontGravity: -21
   frontSpeed: 7.4
+  takeoffDuration: 0.1
   cooldown: 0.12
   jumpBufferTime: 0.2
   turnSpeed: 28

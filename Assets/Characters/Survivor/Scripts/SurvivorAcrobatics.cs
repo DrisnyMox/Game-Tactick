@@ -71,6 +71,9 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
     [Tooltip("Базовая скорость рывка вперёд в переднем сальто, м/с")]
     [SerializeField] float frontSpeed = 7.4f;
 
+    [Tooltip("Длительность приседа и толчка ногами на земле до отрыва (при 1x), с")]
+    [Range(0f, 0.20f)]
+    [SerializeField] float takeoffDuration = 0.10f;
     [Tooltip("Пауза после завершения сальто до следующего, с")]
     [SerializeField] float cooldown = 0.12f;
     [Tooltip("Буфер нажатия Space незадолго до приземления или окончания паузы, с")]
@@ -151,16 +154,23 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
 
     bool wasJumpHeld;
     float elapsed;
+    float airElapsed;
     float nextFlipAllowed;
     float jumpBufferUntil = float.NegativeInfinity;
     float normalJumpSuppressionUntil = float.NegativeInfinity;
     float currentSpeed;
+    float takeoffStartSpeed;
     float verticalVelocity;
     float facingYaw;
+    float activeTakeoff = 0.111f;
     float activeDuration = 1.07f;
+    float activeTotalDuration = 1.18f;
     float activeGravity = -9.65f;
     float activeSpeed = 5.36f;
+    float activeSpeedScale = 1f;
+    float activeBaseHeight = 1.24f;
     float activeMinAirTime = 0.21f;
+    bool hasLaunched;
     bool earlyLanded;
     float remainingVaultLift;
     Vector3 flightDir;
@@ -174,7 +184,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
 
     struct CachedTuning
     {
-        public float playbackSpeed, flipDuration, flipHeight, flipGravity, flipSpeed;
+        public float playbackSpeed, takeoffDuration, flipDuration, flipHeight, flipGravity, flipSpeed;
         public float aerialDuration, aerialHeight, aerialGravity, aerialSpeed;
         public float backDuration, backHeight, backGravity, backSpeed;
         public float frontDuration, frontHeight, frontGravity, frontSpeed;
@@ -184,6 +194,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         public static CachedTuning From(SurvivorAcrobatics a) => new()
         {
             playbackSpeed = a.playbackSpeed,
+            takeoffDuration = a.takeoffDuration,
             flipDuration = a.flipDuration,
             flipHeight = a.flipHeight,
             flipGravity = a.flipGravity,
@@ -209,6 +220,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
 
         public bool SameAs(CachedTuning other) =>
             Mathf.Approximately(playbackSpeed, other.playbackSpeed)
+            && Mathf.Approximately(takeoffDuration, other.takeoffDuration)
             && Mathf.Approximately(flipDuration, other.flipDuration)
             && Mathf.Approximately(flipHeight, other.flipHeight)
             && Mathf.Approximately(flipGravity, other.flipGravity)
@@ -252,12 +264,12 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
     /// <summary>Сторона бокового сальто: -1 влево, +1 вправо, 0 нет / переднее / заднее сальто</summary>
     public int FlipSide { get; private set; }
     /// <summary>Прогресс текущего сальто от 0 до 1</summary>
-    public float FlipProgress => IsFlipping ? Mathf.Clamp01(elapsed / activeDuration) : 0f;
-    /// <summary>Находится ли персонаж в воздушной фазе сальто (до ранней посадки на поверхность)</summary>
-    public bool IsAirborneFlip => IsFlipping && !earlyLanded;
+    public float FlipProgress => IsFlipping ? Mathf.Clamp01(elapsed / activeTotalDuration) : 0f;
+    /// <summary>Находится ли персонаж в воздушной фазе сальто (после отрыва с носков и до ранней посадки)</summary>
+    public bool IsAirborneFlip => IsFlipping && hasLaunched && !earlyLanded;
     /// <summary>Текущий вектор скорости персонажа в сальто, м/с</summary>
     public Vector3 CurrentVelocity => IsFlipping
-        ? flightDir * currentSpeed + (earlyLanded ? Vector3.zero : Vector3.up * verticalVelocity)
+        ? flightDir * currentSpeed + (!hasLaunched || earlyLanded ? Vector3.zero : Vector3.up * verticalVelocity)
         : Vector3.zero;
 
     /// <summary>Принадлежит ли состояние контроллера одному из состояний переднего сальто</summary>
@@ -278,9 +290,9 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
     {
         get
         {
-            if (!IsFlipping || IsBackFlip || IsFrontFlip)
+            if (!IsFlipping || IsBackFlip || IsFrontFlip || !hasLaunched)
                 return 0f;
-            float t = FlipProgress;
+            float t = activeDuration > 0.001f ? Mathf.Clamp01(airElapsed / activeDuration) : FlipProgress;
             float curve = t * t * (3f - 2f * t);
             return -FlipSide * 360f * curve;
         }
@@ -291,9 +303,9 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
     {
         get
         {
-            if (!IsFlipping || (!IsBackFlip && !IsFrontFlip))
+            if (!IsFlipping || (!IsBackFlip && !IsFrontFlip) || !hasLaunched)
                 return 0f;
-            float t = FlipProgress;
+            float t = activeDuration > 0.001f ? Mathf.Clamp01(airElapsed / activeDuration) : FlipProgress;
             float curve = t * t * (3f - 2f * t);
             return (IsFrontFlip ? 360f : -360f) * curve;
         }
@@ -490,10 +502,17 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
             _ => (aerialDuration, aerialHeight, aerialGravity, aerialSpeed, side < 0 ? AerialFlipLeftId : AerialFlipRightId),
         };
 
+        Vector3 preVel = controller.velocity;
+        preVel.y = 0f;
+
         activeDuration = baseDuration / speedMult;
+        activeTakeoff = Mathf.Clamp(takeoffDuration, 0f, baseDuration * 0.25f) / speedMult;
+        activeTotalDuration = activeTakeoff + activeDuration;
         activeGravity = baseGravity * (speedMult * speedMult);
         activeSpeed = baseSpeed * speedMult;
+        activeBaseHeight = baseHeight;
         activeMinAirTime = minAirTime / speedMult;
+        airElapsed = 0f;
         earlyLanded = false;
         remainingVaultLift = MaxLedgeVaultBudget;
 
@@ -508,10 +527,23 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
             ? (camHeading * Vector3.forward)
             : (camHeading * Vector3.right * FlipSide).normalized;
 
-        float speedScale = Mathf.Clamp(shooter.MoveSpeedScaleForAcrobatics, 0.85f, 1.25f);
-        float jumpGear = Mathf.Clamp(health.Bonuses.JumpHeightScale, 1f, 2f);
-        currentSpeed = activeSpeed * speedScale * 1.12f;
-        verticalVelocity = Mathf.Sqrt(baseHeight * jumpGear * -2f * activeGravity);
+        activeSpeedScale = Mathf.Clamp(shooter.MoveSpeedScaleForAcrobatics, 0.85f, 1.25f);
+        float peakSpeed = activeSpeed * activeSpeedScale * 1.12f;
+        hasLaunched = activeTakeoff <= 0.001f;
+        if (hasLaunched)
+        {
+            currentSpeed = peakSpeed;
+            float jumpGear = Mathf.Clamp(health.Bonuses.JumpHeightScale, 1f, 2f);
+            verticalVelocity = Mathf.Sqrt(activeBaseHeight * jumpGear * -2f * activeGravity);
+            Noise.Make(transform.position, noiseRadius, health);
+        }
+        else
+        {
+            // Стартуем на земле с естественного разбега и подседания; вертикальный импульс пойдёт точно при toe-off.
+            takeoffStartSpeed = Mathf.Clamp(Vector3.Dot(preVel, flightDir), 0f, peakSpeed);
+            currentSpeed = takeoffStartSpeed;
+            verticalVelocity = -2f;
+        }
 
         bool mirrorLegs = false;
         if ((kind == FlipKind.Back || IsFrontFlip) && legSwapChance > 0f)
@@ -534,15 +566,17 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         animator.ResetTrigger(FrontFlipLayoutId);
         animator.ResetTrigger(FrontFlipScissorId);
         animator.ResetTrigger(FrontFlipTwistId);
-        // Прямой вход в состояние на 0-м кадре не ждёт окончания активного бленда (Aim Strafe / JumpLand),
-        // чтобы дуга прыжка и анимация переворота всегда шли синхронно даже при просадках FPS.
+        // Мягкий ~45 мс кроссфейд прямо в наземный присед; при активном переходе запускаем триггер через AnyState,
+        // чтобы не допускать жёсткого однокадрового скачка позы.
+        float crossFadeTime = hasLaunched
+            ? 0.045f / speedMult
+            : Mathf.Clamp(activeTakeoff * 0.48f, 0.03f, 0.055f);
         if (animator.IsInTransition(0))
-            animator.Play(flipId, 0, 0f);
+            animator.SetTrigger(flipId);
         else
-            animator.CrossFadeInFixedTime(flipId, 0.06f, 0, 0f);
+            animator.CrossFadeInFixedTime(flipId, crossFadeTime, 0, 0f);
 
         PlayFlipWhoosh(kind, speedMult);
-        Noise.Make(transform.position, noiseRadius, health);
         StepFlip(Time.deltaTime);
     }
 
@@ -616,8 +650,56 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
             return;
         }
 
+        if (!hasLaunched)
+        {
+            StepTakeoff(step);
+            return;
+        }
+
+        StepAirborne(step, advanceElapsed: true);
+    }
+
+    void StepTakeoff(float step)
+    {
         elapsed += step;
-        float t = Mathf.Clamp01(elapsed / activeDuration);
+        float takeoffT = activeTakeoff > 0.001f ? Mathf.Clamp01(elapsed / activeTakeoff) : 1f;
+        float ease = takeoffT * takeoffT;
+        float targetSpeed = activeSpeed * activeSpeedScale * Mathf.Lerp(0.68f, 1.08f, ease);
+        currentSpeed = Mathf.Max(
+            Mathf.Lerp(currentSpeed, targetSpeed, 1f - Mathf.Exp(-18f * step)),
+            takeoffStartSpeed * (1f - 0.2f * takeoffT));
+        controller.Move(flightDir * (currentSpeed * step) + Vector3.up * (-3.5f * step));
+        variation.lastProgress = FlipProgress;
+
+        // Если игрок шагнул за край уступа ещё во время отталкивания, сразу запускаем полёт.
+        bool steppedOffEdge = !controller.isGrounded
+            && !Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, 0.34f, thirdPerson.GroundLayers, QueryTriggerInteraction.Ignore);
+        if (elapsed < activeTakeoff && !steppedOffEdge)
+            return;
+
+        float overshoot = steppedOffEdge ? 0f : Mathf.Min(elapsed - activeTakeoff, step);
+        TriggerTakeoffLaunch(overshoot);
+    }
+
+    void TriggerTakeoffLaunch(float overshoot)
+    {
+        hasLaunched = true;
+        airElapsed = 0f;
+        float jumpGear = Mathf.Clamp(health.Bonuses.JumpHeightScale, 1f, 2f);
+        currentSpeed = activeSpeed * activeSpeedScale * 1.12f;
+        verticalVelocity = Mathf.Sqrt(activeBaseHeight * jumpGear * -2f * activeGravity);
+        Noise.Make(transform.position, noiseRadius, health);
+        if (overshoot > 0.0001f)
+            StepAirborne(overshoot, advanceElapsed: false);
+    }
+
+    void StepAirborne(float step, bool advanceElapsed)
+    {
+        if (advanceElapsed)
+            elapsed += step;
+        airElapsed += step;
+
+        float t = Mathf.Clamp01(airElapsed / activeDuration);
 
         float speedScale = Mathf.Clamp(shooter.MoveSpeedScaleForAcrobatics, 0.85f, 1.25f);
         float targetSpeed = activeSpeed * speedScale * Mathf.Lerp(1.12f, 0.72f, t);
@@ -632,7 +714,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
 
         // В группировке/перевороте корпус и ноги проходят выше низа капсулы: если упёрлись в стену/уступ
         // (в том числе под косым углом и на тонкой воксельной стене), мягко переносим капсулу через край.
-        if ((flags & CollisionFlags.Sides) != 0 && elapsed >= activeMinAirTime * 0.25f && t < EarlyLandingMinProgress)
+        if ((flags & CollisionFlags.Sides) != 0 && airElapsed >= activeMinAirTime * 0.25f && t < EarlyLandingMinProgress)
         {
             float movedSq = (new Vector3(transform.position.x - beforeMove.x, 0f, transform.position.z - beforeMove.z)).sqrMagnitude;
             float minExpected = currentSpeed * step * 0.94f;
@@ -640,9 +722,9 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
                 TryStepOntoLedge(step);
         }
 
-        t = Mathf.Clamp01(elapsed / activeDuration);
-        variation.lastProgress = t;
-        bool landed = elapsed >= activeMinAirTime && verticalVelocity <= 0f && controller.isGrounded;
+        t = Mathf.Clamp01(airElapsed / activeDuration);
+        variation.lastProgress = FlipProgress;
+        bool landed = airElapsed >= activeMinAirTime && verticalVelocity <= 0f && controller.isGrounded;
         if (landed)
         {
             // При ранней посадке на широкую возвышенность докручиваем в присед; на узкой кромке/тонком парапете
@@ -663,7 +745,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
             }
             FinishFlip(-2f, Mathf.Min(currentSpeed, thirdPerson.MoveSpeed));
         }
-        else if (elapsed >= activeDuration)
+        else if (airElapsed >= activeDuration)
         {
             FinishFlip(verticalVelocity, currentSpeed * 0.6f);
         }
@@ -685,15 +767,16 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
     void StepEarlyLandingCatchup(float step)
     {
         elapsed += step * CatchupSpeedBoost;
-        float t = Mathf.Clamp01(elapsed / activeDuration);
-        variation.lastProgress = t;
+        airElapsed += step * CatchupSpeedBoost;
+        float t = Mathf.Clamp01(airElapsed / activeDuration);
+        variation.lastProgress = FlipProgress;
 
         float brakeTarget = input.move.sqrMagnitude > 0.04f ? thirdPerson.MoveSpeed * 0.65f : 0f;
         currentSpeed = Mathf.Lerp(currentSpeed, brakeTarget, 1f - Mathf.Exp(-20f * step));
         verticalVelocity = controller.isGrounded ? -2f : verticalVelocity + activeGravity * step;
         controller.Move(flightDir * (currentSpeed * step) + Vector3.up * (verticalVelocity * step));
 
-        if (t >= EarlyLandingMinProgress || elapsed >= activeDuration)
+        if (t >= EarlyLandingMinProgress || airElapsed >= activeDuration)
         {
             bool grounded = controller.isGrounded;
             float exitSpeed = grounded ? Mathf.Min(currentSpeed, thirdPerson.MoveSpeed) : currentSpeed * 0.6f;
@@ -761,8 +844,8 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         else if (variation.blend > 0f)
         {
             variation.blend = Mathf.MoveTowards(variation.blend, 0f, Time.deltaTime * 10f);
-            if (activeDuration > 0f)
-                variation.lastProgress = Mathf.Clamp01(variation.lastProgress + Time.deltaTime / activeDuration);
+            if (activeTotalDuration > 0f)
+                variation.lastProgress = Mathf.Clamp01(variation.lastProgress + Time.deltaTime / activeTotalDuration);
         }
 
         float amount = animNoiseAmount * variation.blend;
@@ -825,9 +908,10 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
 
     void ApplyFlipAnimationNoise(float t, float amount)
     {
-        // Огибающая плавно поднимается сразу после толчка отрыва и затухает к 0 перед касанием земли (t ~ 0.84),
-        // чтобы опора носков на старте и приземлении оставалась точной, без провала в пол и рывка на выходе.
-        float env = SmoothStep01(0.03f, 0.14f, t) * (1f - SmoothStep01(0.68f, 0.88f, t)) * amount;
+        // Огибающая плавно поднимается сразу после отрыва носков от пола (toe-off) и затухает к 0 перед касанием земли,
+        // чтобы наземная опора на толчке и приземлении оставалась точной, без провала стоп в пол.
+        float takeoffNorm = activeTotalDuration > 0f ? activeTakeoff / activeTotalDuration : 0f;
+        float env = SmoothStep01(takeoffNorm + 0.015f, takeoffNorm + 0.14f, t) * (1f - SmoothStep01(0.70f, 0.88f, t)) * amount;
         if (env <= 0.001f)
             return;
 
@@ -955,6 +1039,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         IsFrontFlip = false;
         IsTwistingFlip = false;
         FrontFlipVariantIndex = -1;
+        hasLaunched = false;
         earlyLanded = false;
         FlipSide = 0;
         nextFlipAllowed = Time.time + cooldown;
@@ -971,6 +1056,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         IsFrontFlip = false;
         IsTwistingFlip = false;
         FrontFlipVariantIndex = -1;
+        hasLaunched = false;
         earlyLanded = false;
         FlipSide = 0;
         variation.blend = 0f;
@@ -1045,7 +1131,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
     void CopyTuningFrom(SurvivorAcrobatics src) =>
         ApplyChangedAssetTuning(src, new CachedTuning
         {
-            playbackSpeed = float.NaN, flipDuration = float.NaN, flipHeight = float.NaN, flipGravity = float.NaN,
+            playbackSpeed = float.NaN, takeoffDuration = float.NaN, flipDuration = float.NaN, flipHeight = float.NaN, flipGravity = float.NaN,
             flipSpeed = float.NaN, aerialDuration = float.NaN, aerialHeight = float.NaN, aerialGravity = float.NaN,
             aerialSpeed = float.NaN, backDuration = float.NaN, backHeight = float.NaN, backGravity = float.NaN,
             backSpeed = float.NaN, frontDuration = float.NaN, frontHeight = float.NaN, frontGravity = float.NaN,
@@ -1056,6 +1142,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
     void ApplyChangedAssetTuning(SurvivorAcrobatics src, CachedTuning prev)
     {
         if (!Mathf.Approximately(src.playbackSpeed, prev.playbackSpeed)) playbackSpeed = src.playbackSpeed;
+        if (!Mathf.Approximately(src.takeoffDuration, prev.takeoffDuration)) takeoffDuration = src.takeoffDuration;
         if (!Mathf.Approximately(src.flipDuration, prev.flipDuration)) flipDuration = src.flipDuration;
         if (!Mathf.Approximately(src.flipHeight, prev.flipHeight)) flipHeight = src.flipHeight;
         if (!Mathf.Approximately(src.flipGravity, prev.flipGravity)) flipGravity = src.flipGravity;
