@@ -46,14 +46,16 @@ public partial class EquipmentScreen : MonoBehaviour
     readonly GearPiece[] equipped = new GearPiece[Gear.SlotCount];
     readonly GearPiece[] firstAvailable = new GearPiece[Gear.SlotCount];
     readonly int[] owned = new int[Gear.SlotCount];
-    // Отдельно для каждого слота. Пустой слот до замены тоже можно вернуть.
+    // Для каждого слота запоминаем последнюю снятую или заменённую вещь.
     readonly (GearPiece piece, int ammo)?[] undoBySlot = new (GearPiece, int)?[Gear.SlotCount];
     bool isOpen;
     int openedFrame;
     Action afterClose;
     GearSlot slot = GearSlot.Chest;
     GearPiece selected;
-    bool CanUndo => undoBySlot[(int)slot].HasValue;
+    // Одна карточка может представлять несколько одинаковых экземпляров.
+    bool ShowUndo => selected != null && undoBySlot[(int)slot] is { } previous
+        && CompareVariants(selected, previous.piece) != 0;
     bool CanChangeGear => isOpen && OwnGearPage && !DialogOpen;
     Vector2 windowPosition;
 
@@ -211,6 +213,12 @@ public partial class EquipmentScreen : MonoBehaviour
         ChangeEquipment(change.piece, undo: true);
     }
 
+    void EquipSelected()
+    {
+        if (selected is { worn: false })
+            SelectCard(selected);
+    }
+
     void TakeOff()
     {
         if (!CanChangeGear || selected == null || selected != equipped[(int)slot])
@@ -223,24 +231,28 @@ public partial class EquipmentScreen : MonoBehaviour
         int index = (int)slot;
         var old = equipped[index];
         var focused = EventSystem.current.currentSelectedGameObject;
-        bool fromAction = focused == undoButton.gameObject || focused == takeOffButton.gameObject;
+        bool fromAction = focused == undoButton.gameObject || focused == ItemAction.gameObject;
         bool weapon = slot == GearSlot.Weapon;
         var shooter = weapon ? player.GetComponent<SurvivorShooter>() : null;
         int rounds = weapon ? shooter.Ammo : 0;
+        // «Надеть» на карточке прежней вещи возвращает тот же экземпляр и его магазин.
+        var requested = next;
+        if (next != null && undoBySlot[index] is { } previous && CompareVariants(next, previous.piece) == 0)
+            next = previous.piece;
         // Обе операции Profile уже сохраняют изменение. Отдельного подтверждения нет.
         if (next == null)
             Profile.TakeOff(slot);
         else
             Profile.Wear(next);
         Gear.Dress(worn, Profile.Worn(), changeWeapon: weapon);
-        if (undo && weapon)
-            shooter.SetLoaded(undoBySlot[index].Value.ammo);
+        if (weapon && undoBySlot[index] is { } saved && next == saved.piece)
+            shooter.SetLoaded(saved.ammo);
         undoBySlot[index] = undo || old == null ? null : (old, rounds);
 
         selected = next ?? old;
         hoveredCard = null;
         // После смены слота отменяемая копия может уже не представлять свою группу дубликатов.
-        RefreshLoadout(reuseVariants: !undo);
+        RefreshLoadout(reuseVariants: !undo && next == requested);
         if (fromAction)
             EventSystem.current.SetSelectedGameObject(listEntry.gameObject);
     }

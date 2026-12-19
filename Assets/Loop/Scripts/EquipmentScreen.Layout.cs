@@ -24,9 +24,10 @@ public partial class EquipmentScreen
     const float ActionHeight = 68f;
     const float ActionInset = 16f;
     Vector2 layoutSize;
-    Text title, slotCount, slotTitle, sortCaption, riskHint, hint, equipHint;
+    Text title, slotCount, slotTitle, sortCaption, riskHint, hint;
     RectTransform column, listBar, loadoutBar, itemSummary, comparisonRect, glow, radar;
-    Button bonusButton, sortButton, detailsButton, riskButton;
+    Button bonusButton, sortButton, detailsButton, riskButton, equipButton;
+    Button ItemAction => selected?.worn == true ? takeOffButton : equipButton;
     EquipmentGlyph zoomGlyph, riskGlyph;
     Image detailQualityFrame;
     Selectable listEntry;
@@ -146,10 +147,9 @@ public partial class EquipmentScreen
         BuildComparison(comparisonRect);
         detailsButton = MakeButton("Details button", info, "Подробнее", ShowDetails);
         AddLeadingGlyph(detailsButton, EquipmentGlyph.Kind.Info, Aqua);
-        equipHint = LabelUI("Equip hint", info, "Нажми на карточку, чтобы надеть", 22, Aqua);
-        equipHint.alignment = TextAnchor.MiddleCenter;
+        equipButton = MakeButton("Equip button", info, "Надеть", EquipSelected, 26, true);
         StyleButton(takeOffButton, "Снять", 26);
-        StyleButton(undoButton, "Вернуть прежнее", 24, true);
+        StyleButton(undoButton, "Вернуть прежнее", 24);
     }
 
     void LayoutWindow()
@@ -232,7 +232,7 @@ public partial class EquipmentScreen
         riskGlyph.color = riskSummary.color = risk == 0 || free ? Good : Amber;
         riskGlyph.Symbol = risk == 0 || free ? EquipmentGlyph.Kind.Check : EquipmentGlyph.Kind.Warning;
         string noun = risk == 1 ? "вещь" : risk <= 4 ? "вещи" : "вещей";
-        riskHint.text = free ? "Своё остаётся на базе" : risk == 0 ? "Все вещи сохранятся"
+        riskHint.text = free ? "Своё остаётся на базе" : risk == 0 ? "Снаряжение не потеряешь"
             : SavePercent(compare: false) == 0 ? $"Потеряешь {risk} {noun}" : $"Можешь потерять {risk} {noun}";
     }
 
@@ -257,24 +257,22 @@ public partial class EquipmentScreen
     void LayoutActions()
     {
         takeOffButton.gameObject.SetActive(selected.worn);
-        equipHint.gameObject.SetActive(!selected.worn);
-        undoButton.gameObject.SetActive(CanUndo);
+        equipButton.gameObject.SetActive(!selected.worn);
+        bool showUndo = ShowUndo;
+        undoButton.gameObject.SetActive(showUndo);
         var info = (RectTransform)details.transform;
         float textWidth = itemSummary.offsetMax.x - ActionInset * 2;
         float y = info.rect.height - ActionHeight - ActionInset;
         PlaceUI((RectTransform)detailsButton.transform, ActionInset, y, textWidth, ActionHeight);
         float x = textWidth + ActionInset * 2;
         float space = info.rect.width - x - ActionInset;
-        if (CanUndo)
+        if (showUndo)
         {
             float undoWidth = Mathf.Min(320f, space * 0.52f);
             PlaceUI((RectTransform)undoButton.transform, x + space - undoWidth, y, undoWidth, ActionHeight);
             space -= undoWidth + 12f;
         }
-        if (!selected.worn)
-            PlaceUI(equipHint.rectTransform, x, y, space, ActionHeight);
-        else
-            PlaceUI((RectTransform)takeOffButton.transform, x, y, space, ActionHeight);
+        PlaceUI((RectTransform)ItemAction.transform, x, y, space, ActionHeight);
     }
 
     void RefreshZoom()
@@ -286,8 +284,8 @@ public partial class EquipmentScreen
     {
         listEntry = entry;
         var activeSlot = slots[(int)slot].Button;
-        bool removable = takeOffButton.gameObject.activeSelf;
-        var undo = CanUndo ? undoButton : null;
+        var action = ItemAction;
+        var undo = ShowUndo ? undoButton : null;
         var top = ComparisonBar.gameObject.activeSelf ? ComparisonBar : entry;
         static void Link(Selectable from, Selectable left, Selectable right, Selectable up, Selectable down)
         {
@@ -297,9 +295,9 @@ public partial class EquipmentScreen
                 selectOnUp = up, selectOnDown = down
             };
         }
-        Link(detailsButton, fullBodyButton, removable ? takeOffButton : undo, top, null);
-        Link(takeOffButton, detailsButton, undo, top, null);
-        Link(undoButton, removable ? takeOffButton : detailsButton, null, top, null);
+        Link(detailsButton, fullBodyButton, action, top, null);
+        Link(action, detailsButton, undo, top, null);
+        Link(undoButton, action, null, top, null);
         Link(ComparisonBar, entry, detailsButton, null, null);
         Link(sortButton, activeSlot, null, IsPreparing ? freeTab : bonusButton, entry);
         Link(riskButton, null, fullBodyButton, slots[^1].Button, null);
@@ -363,10 +361,11 @@ public partial class EquipmentScreen
         text.resizeTextMaxSize = size;
     }
 
-    Button MakeButton(string name, RectTransform parent, string caption, UnityEngine.Events.UnityAction action)
+    Button MakeButton(string name, RectTransform parent, string caption, UnityEngine.Events.UnityAction action,
+        int size = 23, bool primary = false)
     {
-        var button = PrepButton(name, parent, TopLeft, Vector2.zero, Vector2.zero, caption, action);
-        StyleButton(button, caption, 23);
+        var button = PrepButton(name, parent, TopLeft, Vector2.zero, Vector2.zero, caption, action, primary);
+        StyleButton(button, caption, size, primary);
         return button;
     }
 

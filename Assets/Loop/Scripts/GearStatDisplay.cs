@@ -1,6 +1,8 @@
 /// <summary>Единый порядок важных свойств для строки вещи, сравнения и сводки.</summary>
 internal static class GearStatDisplay
 {
+    public const string CannotLose = "Нельзя потерять";
+
     public static readonly GearBuffKind[] Order =
     {
         GearBuffKind.MaxHealth, GearBuffKind.Armor, GearBuffKind.BulletResistance, GearBuffKind.BlastResistance,

@@ -89,7 +89,7 @@ public partial class EquipmentScreen
         notice.color = safe ? Good : Amber;
         if (safe)
         {
-            notice.text = "Всегда сохраняется";
+            notice.text = GearStatDisplay.CannotLose;
             return;
         }
         int chance = SavePercent(compare: !selected.worn);
@@ -348,7 +348,7 @@ public partial class EquipmentScreen
         int chance = SavePercent(compare: false);
         string text = chance == 0 ? "Ты потеряешь вещи из списка."
             : $"Шанс потери — {100 - chance}% для каждой вещи из списка. Потеря одной вещи не влияет на остальные.";
-        Paragraph(text + "\nСерые вещи базового набора сохранятся.");
+        Paragraph(text + "\nСерые вещи базового набора нельзя потерять.");
         foreach (var piece in equipped)
             if (piece != null && !Gear.IsFree(piece))
                 AddStat(dialogTable, Gear.SlotName(Gear.Slot(piece.kind)), Gear.Name(piece.kind));

@@ -87,7 +87,7 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
     static string Summary(GearPiece piece)
     {
         if (piece.buffs is not { Length: > 0 } buffs)
-            return Gear.IsFree(piece) ? "Всегда сохраняется" : "Без дополнительных свойств";
+            return Gear.IsFree(piece) ? GearStatDisplay.CannotLose : "Без дополнительных свойств";
 
         string first = null;
         foreach (var kind in GearStatDisplay.Order)

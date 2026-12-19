@@ -89,7 +89,7 @@ public static class ProbeEquipment
                 Compare(screen, GearKind.NomadChest, GearQuality.Green);
                 break;
             case "wear_tunic":
-                Equip(screen, GearKind.NomadChest, GearQuality.Green);
+                Equip(screen, GearKind.NomadChest, GearQuality.Green, useButton: true);
                 break;
             case "feet":
                 Call(screen, "SelectSlot", GearSlot.Feet);
@@ -138,17 +138,30 @@ public static class ProbeEquipment
             "Сравнение изменило комплект");
     }
 
-    static void Equip(EquipmentScreen screen, GearKind kind, GearQuality quality)
+    static void Equip(EquipmentScreen screen, GearKind kind, GearQuality quality, bool useButton = false)
     {
         var piece = Find(kind, quality);
-        Call(screen, "SelectCard", piece);
+        var button = (UnityEngine.UI.Button)typeof(EquipmentScreen).GetField("equipButton", Private).GetValue(screen);
+        var undo = (UnityEngine.UI.Button)typeof(EquipmentScreen).GetField("undoButton", Private).GetValue(screen);
+        if (useButton)
+        {
+            Call(screen, "InspectCard", piece);
+            Debug.Assert(button.isActiveAndEnabled && button.IsInteractable(), "Кнопка «Надеть» недоступна");
+            button.onClick.Invoke();
+            Debug.Assert(!button.gameObject.activeInHierarchy, "После надевания кнопка «Надеть» осталась видна");
+        }
+        else
+            Call(screen, "SelectCard", piece);
         Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == piece, "Вещь не надета после одного клика");
         AssertSaved(piece, true);
         Call(screen, "SelectCard", piece);
         Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == null, "Повторный клик не освободил слот");
         AssertSaved(piece, false);
-        Call(screen, "UndoWear");
-        Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == piece, "Отмена снятия не вернула вещь");
+        Debug.Assert(button.isActiveAndEnabled && !undo.gameObject.activeInHierarchy,
+            "Для снятой вещи должна остаться только одна команда надевания");
+        Debug.Assert(button.navigation.selectOnRight == null, "Фокус ведёт к скрытой кнопке");
+        button.onClick.Invoke();
+        Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == piece, "Кнопка «Надеть» не вернула снятую вещь");
         AssertSaved(piece, true);
     }
 
