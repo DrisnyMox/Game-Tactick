@@ -24,6 +24,7 @@ public class GrenadeThrower : MonoBehaviour
 
     CharacterHealth health;
     SurvivorShooter shooter;
+    SurvivorMedkit medkit;
     Collider[] ownColliders;
     Transform cam;
     float nextThrow;
@@ -43,6 +44,7 @@ public class GrenadeThrower : MonoBehaviour
     {
         health = GetComponent<CharacterHealth>();
         shooter = GetComponent<SurvivorShooter>();
+        medkit = GetComponent<SurvivorMedkit>();
         ownColliders = GetComponentsInChildren<Collider>(true);
     }
 
@@ -84,6 +86,8 @@ public class GrenadeThrower : MonoBehaviour
 
     void Throw(Vector3 velocity)
     {
+        if (medkit != null && medkit.IsUsing)
+            medkit.Cancel(playSound: !medkit.DoseApplied);
         nextThrow = Time.time + cooldown;
         if (Supply != null)
             Supply.Remove(ItemId.Grenade, 1);

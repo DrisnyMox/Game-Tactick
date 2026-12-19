@@ -70,6 +70,7 @@ public partial class RaidDirector : MonoBehaviour
     VoxelArena arena;
     Backpack playerBackpack;
     SurvivorShooter playerShooter;
+    SurvivorMedkit playerMedkit;
     StarterAssets.StarterAssetsInputs playerInput;
     StarterAssets.ThirdPersonController playerThirdPerson;
     CharacterController playerController;
@@ -106,6 +107,10 @@ public partial class RaidDirector : MonoBehaviour
 
     /// <summary>Места добычи рейдеров на этой карте</summary>
     public RaidGatherSpots GatherSpots { get; private set; }
+    /// <summary>Идёт активная фаза вылазки</summary>
+    public bool IsPlaying => state == State.Playing;
+    /// <summary>Открыто окно рюкзака и лута</summary>
+    public bool InventoryOpen => lootView != null && lootView.InventoryOpen;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -145,6 +150,7 @@ public partial class RaidDirector : MonoBehaviour
     {
         playerBackpack = player.GetComponent<Backpack>();
         playerShooter = player.GetComponent<SurvivorShooter>();
+        playerMedkit = player.GetComponent<SurvivorMedkit>();
         playerInput = player.GetComponent<StarterAssets.StarterAssetsInputs>();
         playerThirdPerson = player.GetComponent<StarterAssets.ThirdPersonController>();
         playerController = player.GetComponent<CharacterController>();
@@ -168,12 +174,17 @@ public partial class RaidDirector : MonoBehaviour
             playerShooter.MagazineScale = bigMagazineScale;
         playerShooter.Reserve = playerBackpack;
         player.GetComponent<GrenadeThrower>().Supply = playerBackpack;
+        if (playerMedkit != null)
+            playerMedkit.Supply = playerBackpack;
 
         foreach (var character in CharacterHealth.All)
         {
             if (character == player)
                 continue;
-            character.GetComponent<GrenadeThrower>().Supply = character.GetComponent<Backpack>();
+            var raiderBackpack = character.GetComponent<Backpack>();
+            character.GetComponent<GrenadeThrower>().Supply = raiderBackpack;
+            if (character.TryGetComponent<SurvivorMedkit>(out var raiderMedkit))
+                raiderMedkit.Supply = raiderBackpack;
             if (!character.GetComponent<ShooterBot>().Raider)
                 Debug.LogError($"[Raid] {character.name}: ShooterBot не в режиме рейдера. Запусти Tools/Unity/SetupRaid.cs.", character);
             // Каждый рейдер сам за себя: своя команда, стреляет и в игрока, и в других рейдеров, слышит их шум
@@ -562,8 +573,6 @@ public partial class RaidDirector : MonoBehaviour
 
         var keyboard = Keyboard.current;
         UpdateBackpackInput(keyboard, Gamepad.current);
-        if (state == State.Playing && !LoopGui.ModalOpen && !SettingsMenu.IsOpen && keyboard?.hKey.wasPressedThisFrame == true)
-            playerBackpack.UseMedkit();
         // Отладка: P кладёт патроны и гранаты в рюкзак. Только в редакторе и в development-сборке
         if (Debug.isDebugBuild && state == State.Playing && !LoopGui.ModalOpen && !SettingsMenu.IsOpen && keyboard?.pKey.wasPressedThisFrame == true)
         {

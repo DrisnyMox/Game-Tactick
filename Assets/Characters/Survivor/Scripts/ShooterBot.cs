@@ -84,6 +84,7 @@ public class ShooterBot : MonoBehaviour
 
     SurvivorShooter shooter;
     GrenadeThrower thrower;
+    SurvivorMedkit medkit;
     StarterAssetsInputs input;
     CharacterController controller;
     CharacterHealth self;
@@ -165,6 +166,7 @@ public class ShooterBot : MonoBehaviour
     {
         shooter = GetComponent<SurvivorShooter>();
         thrower = GetComponent<GrenadeThrower>();
+        medkit = GetComponent<SurvivorMedkit>();
         input = GetComponent<StarterAssetsInputs>();
         controller = GetComponent<CharacterController>();
         self = GetComponent<CharacterHealth>();
@@ -234,17 +236,34 @@ public class ShooterBot : MonoBehaviour
         float t = Time.time * 1.3f + noiseSeed;
         var offset = new Vector3(Mathf.PerlinNoise(t, 0f) - 0.5f, Mathf.PerlinNoise(0f, t) - 0.5f, Mathf.PerlinNoise(t, t) - 0.5f) * (2f * wobble);
         shooter.AimTarget = (sees ? chest : lastSeenPosition + Vector3.up * 1.3f) + offset;
-        shooter.AimInput = Time.time - lastSeenTime <= aimMemory;
 
-        // Огонь очередями
-        bool canFire = sees && distance <= shooter.Weapon.BotFireDistance && Time.time >= nextBurst;
-        if (canFire && Time.time >= burstEnd && burstEnd < nextBurst)
-            burstEnd = Time.time + Random.Range(burstTime.x, burstTime.y);
-        bool firing = canFire && Time.time < burstEnd;
-        if (!firing && burstEnd >= nextBurst && Time.time >= burstEnd)
-            nextBurst = Time.time + Random.Range(burstPause.x, burstPause.y);
-        shooter.FireInput = firing;
-        TryGrenade(sees);
+        bool healing = medkit != null && medkit.IsUsing;
+        if (healing && sees && Time.time - self.LastHitTime < 0.35f)
+        {
+            medkit.Cancel(true);
+            healing = false;
+        }
+
+        if (healing)
+        {
+            shooter.AimInput = false;
+            shooter.FireInput = false;
+            burstEnd = 0f;
+        }
+        else
+        {
+            shooter.AimInput = Time.time - lastSeenTime <= aimMemory;
+
+            // Огонь очередями
+            bool canFire = sees && distance <= shooter.Weapon.BotFireDistance && Time.time >= nextBurst;
+            if (canFire && Time.time >= burstEnd && burstEnd < nextBurst)
+                burstEnd = Time.time + Random.Range(burstTime.x, burstTime.y);
+            bool firing = canFire && Time.time < burstEnd;
+            if (!firing && burstEnd >= nextBurst && Time.time >= burstEnd)
+                nextBurst = Time.time + Random.Range(burstPause.x, burstPause.y);
+            shooter.FireInput = firing;
+            TryGrenade(sees);
+        }
 
         // Движение
         Vector3 move;
