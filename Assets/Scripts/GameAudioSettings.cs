@@ -104,6 +104,17 @@ public class GameAudioSettings : ScriptableObject
     [Min(1f)] [SerializeField] float flipWhooshMinDistance = 4f;
     [Min(5f)] [SerializeField] float flipWhooshMaxDistance = 28f;
 
+    [Header("Аптечка")]
+    [Tooltip("Громкость звуков аптечки игрока (открытие, впрыск, завершение)")]
+    [Range(0f, 1.3f)] [SerializeField] float medkitVolume = 0.72f;
+    [Tooltip("Громкость звуков аптечки у ботов/рейдеров")]
+    [Range(0f, 1.3f)] [SerializeField] float botMedkitVolume = 0.62f;
+    [Tooltip("Случайное отклонение высоты тона (±) для естественности")]
+    [Range(0f, 0.15f)] [SerializeField] float medkitPitchVariation = 0.035f;
+    [Range(0f, 1f)] [SerializeField] float playerMedkitSpatialBlend = 0.65f;
+    [Min(1f)] [SerializeField] float medkitMinDistance = 3f;
+    [Min(5f)] [SerializeField] float medkitMaxDistance = 24f;
+
     public float BlockImpactVolume => blockImpactVolume;
     public float BodyImpactVolume => bodyImpactVolume;
     public float BotImpactVolume => botImpactVolume;
@@ -258,5 +269,20 @@ public class GameAudioSettings : ScriptableObject
 
         float upperDelay = Mathf.Max(minImpactDelay, maxImpactDelay);
         return Mathf.Clamp(minImpactDelay * 0.8f + distance / SpeedOfSound, minImpactDelay, upperDelay);
+    }
+
+    /// <summary>Настраивает 3D-параметры, высоту и громкость для звуков использования аптечки.</summary>
+    internal void ConfigureMedkitSource(AudioSource source, bool playerCharacter, float stageScale = 1f, bool forceUiAccent = false)
+    {
+        source.spatialBlend = forceUiAccent ? 0f : (playerCharacter ? playerMedkitSpatialBlend : 1f);
+        source.spread = playerCharacter ? 28f : 0f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.maxDistance = medkitMaxDistance;
+        source.minDistance = medkitMinDistance;
+        source.priority = playerCharacter ? 56 : 144;
+        source.pitch = 1f + Random.Range(-medkitPitchVariation, medkitPitchVariation);
+        float baseVol = playerCharacter ? medkitVolume : botMedkitVolume;
+        source.volume = Mathf.Clamp01(baseVol * stageScale);
     }
 }

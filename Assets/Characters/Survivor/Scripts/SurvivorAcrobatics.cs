@@ -473,6 +473,8 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
 #if UNITY_EDITOR
         SyncFromChangedPrefabAsset();
 #endif
+        if (TryGetComponent<SurvivorMedkit>(out var medkit) && medkit.IsUsing)
+            medkit.Cancel(playSound: !medkit.DoseApplied);
         float speedMult = CurrentSpeedScale;
         IsFlipping = true;
         IsAerialFlip = kind == FlipKind.AerialSide;

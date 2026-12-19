@@ -2062,6 +2062,7 @@ GameObject:
   - component: {fileID: 5123757755794430735}
   - component: {fileID: 6942817503182940123}
   - component: {fileID: 568523668065486188}
+  - component: {fileID: 5730736682621550006}
   m_Layer: 8
   m_Name: PlayerSurvivor
   m_TagString: Player
@@ -2612,6 +2613,41 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 174a1ec254c2e7a44b5ef8005cd1c54e, type: 3}
   - {fileID: 8300000, guid: c35bbf0ef4fa7fe4a8ce6da09f52dab3, type: 3}
   - {fileID: 8300000, guid: 133381b046fa4fc449446dcd15ed1825, type: 3}
+--- !u!114 &5730736682621550006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6039154663972180722}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2356997c54b7a2f43898b273ac429b58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SurvivorMedkit
+  useDuration: 2.2
+  healFraction: 0.795
+  sandboxHealAmount: 60
+  sandboxCooldown: 2
+  moveSpeedScale: 0.66
+  casePrefab: {fileID: 4518201103757446446, guid: 3ce29065b280bfd45acdd5e535a3883b, type: 3}
+  injectorPrefab: {fileID: 59666038320975620, guid: e1a02180d1bd37047a7e23f9616fc449, type: 3}
+  mistMaterial: {fileID: 2100000, guid: 408a61e77af83e44f87f2871daf66114, type: 2}
+  sparkMaterial: {fileID: 2100000, guid: 249fc83d8d5d0bf44a1b9372cf223a09, type: 2}
+  ringMaterial: {fileID: 2100000, guid: 5c3937d7071a78847aad731b3d310eec, type: 2}
+  ribbonMaterial: {fileID: 2100000, guid: 7443c13f28735b24289fea84009990eb, type: 2}
+  vfxLightColor: {r: 0.24, g: 1, b: 0.8, a: 1}
+  audioSettings: {fileID: 11400000, guid: e4b406619912fb04b9a3944daa1cecd9, type: 2}
+  openClips:
+  - {fileID: 8300000, guid: e9c9ec16cfc5917469a0e768eb107c23, type: 3}
+  - {fileID: 8300000, guid: 8d889885ee960d341bc3924799035cd8, type: 3}
+  applyClips:
+  - {fileID: 8300000, guid: a00d01dbf22b7034a9cc2c1eaafe1833, type: 3}
+  - {fileID: 8300000, guid: 8300b124753e0e34cab15c98fcc95903, type: 3}
+  completeClips:
+  - {fileID: 8300000, guid: 95e6f1a64fadbfc46b7dbb27221701e5, type: 3}
+  cancelClips:
+  - {fileID: 8300000, guid: 8efeac8c1a7e4524e9647824a3d1a00f, type: 3}
 --- !u!1 &6169901924289589089
 GameObject:
   m_ObjectHideFlags: 0

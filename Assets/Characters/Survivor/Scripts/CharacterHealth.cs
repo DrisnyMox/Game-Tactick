@@ -175,6 +175,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
         behaviours.AddRange(GetComponents<GrenadeThrower>());
         behaviours.AddRange(GetComponents<CharacterFootsteps>());
         behaviours.AddRange(GetComponents<SurvivorAcrobatics>());
+        behaviours.AddRange(GetComponents<SurvivorMedkit>());
         aliveOnly = behaviours.ToArray();
 
         BaseMaxHealth = maxHealth;
@@ -498,6 +499,8 @@ public class CharacterHealth : MonoBehaviour, IShootable
         LastHitTime = float.NegativeInfinity;
         LastAttacker = null;
         shooter.Refill();
+        if (TryGetComponent<SurvivorMedkit>(out var medkit))
+            medkit.ResetState();
     }
 
     /// <summary>Прибавить здоровья, не больше максимума</summary>

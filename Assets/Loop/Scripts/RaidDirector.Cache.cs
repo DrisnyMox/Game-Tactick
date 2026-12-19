@@ -150,7 +150,8 @@ public partial class RaidDirector
         bool available = state == State.Playing && !ArenaLoadingScreen.IsShown && !SettingsMenu.IsOpen &&
                          !LoopGui.ModalOpen && Time.timeScale > 0f;
         bool usingHands = playerShooter.FireInput || playerShooter.AimInput || playerShooter.Reloading ||
-                          playerShooter.ReloadInput || playerInput.jump || playerInput.move.sqrMagnitude > 0.01f;
+                          playerShooter.ReloadInput || (playerMedkit != null && playerMedkit.IsUsing) ||
+                          playerInput.jump || playerInput.move.sqrMagnitude > 0.01f;
         bool held = Keyboard.current?.eKey.isPressed == true || Gamepad.current?.buttonNorth.isPressed == true;
         var position = cache.transform.position;
         var piece = cache.Tick(playerBackpack, available, held && !usingHands);

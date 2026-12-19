@@ -65,6 +65,12 @@ public class Backpack : MonoBehaviour, IAmmoReserve
     }
 
     public int Reserve => contents[ItemId.Ammo];
+    public float MedkitHealAmount => medkitHeal * health.Bonuses.HealingScale;
+    public float MedkitCooldown => medkitCooldown;
+    public float NextMedkitTime => nextMedkit;
+    public bool CanUseMedkit =>
+        !health.IsDead && !health.KnockedDown && health.Health < health.MaxHealth &&
+        Time.time >= nextMedkit && contents[ItemId.Medkit] > 0;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => Dropped = null;
@@ -137,14 +143,22 @@ public class Backpack : MonoBehaviour, IAmmoReserve
         AddFitting(id, count);
     }
 
-    /// <summary>Аптечка: если ранен и аптечка есть. Возвращает, использована ли</summary>
+    /// <summary>Запустить использование аптечки (через анимацию/FX на SurvivorMedkit, если он есть). Возвращает, запущена или использована ли</summary>
     public bool UseMedkit()
     {
-        if (health.IsDead || health.Health >= health.MaxHealth || Time.time < nextMedkit || contents[ItemId.Medkit] <= 0)
+        if (TryGetComponent<SurvivorMedkit>(out var medkit))
+            return medkit.TryUse();
+        return ConsumeAndHealMedkit();
+    }
+
+    /// <summary>Списывает одну аптечку и восстанавливает здоровье (вызывается на кульминации применения)</summary>
+    internal bool ConsumeAndHealMedkit()
+    {
+        if (!CanUseMedkit)
             return false;
         contents[ItemId.Medkit]--;
         nextMedkit = Time.time + medkitCooldown;
-        health.Heal(medkitHeal * health.Bonuses.HealingScale);
+        health.Heal(MedkitHealAmount);
         return true;
     }
 
