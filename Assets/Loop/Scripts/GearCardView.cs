@@ -21,6 +21,15 @@ public class GearCardView : MonoBehaviour, IMoveHandler
     public GearPiece Piece { get; private set; }
     public event Action<GearCardView, AxisEventData> MoveRequested;
 
+    void Awake()
+    {
+        setLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+        setLabel.verticalOverflow = VerticalWrapMode.Truncate;
+        setLabel.resizeTextForBestFit = true;
+        setLabel.resizeTextMinSize = 15;
+        setLabel.resizeTextMaxSize = setLabel.fontSize;
+    }
+
     public void OnMove(AxisEventData eventData)
     {
         if (eventData.moveDir is MoveDirection.Up or MoveDirection.Down)

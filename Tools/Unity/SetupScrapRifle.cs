@@ -106,6 +106,10 @@ public static class SetupScrapRifle
         weapon.FindProperty("spreadBloomPerShot").floatValue = 0.18f;
         weapon.FindProperty("maxSpreadAngle").floatValue = 0.65f;
         weapon.FindProperty("spreadRecovery").floatValue = 1.2f;
+        weapon.FindProperty("jumpKnockdownChance").floatValue = 0.22f;
+        weapon.FindProperty("jumpKnockbackSpeed").floatValue = 4.5f;
+        weapon.FindProperty("jumpHitPointImpulse").floatValue = 22f;
+        weapon.FindProperty("farKnockbackShare").floatValue = 1f;
         weapon.FindProperty("rightHandGrip").objectReferenceValue = model.Find("rightHandIK");
         weapon.ApplyModifiedPropertiesWithoutUndo();
         PrefabUtility.SaveAsPrefabAsset(root, RiflePath);

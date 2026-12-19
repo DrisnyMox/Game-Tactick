@@ -225,6 +225,8 @@ public static class SetupPirateShotgun
                 ("damage", 16.666668f), // Шесть попаданий снимают 100 HP с учётом округления float.
                 ("falloffStart", 7f), ("falloffEnd", 26f), ("farDamageShare", 0.25f),
                 ("hitImpulse", 1.1f), ("pelletKnockbackRange", 7f), ("pelletKnockbackSpeed", 16f),
+                ("jumpKnockdownChance", 1f), ("jumpKnockbackSpeed", 9f), ("jumpHitPointImpulse", 30f),
+                ("farKnockbackShare", 0.35f),
                 ("pelletFragmentImpulse", 14f), ("craterRadiusInVoxels", 0.85f),
                 ("pelletCraterRadiusBonus", 1.5f), ("pelletCraterBoostRange", 7f),
                 ("spreadAngle", 3.6f), ("spreadBloomPerShot", 0f), ("maxSpreadAngle", 3.6f),

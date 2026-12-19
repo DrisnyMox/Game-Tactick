@@ -90,6 +90,9 @@ namespace StarterAssets
         // timeout deltatime
         private float _jumpTimeoutDelta;
         private float _fallTimeoutDelta;
+        private float _freeFallKnockTime;
+        private bool _normalJumpAirborne;
+        private const float FreeFallKnockDelay = 0.25f;
 
         // animation IDs
         private int _animIDSpeed;
@@ -130,6 +133,7 @@ namespace StarterAssets
             {
                 _mainCamera = GameObject.FindGameObjectWithTag("MainCamera");
             }
+            _input = GetComponent<StarterAssetsInputs>();
         }
 
         private void Start()
@@ -172,11 +176,36 @@ namespace StarterAssets
             CameraRotation();
         }
 
+        /// <summary>Выполняется ли обычный прыжок или свободное падение (без учёта короткого шага с уступа)</summary>
+        public bool IsNormalJumpAirborne =>
+            !ExternalMotionActive && (_normalJumpAirborne || (!Grounded && _freeFallKnockTime >= FreeFallKnockDelay));
+
+        /// <summary>Текущая расчётная скорость движения контроллера, м/с</summary>
+        public Vector3 CurrentMotionVelocity
+        {
+            get
+            {
+                Vector3 predicted = Quaternion.Euler(0f, _targetRotation, 0f) * Vector3.forward * _speed +
+                                    Vector3.up * _verticalVelocity;
+                if (_controller == null || !_controller.enabled || _controller.velocity.sqrMagnitude <= 1e-4f)
+                    return predicted;
+                float y = _verticalVelocity > 0f && _controller.velocity.y <= 0f ? _verticalVelocity : _controller.velocity.y;
+                return new Vector3(_controller.velocity.x, y, _controller.velocity.z);
+            }
+        }
+
         /// <summary>Занят ли контроллер внешним акробатическим манёвром (SurvivorAcrobatics)</summary>
         public bool ExternalMotionActive { get; private set; }
 
         /// <summary>Если задано и возвращает true, обычный прыжок подавляется (например, при перехвате в боковое сальто)</summary>
         public System.Func<bool> ExternalJumpBlocker { get; set; }
+
+        /// <summary>Если задано и возвращает true, спринт временно подавляется (например, при прицеливании), не сбрасывая клавишу бега</summary>
+        public System.Func<bool> ExternalSprintBlocker { get; set; }
+
+        /// <summary>Выполняется ли сейчас бег (зажат ввод бега и нет подавления от манёвра или прицела)</summary>
+        public bool IsSprinting => _input.sprint && !ExternalMotionActive
+            && (ExternalSprintBlocker == null || !ExternalSprintBlocker());
 
         /// <summary>Вызывается в кадр запуска обычного прыжка с земли</summary>
         public event System.Action NormalJumpTriggered;
@@ -187,6 +216,8 @@ namespace StarterAssets
         private void OnDisable()
         {
             ExternalMotionActive = false;
+            _normalJumpAirborne = false;
+            _freeFallKnockTime = 0f;
             _verticalVelocity = -2f;
             _speed = 0f;
             _animationBlend = 0f;
@@ -196,6 +227,8 @@ namespace StarterAssets
         public void BeginExternalMotion()
         {
             ExternalMotionActive = true;
+            _normalJumpAirborne = false;
+            _freeFallKnockTime = 0f;
             _input.jump = false;
             _speed = 0f;
             _animationBlend = 0f;
@@ -216,7 +249,9 @@ namespace StarterAssets
             _animationBlend = horizontalSpeed;
             _jumpTimeoutDelta = JumpTimeout;
             _fallTimeoutDelta = FallTimeout;
+            _freeFallKnockTime = 0f;
             GroundedCheck();
+            _normalJumpAirborne = !Grounded && verticalVelocity > 0f;
         }
 
         /// <summary>Повернуть камеру по горизонтали на yaw градусов и выровнять по вертикали (появление на базе)</summary>
@@ -281,7 +316,7 @@ namespace StarterAssets
         private void Move()
         {
             // set target speed based on move speed, sprint speed and if sprint is pressed
-            float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
+            float targetSpeed = IsSprinting ? SprintSpeed : MoveSpeed;
 
             // a simplistic acceleration and deceleration designed to be easy to remove, replace, or iterate upon
 
@@ -356,6 +391,7 @@ namespace StarterAssets
             {
                 // reset the fall timeout timer
                 _fallTimeoutDelta = FallTimeout;
+                _freeFallKnockTime = 0f;
 
                 // update animator if using character
                 if (_hasAnimator)
@@ -368,6 +404,7 @@ namespace StarterAssets
                 if (_verticalVelocity < 0.0f)
                 {
                     _verticalVelocity = -2f;
+                    _normalJumpAirborne = false;
                 }
 
                 // Jump
@@ -379,6 +416,7 @@ namespace StarterAssets
                 {
                     // the square root of H * -2 * G = how much velocity needed to reach desired height
                     _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+                    _normalJumpAirborne = true;
 
                     // update animator if using character
                     if (_hasAnimator)
@@ -399,6 +437,7 @@ namespace StarterAssets
             {
                 // reset the jump timeout timer
                 _jumpTimeoutDelta = JumpTimeout;
+                _freeFallKnockTime += Time.deltaTime;
 
                 // fall timeout
                 if (_fallTimeoutDelta >= 0.0f)

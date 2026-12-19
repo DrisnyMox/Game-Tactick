@@ -119,6 +119,14 @@ public class ShooterWeapon : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] float farDamageShare = 1f;
     [Tooltip("Толчок телам с Rigidbody от попадания")]
     [SerializeField] float hitImpulse = 4f;
+    [Tooltip("Вероятность сбить с ног при попадании в прыжке или сальто (1 = всегда)")]
+    [Range(0f, 1f)] [SerializeField] float jumpKnockdownChance;
+    [Tooltip("Скорость отбрасывания всего тела при сбивании в прыжке, м/с")]
+    [Min(0f)] [SerializeField] float jumpKnockbackSpeed;
+    [Tooltip("Точечный импульс в поражённую кость (закручивает рэгдолл с учётом точки попадания), Н·с")]
+    [Min(0f)] [SerializeField] float jumpHitPointImpulse;
+    [Tooltip("Доля шанса и силы сбивания в прыжке на дальней дистанции (falloffEnd)")]
+    [Range(0f, 1f)] [SerializeField] float farKnockbackShare = 1f;
     [Tooltip("Дальность усиленного толчка дробью, м. Ноль отключает эффект")]
     [Min(0f)] [SerializeField] float pelletKnockbackRange;
     [Tooltip("Прибавка скорости рэгдолла от всех дробин в упор, м/с")]
@@ -204,6 +212,11 @@ public class ShooterWeapon : MonoBehaviour
     public float MaxSpreadAngle => maxSpreadAngle;
     public float SpreadRecovery => spreadRecovery;
     public float HitImpulse => hitImpulse;
+    public float JumpKnockdownChance => jumpKnockdownChance;
+    public float JumpKnockbackSpeed => jumpKnockbackSpeed;
+    public float JumpHitPointImpulse => jumpHitPointImpulse;
+    public float PelletKnockbackRange => pelletKnockbackRange;
+    public float PelletKnockbackSpeed => pelletKnockbackSpeed;
     /// <summary>Снаряд гранатомёта; null — ствол стреляет пулей</summary>
     public Grenade Projectile => projectile;
     public float ProjectileSpeed => projectileSpeed;
@@ -224,7 +237,21 @@ public class ShooterWeapon : MonoBehaviour
         return damage * Mathf.Lerp(1f, farDamageShare, t);
     }
 
-    internal float PelletKnockbackAt(float distance) => pelletKnockbackSpeed * ClosePelletFactor(distance, pelletKnockbackRange);
+    internal float KnockbackFactorAt(float distance, float rangeScale = 1f)
+    {
+        if (distance > range)
+            return 0f;
+        float start = falloffStart * rangeScale;
+        float end = falloffEnd * rangeScale;
+        float t = end > start ? Mathf.Clamp01((distance - start) / (end - start)) : 0f;
+        return Mathf.Lerp(1f, farKnockbackShare, t);
+    }
+
+    internal float PelletKnockbackAt(float distance, float rangeScale = 1f) =>
+        pelletKnockbackSpeed * ClosePelletFactor(distance, pelletKnockbackRange * rangeScale);
+
+    internal float JumpKnockbackAt(float distance, float rangeScale = 1f) =>
+        jumpKnockbackSpeed * KnockbackFactorAt(distance, rangeScale);
 
     internal float PelletFragmentBonusAt(float distance) => pelletFragmentImpulse * ClosePelletFactor(distance, pelletKnockbackRange);
 

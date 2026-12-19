@@ -516,7 +516,6 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         earlyLanded = false;
         remainingVaultLift = MaxLedgeVaultBudget;
 
-        input.sprint = false;
         thirdPerson.BeginExternalMotion();
 
         facingYaw = cam != null ? cam.eulerAngles.y : transform.eulerAngles.y;
@@ -743,13 +742,16 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
                 }
                 return;
             }
-            FinishFlip(-2f, Mathf.Min(currentSpeed, thirdPerson.MoveSpeed));
+            FinishFlip(-2f, Mathf.Min(currentSpeed, CanResumeSprint() ? thirdPerson.SprintSpeed : thirdPerson.MoveSpeed));
         }
         else if (airElapsed >= activeDuration)
         {
             FinishFlip(verticalVelocity, currentSpeed * 0.6f);
         }
     }
+
+    bool CanResumeSprint() => input.move.sqrMagnitude > 0.04f && input.sprint
+        && (thirdPerson.ExternalSprintBlocker == null || !thirdPerson.ExternalSprintBlocker());
 
     bool HasLandingSurfaceSupport()
     {
@@ -771,7 +773,9 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         float t = Mathf.Clamp01(airElapsed / activeDuration);
         variation.lastProgress = FlipProgress;
 
-        float brakeTarget = input.move.sqrMagnitude > 0.04f ? thirdPerson.MoveSpeed * 0.65f : 0f;
+        float brakeTarget = input.move.sqrMagnitude > 0.04f
+            ? (CanResumeSprint() ? thirdPerson.SprintSpeed * 0.85f : thirdPerson.MoveSpeed * 0.65f)
+            : 0f;
         currentSpeed = Mathf.Lerp(currentSpeed, brakeTarget, 1f - Mathf.Exp(-20f * step));
         verticalVelocity = controller.isGrounded ? -2f : verticalVelocity + activeGravity * step;
         controller.Move(flightDir * (currentSpeed * step) + Vector3.up * (verticalVelocity * step));
@@ -779,7 +783,8 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         if (t >= EarlyLandingMinProgress || airElapsed >= activeDuration)
         {
             bool grounded = controller.isGrounded;
-            float exitSpeed = grounded ? Mathf.Min(currentSpeed, thirdPerson.MoveSpeed) : currentSpeed * 0.6f;
+            float maxExitSpeed = CanResumeSprint() ? thirdPerson.SprintSpeed : thirdPerson.MoveSpeed;
+            float exitSpeed = grounded ? Mathf.Min(currentSpeed, maxExitSpeed) : currentSpeed * 0.6f;
             float exitVert = grounded ? -2f : verticalVelocity;
             FinishFlip(exitVert, exitSpeed);
         }

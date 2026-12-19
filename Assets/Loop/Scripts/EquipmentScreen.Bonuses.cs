@@ -9,8 +9,8 @@ public partial class EquipmentScreen
     {
         GearBuffKind.MaxHealth, GearBuffKind.MoveSpeed, GearBuffKind.JumpHeight, GearBuffKind.Dodge,
         GearBuffKind.Armor, GearBuffKind.BulletResistance, GearBuffKind.BlastResistance,
-        GearBuffKind.Healing, GearBuffKind.KnockTime, GearBuffKind.GrenadePower,
-        GearBuffKind.CriticalChance, GearBuffKind.Reload, GearBuffKind.AimTime, GearBuffKind.Recoil,
+        GearBuffKind.KnockbackResistance, GearBuffKind.Healing, GearBuffKind.KnockTime, GearBuffKind.GrenadePower,
+        GearBuffKind.KnockbackPower, GearBuffKind.CriticalChance, GearBuffKind.Reload, GearBuffKind.AimTime, GearBuffKind.Recoil,
         GearBuffKind.RecoilRecovery, GearBuffKind.ShotInterval, GearBuffKind.ShotNoise, GearBuffKind.SprintNoise,
         GearBuffKind.PackCapacity, GearBuffKind.Luck, GearBuffKind.DoubleMaterials, GearBuffKind.SaveGear,
     };
