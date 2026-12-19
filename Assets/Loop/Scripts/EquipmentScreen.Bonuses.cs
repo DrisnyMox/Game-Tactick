@@ -2,196 +2,467 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UI = UnityEngine.UI;
 
 public partial class EquipmentScreen
 {
-    static readonly GearBuffKind[] BonusSummaryOrder =
-    {
-        GearBuffKind.MaxHealth, GearBuffKind.MoveSpeed, GearBuffKind.JumpHeight, GearBuffKind.Dodge,
-        GearBuffKind.Armor, GearBuffKind.BulletResistance, GearBuffKind.BlastResistance,
-        GearBuffKind.KnockbackResistance, GearBuffKind.Healing, GearBuffKind.KnockTime, GearBuffKind.GrenadePower,
-        GearBuffKind.KnockbackPower, GearBuffKind.CriticalChance, GearBuffKind.Reload, GearBuffKind.AimTime, GearBuffKind.Recoil,
-        GearBuffKind.RecoilRecovery, GearBuffKind.ShotInterval, GearBuffKind.ShotNoise, GearBuffKind.SprintNoise,
-        GearBuffKind.PackCapacity, GearBuffKind.Luck, GearBuffKind.DoubleMaterials, GearBuffKind.SaveGear,
-    };
-
     static readonly CultureInfo BonusNumberCulture = CultureInfo.GetCultureInfo("ru-RU");
-
-    readonly List<(UnityEngine.UI.Text label, UnityEngine.UI.Text value)> bonusRows = new();
-    UnityEngine.UI.Button bonusButton;
-    UnityEngine.UI.Text bonusButtonCaption, bonusEmpty;
-    UnityEngine.UI.ScrollRect bonusScroll;
-    RectTransform bonusPanel;
-    bool showBonusSummary;
     bool OwnGearPage => !IsPreparing || raidPage == RaidPage.Own;
 
-    void BuildBonusSummary()
+    sealed class StatRow
     {
-        var buttonRect = (RectTransform)fullBodyButton.transform;
-        bonusButton = PrepButton("Loadout bonuses", (RectTransform)buttonRect.parent, buttonRect.anchorMin,
-            buttonRect.anchoredPosition + Vector2.up * (buttonRect.rect.height + 10f), new Vector2(238f, 46f),
-            "Баффы комплекта", ToggleBonusSummary);
-        bonusButtonCaption = bonusButton.GetComponentInChildren<UnityEngine.UI.Text>();
-
-        bonusPanel = StretchBonusRect("Bonus summary", window, new Vector2(1f, 0f), Vector2.one,
-            new Vector2(-636f, 110f), new Vector2(-96f, -240f));
-        var panelImage = bonusPanel.gameObject.AddComponent<UnityEngine.UI.Image>();
-        panelImage.color = PrepPanel;
-        panelImage.raycastTarget = false;
-        PrepText("Heading", bonusPanel, TopLeft, new Vector2(22f, -12f), new Vector2(496f, 47f),
-            "Баффы комплекта", 30, PrepInk);
-        bonusEmpty = PrepText("No active bonuses", bonusPanel, TopLeft, new Vector2(22f, -72f), new Vector2(496f, 42f),
-            "У надетого снаряжения нет баффов", 21, PrepMuted);
-
-        var scrollRect = StretchBonusRect("List", bonusPanel, Vector2.zero, Vector2.one,
-            new Vector2(16f, 16f), new Vector2(-16f, -64f));
-        bonusScroll = scrollRect.gameObject.AddComponent<UnityEngine.UI.ScrollRect>();
-        bonusScroll.horizontal = false;
-        bonusScroll.movementType = UnityEngine.UI.ScrollRect.MovementType.Clamped;
-        bonusScroll.scrollSensitivity = 34f;
-
-        var viewport = StretchBonusRect("Viewport", scrollRect, Vector2.zero, Vector2.one,
-            Vector2.zero, new Vector2(-19f, 0f));
-        viewport.gameObject.AddComponent<UnityEngine.UI.Image>().color = Color.clear;
-        viewport.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
-        bonusScroll.viewport = viewport;
-        var content = StretchBonusRect("Content", viewport, TopLeft, Vector2.one, Vector2.zero, Vector2.zero);
-        content.pivot = new Vector2(0.5f, 1f);
-        var layout = content.gameObject.AddComponent<UnityEngine.UI.VerticalLayoutGroup>();
-        layout.spacing = 3f;
-        layout.childControlWidth = true;
-        layout.childControlHeight = false;
-        layout.childForceExpandHeight = false;
-        content.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>().verticalFit =
-            UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
-        bonusScroll.content = content;
-
-        var track = StretchBonusRect("Scrollbar", scrollRect, new Vector2(1f, 0f), Vector2.one,
-            new Vector2(-12f, 0f), Vector2.zero);
-        track.gameObject.AddComponent<UnityEngine.UI.Image>().color = PrepSurface;
-        var scrollbar = track.gameObject.AddComponent<UnityEngine.UI.Scrollbar>();
-        scrollbar.direction = UnityEngine.UI.Scrollbar.Direction.BottomToTop;
-        scrollbar.navigation = new UnityEngine.UI.Navigation
-        {
-            mode = UnityEngine.UI.Navigation.Mode.Explicit,
-            selectOnLeft = bonusButton,
-        };
-        var slidingArea = StretchBonusRect("Sliding area", track, Vector2.zero, Vector2.one,
-            new Vector2(2f, 2f), new Vector2(-2f, -2f));
-        var handle = StretchBonusRect("Handle", slidingArea, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        var handleImage = handle.gameObject.AddComponent<UnityEngine.UI.Image>();
-        handleImage.color = PrepMuted;
-        scrollbar.targetGraphic = handleImage;
-        scrollbar.handleRect = handle;
-        bonusScroll.verticalScrollbar = scrollbar;
-        bonusScroll.verticalScrollbarVisibility = UnityEngine.UI.ScrollRect.ScrollbarVisibility.AutoHide;
-        bonusPanel.gameObject.SetActive(false);
+        public RectTransform Rect;
+        public UI.Text Label, Current, Arrow, Value;
     }
 
-    void ToggleBonusSummary()
+    sealed class StatTable
     {
-        showBonusSummary = !showBonusSummary;
-        RefreshGearPanels();
-        if (showBonusSummary)
+        public StatRow Header;
+        public UI.ScrollRect Scroll;
+        public readonly List<StatRow> Rows = new();
+        public int Used;
+        public float Height;
+    }
+
+    StatTable comparison, dialogTable;
+    UI.Scrollbar ComparisonBar => comparison.Scroll.verticalScrollbar;
+    CharacterHealth playerHealth;
+
+    void BuildComparison(RectTransform parent)
+    {
+        playerHealth = player.GetComponent<CharacterHealth>();
+        comparison = BuildStatTable(parent);
+    }
+
+    void RefreshComparison()
+    {
+        if (!OwnGearPage || selected == null)
+            return;
+
+        if (selected.worn)
         {
-            UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(bonusScroll.content);
-            bonusScroll.verticalNormalizedPosition = 1f;
+            BeginTable(comparison, "Свойства вещи", "", "Бонус");
+            ListProperties(comparison, selected);
         }
         else
         {
-            renderedFirst = -1;
-            RenderCards();
+            BeginTable(comparison, "Изменения комплекта", "Сейчас", "После");
+            ListBonuses(comparison, true, false);
         }
-        EventSystem.current.SetSelectedGameObject(bonusButton.gameObject);
+        EndTable(comparison);
     }
 
-    void RefreshGearPanels()
+    void ListProperties(StatTable table, GearPiece piece)
     {
-        bool ownGear = OwnGearPage;
-        if (!ownGear)
-            showBonusSummary = false;
-        bool showPieces = ownGear && !showBonusSummary;
-        cardScroll.gameObject.SetActive(showPieces);
-        listTitle.gameObject.SetActive(showPieces);
-        listCount.gameObject.SetActive(showPieces);
-        details.SetActive(showPieces && selected != null);
-        bonusButton.gameObject.SetActive(ownGear);
-        bonusPanel.gameObject.SetActive(showBonusSummary);
-        bonusButtonCaption.text = showBonusSummary ? "К списку вещей" : "Баффы комплекта";
-        bonusButton.navigation = new UnityEngine.UI.Navigation
+        if (piece.buffs is { Length: > 0 })
         {
-            mode = UnityEngine.UI.Navigation.Mode.Explicit,
-            selectOnUp = slots[slots.Length - 1].Button,
-            selectOnLeft = slots[(int)slot].Button,
-            selectOnDown = fullBodyButton,
-            selectOnRight = showBonusSummary ? bonusScroll.verticalScrollbar : wearButton,
-        };
-        if (showBonusSummary)
-        {
-            UpdateSlotNavigation(bonusButton);
-            RefreshBonusSummary(GearBonuses.FromLoadout(Profile.Worn()));
+            foreach (var kind in GearStatDisplay.Order)
+                foreach (var buff in piece.buffs)
+                    if (buff.kind == kind)
+                    {
+                        var (name, sign) = GearBuffs.Caption(kind);
+                        AddStat(table, name, $"{sign}{buff.percent}%");
+                    }
         }
+        if (table.Used == 0)
+            AddStat(table, "Нет дополнительных бонусов", "");
     }
 
-    void RefreshBonusSummary(GearBonuses bonuses)
+    GearBonuses LoadoutBonuses(bool compare)
     {
-        int row = 0;
-        foreach (var kind in BonusSummaryOrder)
+        // При выборе карточки читаем шесть слотов из Refresh, а не весь инвентарь.
+        var bonuses = new GearBonuses();
+        for (int i = 0; i < equipped.Length; i++)
         {
-            var (raw, applied) = bonuses.GetPercent(kind);
-            if (applied == 0)
+            var candidate = compare && i == (int)slot ? selected : equipped[i];
+            if (candidate != null)
+                bonuses.Include(candidate);
+        }
+        return bonuses;
+    }
+
+    int SavePercent(bool compare) => LoadoutBonuses(compare).GetPercent(GearBuffKind.SaveGear).Applied;
+
+    void SetLossNotice(UI.Text notice)
+    {
+        bool safe = Gear.IsFree(selected);
+        notice.color = safe ? Good : Amber;
+        if (safe)
+        {
+            notice.text = "Всегда сохраняется";
+            return;
+        }
+        int chance = SavePercent(compare: !selected.worn);
+        string separator = notice == detailRisk ? "\n" : " ";
+        notice.text = chance == 0 ? "Потеряешь без эвакуации"
+            : $"Без эвакуации{separator}шанс потери — {100 - chance}%";
+    }
+
+    void ListBonuses(StatTable table, bool compare, bool all)
+    {
+        var current = LoadoutBonuses(false);
+        var fitted = compare ? LoadoutBonuses(true) : current;
+        // Базу здоровья с бронежилетом задаёт конкретная вылазка. На базе в этом случае
+        // показываем сам процент комплекта, не обещая игроку неверное число очков.
+        bool absoluteHealth = Profile.Current.carried[ItemId.Armor] == 0;
+        foreach (var kind in GearStatDisplay.Order)
+        {
+            var before = current.GetPercent(kind);
+            var after = fitted.GetPercent(kind);
+            if (all ? before.Applied == 0 && after.Applied == 0 : before.Applied == after.Applied)
                 continue;
 
-            var (label, sign) = GearBuffs.Caption(kind);
-            string value = $"{sign}{applied}%";
-            if (applied != raw)
-                value += $"  <size=16><color=#AFC4C4>(из {sign}{raw}%)</color></size>";
-            SetBonusRow(row++, label, value);
-
-            if (bonuses.ArmorScale < 1f)
+            var (name, sign) = GearBuffs.Caption(kind);
+            bool health = kind == GearBuffKind.MaxHealth && absoluteHealth;
+            string Format((int Raw, int Applied) percent, GearBonuses stats)
             {
-                if (kind == GearBuffKind.BulletResistance)
-                    SetBonusRow(row++, "Итого урон от пуль", CombinedDamage(bonuses.ArmorScale, bonuses.BulletDamageScale));
-                if (kind == GearBuffKind.BlastResistance)
-                    SetBonusRow(row++, "Итого урон от взрывов", CombinedDamage(bonuses.ArmorScale, bonuses.BlastDamageScale));
+                string result = health
+                    ? (playerHealth.BaseMaxHealth * stats.MaxHealthScale).ToString("0.#", BonusNumberCulture)
+                    : percent.Applied == 0 ? "0%" : $"{sign}{percent.Applied}%";
+                if (all && percent.Raw != percent.Applied)
+                    result += health ? "  <size=17>(лимит)</size>" : $"  <size=17>(из {sign}{percent.Raw}%)</size>";
+                return result;
             }
+
+            AddStat(table, health ? "Здоровье" : name, Format(after, fitted),
+                compare ? Format(before, current) : "", after.Applied - before.Applied, sign == "−");
         }
-        for (int i = row; i < bonusRows.Count; i++)
-            bonusRows[i].label.transform.parent.gameObject.SetActive(false);
-        bonusEmpty.gameObject.SetActive(row == 0);
-    }
+        if (table.Used == 0)
+            AddStat(table, compare ? "Бонусы не изменятся" : "У комплекта нет бонусов", "");
 
-    static string CombinedDamage(float armorScale, float resistanceScale) =>
-        "−" + ((1f - armorScale * resistanceScale) * 100f).ToString("0.##", BonusNumberCulture) + "%";
+        if (!all)
+            return;
 
-    void SetBonusRow(int index, string label, string value)
-    {
-        if (index == bonusRows.Count)
+        // Универсальная защита и сопротивление применяются последовательно, как в CharacterHealth.
+        AddReduction("Общее снижение урона от пуль", current.BulletDamageScale, fitted.BulletDamageScale);
+        AddReduction("Общее снижение урона от взрывов", current.BlastDamageScale, fitted.BlastDamageScale);
+
+        void AddReduction(string label, float oldScale, float newScale)
         {
-            var row = PrepRect("Bonus", bonusScroll.content, TopLeft, Vector2.zero, new Vector2(0f, 32f));
-            var bg = row.gameObject.AddComponent<UnityEngine.UI.Image>();
-            bg.color = index % 2 == 0 ? PrepSurface : PrepPanel;
-            bg.raycastTarget = false;
-            bonusRows.Add((
-                PrepText("Stat", row, TopLeft, new Vector2(10f, 0f), new Vector2(330f, 32f), "", 20, PrepInk),
-                PrepText("Value", row, TopRight, new Vector2(-10f, 0f), new Vector2(146f, 32f), "", 21, PrepAccent,
-                    TextAnchor.MiddleRight)));
+            int before = Mathf.RoundToInt((1f - current.ArmorScale * oldScale) * 10000f);
+            int after = Mathf.RoundToInt((1f - fitted.ArmorScale * newScale) * 10000f);
+            if (before == 0 && after == 0)
+                return;
+            string Rate(int points) => (points * 0.01f).ToString("0.##", BonusNumberCulture) + "%";
+            AddStat(table, label, Rate(after), compare ? Rate(before) : "", after - before);
         }
-        var labels = bonusRows[index];
-        labels.label.text = label;
-        labels.value.text = value;
-        labels.label.transform.parent.gameObject.SetActive(true);
     }
 
-    static RectTransform StretchBonusRect(string name, RectTransform parent, Vector2 minAnchor, Vector2 maxAnchor,
-        Vector2 minOffset, Vector2 maxOffset)
+    // Высоты и отступы задаёт таблица, строки переиспользуются. Максимум — число свойств
+    // GearBuffKind и два итоговых снижения, независимо от размера инвентаря.
+    const float HeadingHeight = 46f;
+
+    StatTable BuildStatTable(RectTransform parent)
     {
-        var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = minAnchor;
-        rect.anchorMax = maxAnchor;
+        var header = NewStatRow(parent, true);
+        var scrollRect = StatRect("Rows", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        var scroll = scrollRect.gameObject.AddComponent<UI.ScrollRect>();
+        scroll.horizontal = false;
+        scroll.movementType = UI.ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 40f;
+        var viewport = StatRect("Viewport", scrollRect, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-18f, 0f));
+        viewport.gameObject.AddComponent<UI.Image>().color = Color.clear;
+        viewport.gameObject.AddComponent<UI.RectMask2D>();
+        scroll.viewport = viewport;
+        scroll.content = StatRect("Content", viewport, TopLeft, TopRight, Vector2.zero, Vector2.zero);
+        scroll.content.pivot = TopLeft;
+
+        var track = StatRect("Scrollbar", scrollRect, Vector2.right, TopRight, new Vector2(-16f, 0f), Vector2.zero);
+        track.gameObject.AddComponent<UI.Image>().color = Surface;
+        var bar = track.gameObject.AddComponent<UI.Scrollbar>();
+        bar.direction = UI.Scrollbar.Direction.BottomToTop;
+        bar.navigation = new UI.Navigation { mode = UI.Navigation.Mode.Explicit };
+        var area = StatRect("Sliding area", track, Vector2.zero, Vector2.one, Vector2.one * 2f, -Vector2.one * 2f);
+        var handle = StatRect("Handle", area, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        var image = handle.gameObject.AddComponent<UI.Image>();
+        var colors = bar.colors;
+        colors.normalColor = Muted;
+        colors.selectedColor = colors.highlightedColor = Aqua;
+        bar.colors = colors;
+        bar.targetGraphic = image;
+        bar.handleRect = handle;
+        scroll.verticalScrollbar = bar;
+        scroll.verticalScrollbarVisibility = UI.ScrollRect.ScrollbarVisibility.AutoHide;
+        return new StatTable { Header = header, Scroll = scroll };
+    }
+
+    static void BeginTable(StatTable table, string name = "", string current = "", string value = "")
+    {
+        var header = table.Header;
+        bool visible = name.Length > 0;
+        header.Rect.gameObject.SetActive(visible);
+        header.Label.text = name;
+        header.Current.text = current;
+        header.Value.text = value;
+        header.Value.color = Aqua;
+        ((RectTransform)table.Scroll.transform).offsetMax = Vector2.down * (visible ? HeadingHeight : 0f);
+        table.Height = 0f;
+        table.Used = 0;
+    }
+
+    void EndTable(StatTable table)
+    {
+        for (int i = table.Used; i < table.Rows.Count; i++)
+            table.Rows[i].Rect.gameObject.SetActive(false);
+        table.Scroll.StopMovement();
+        var content = table.Scroll.content;
+        if (table == comparison)
+        {
+            // Размер окна может поменяться, пока панель скрыта. Шесть строк точно
+            // заполняют видимую часть даже до первого пересчёта Canvas.
+            const int visible = 6;
+            float count = Mathf.Max(visible, table.Used);
+            content.anchorMin = new Vector2(0f, 1f - count / visible);
+            content.sizeDelta = Vector2.zero;
+            for (int i = 0; i < table.Used; i++)
+            {
+                var row = table.Rows[i].Rect;
+                row.anchorMin = new Vector2(0f, 1f - (i + 1) / count);
+                row.anchorMax = new Vector2(1f, 1f - i / count);
+                row.offsetMin = row.offsetMax = Vector2.zero;
+            }
+            ComparisonBar.gameObject.SetActive(table.Used > visible);
+        }
+        else
+            content.sizeDelta = Vector2.up * table.Height;
+        content.anchoredPosition = Vector2.zero;
+    }
+
+    void AddStat(StatTable table, string name, string value, string current = "", int delta = 0, bool reduction = false)
+    {
+        int index = table.Used++;
+        if (index == table.Rows.Count)
+            table.Rows.Add(NewStatRow(table.Scroll.content, false));
+        var row = table.Rows[index];
+        row.Rect.gameObject.SetActive(true);
+        if (table != comparison)
+        {
+            row.Rect.anchoredPosition = Vector2.down * table.Height;
+            row.Rect.sizeDelta = Vector2.up * 43f;
+            table.Height += 43f;
+        }
+        row.Label.text = name;
+        row.Current.text = current;
+        row.Arrow.text = current.Length > 0 ? "→" : "";
+        row.Value.text = delta == 0 ? value : ((delta > 0) != reduction ? "↑  " : "↓  ") + value;
+        row.Value.color = delta == 0 ? Ink : delta > 0 ? Good : Bad;
+        // В списке риска справа — полные названия вещей, в подсказке слева — весь текст.
+        float split = table == comparison ? 0.75f : 0.48f;
+        if (value.Length == 0)
+            split = 1f;
+        else if (current.Length != 0)
+            split = 0.5f;
+        row.Label.rectTransform.anchorMax = new Vector2(split, 1f);
+        row.Value.rectTransform.anchorMin = new Vector2(current.Length == 0 ? split : 0.75f, 0f);
+    }
+
+    StatRow NewStatRow(RectTransform parent, bool heading)
+    {
+        var row = StatRect(heading ? "Columns" : "Stat", parent, TopLeft, TopRight,
+            Vector2.down * HeadingHeight, Vector2.left * (heading ? 18f : 0f));
+        row.pivot = TopLeft;
+        var background = row.gameObject.AddComponent<UI.Image>();
+        background.raycastTarget = false;
+        background.color = heading ? Surface : row.GetSiblingIndex() % 2 == 0 ? Color.clear : new Color(0.6f, 0.8f, 1f, 0.035f);
+        UI.Text Cell(string name, float left, float right, Color color, TextAnchor align, int padding = 0)
+        {
+            var t = PrepText(name, row, TopLeft, Vector2.zero, Vector2.zero, "", heading ? 22 : 24, color, align);
+            t.rectTransform.anchorMin = new Vector2(left, 0f);
+            t.rectTransform.anchorMax = new Vector2(right, 1f);
+            t.rectTransform.offsetMin = Vector2.right * (align == TextAnchor.MiddleLeft ? padding : 0);
+            t.rectTransform.offsetMax = Vector2.left * (align == TextAnchor.MiddleRight ? padding : 0);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            if (name == "Label")
+                t.lineSpacing = 0.9f;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 16;
+            t.resizeTextMaxSize = t.fontSize;
+            if (heading || name == "Value")
+                t.fontStyle = FontStyle.Bold;
+            return t;
+        }
+        return new StatRow
+        {
+            Rect = row,
+            Label = Cell("Label", 0f, 0.5f, Ink, TextAnchor.MiddleLeft, 16),
+            Current = Cell("Current", 0.5f, 0.69f, Muted, TextAnchor.MiddleRight),
+            Arrow = Cell("Arrow", 0.69f, 0.75f, Muted, TextAnchor.MiddleCenter),
+            Value = Cell("Value", 0.75f, 1f, Ink, TextAnchor.MiddleRight, 8)
+        };
+    }
+
+    static RectTransform StatRect(string name, RectTransform parent, Vector2 min, Vector2 max, Vector2 minOffset, Vector2 maxOffset)
+    {
+        var rect = PrepRect(name, parent, min, Vector2.zero, Vector2.zero);
+        rect.anchorMax = max;
         rect.offsetMin = minOffset;
         rect.offsetMax = maxOffset;
         return rect;
+    }
+
+    RectTransform dialogLayer, dialogPanel;
+    UI.Text dialogTitle, dialogNote, dialogQuality, dialogNotice;
+    UI.Image dialogIcon, dialogQualityFrame;
+    UI.Button dialogClose;
+    GameObject dialogOrigin;
+    bool DialogOpen => dialogLayer && dialogLayer.gameObject.activeSelf;
+
+    void ShowDetails()
+    {
+        if (selected == null || !OwnGearPage || DialogOpen)
+            return;
+        var piece = selected;
+        BeginDialog(Gear.Name(piece.kind));
+        dialogIcon.gameObject.SetActive(true);
+        dialogIcon.sprite = Icon(piece.kind, piece.quality);
+        dialogQuality.text = $"{Gear.QualityName(piece.quality)}  ·  {Gear.SetName(Gear.Set(piece.kind))}";
+        dialogQualityFrame.color = dialogQuality.color = Gear.QualityColor(piece.quality);
+        SetLossNotice(dialogNotice);
+        dialogTable.Height = 138f;
+        Paragraph(Gear.About(piece.kind));
+        ListProperties(dialogTable, piece);
+        PresentDialog();
+    }
+
+    void ShowBonuses()
+    {
+        if (!OwnGearPage || DialogOpen)
+            return;
+        bool compare = selected != null && !selected.worn;
+        BeginDialog("Бонусы комплекта", "Показатель", compare ? "Сейчас" : "", compare ? "После" : "Сейчас");
+        ListBonuses(dialogTable, compare, true);
+        PresentDialog();
+    }
+
+    void ShowRisk()
+    {
+        if (DialogOpen || IsPreparing && raidPage == RaidPage.Free)
+            return;
+        BeginDialog("Если не эвакуироваться");
+        if (!System.Array.Exists(equipped, p => p != null && !Gear.IsFree(p)))
+        {
+            Paragraph("Ты не потеряешь ничего из надетого снаряжения.");
+            PresentDialog();
+            return;
+        }
+        int chance = SavePercent(compare: false);
+        string text = chance == 0 ? "Ты потеряешь вещи из списка."
+            : $"Шанс потери — {100 - chance}% для каждой вещи из списка. Потеря одной вещи не влияет на остальные.";
+        Paragraph(text + "\nСерые вещи базового набора сохранятся.");
+        foreach (var piece in equipped)
+            if (piece != null && !Gear.IsFree(piece))
+                AddStat(dialogTable, Gear.SlotName(Gear.Slot(piece.kind)), Gear.Name(piece.kind));
+        PresentDialog();
+    }
+
+    void BeginDialog(string title, string name = "", string current = "", string value = "")
+    {
+        hoveredCard = null;
+        if (!dialogLayer)
+            BuildDialog();
+
+        dialogOrigin = EventSystem.current.currentSelectedGameObject;
+        group.interactable = false;
+        dialogLayer.gameObject.SetActive(true);
+        dialogLayer.SetAsLastSibling();
+        dialogTitle.text = title;
+        dialogIcon.gameObject.SetActive(false);
+        dialogNote.text = "";
+        dialogPanel.sizeDelta = new Vector2(Mathf.Min(840f, window.rect.width - 72f), window.rect.height - 72f);
+        BeginTable(dialogTable, name, current, value);
+    }
+
+    void Paragraph(string text)
+    {
+        var rect = dialogNote.rectTransform;
+        rect.anchoredPosition = new Vector2(12f, -dialogTable.Height);
+        dialogNote.text = text;
+        rect.sizeDelta = new Vector2(-24f, Mathf.Ceil(dialogNote.preferredHeight));
+        dialogTable.Height += rect.sizeDelta.y + 24f;
+    }
+
+    void PresentDialog()
+    {
+        EndTable(dialogTable);
+        float height = dialogTable.Height + (dialogTable.Header.Rect.gameObject.activeSelf ? HeadingHeight : 0f);
+        dialogPanel.sizeDelta = new Vector2(dialogPanel.sizeDelta.x, Mathf.Min(height + 140f, window.rect.height - 72f));
+        var bar = dialogTable.Scroll.verticalScrollbar;
+        bool overflow = height + 140f > window.rect.height - 72f;
+        dialogClose.navigation = new UI.Navigation
+        {
+            mode = UI.Navigation.Mode.Explicit,
+            selectOnDown = overflow ? bar : null
+        };
+        bar.navigation = new UI.Navigation
+        {
+            mode = UI.Navigation.Mode.Explicit,
+            selectOnLeft = dialogClose,
+            selectOnRight = dialogClose
+        };
+        EventSystem.current.SetSelectedGameObject(dialogClose.gameObject);
+    }
+
+    void HideDialog()
+    {
+        if (!DialogOpen)
+            return;
+        dialogLayer.gameObject.SetActive(false);
+        group.interactable = isOpen;
+        if (isOpen)
+        {
+            var origin = dialogOrigin && dialogOrigin.activeInHierarchy ? dialogOrigin : slots[(int)slot].Button.gameObject;
+            EventSystem.current.SetSelectedGameObject(origin);
+        }
+        else
+            EventSystem.current.SetSelectedGameObject(null);
+        dialogOrigin = null;
+    }
+
+    void BuildDialog()
+    {
+        dialogLayer = StatRect("Equipment dialog", window, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        // Отключаем навигацию основного окна, но оставляем доступными сам диалог и его скролл.
+        dialogLayer.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+        var shade = StatRect("Dismiss", dialogLayer, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        shade.gameObject.AddComponent<UI.Image>().color = new Color32(3, 16, 22, 199);
+        var dismiss = shade.gameObject.AddComponent<UI.Button>();
+        dismiss.transition = UI.Selectable.Transition.None;
+        dismiss.navigation = new UI.Navigation { mode = UI.Navigation.Mode.None };
+        dismiss.onClick.AddListener(HideDialog);
+
+        // В диалоге за строками сводки не должны просвечивать другие цифры.
+        dialogPanel = Plate("Dialog", dialogLayer, new Color32(13, 29, 38, 255), true);
+        dialogPanel.anchorMin = dialogPanel.anchorMax = dialogPanel.pivot = Vector2.one * 0.5f;
+        dialogPanel.GetComponent<UI.Image>().raycastTarget = true;
+        var frame = Plate("Frame", dialogPanel, Border, true);
+        frame.GetComponent<UI.Image>().sprite = Outline;
+        StretchIn(frame, 0, 0, 1, 1, 0, 0, 0, 0);
+        dialogTitle = PrepText("Title", dialogPanel, TopLeft, new Vector2(32f, -12f), new Vector2(-132f, 68f),
+            "", 33, Ink);
+        dialogTitle.rectTransform.anchorMax = TopRight;
+        dialogTitle.resizeTextForBestFit = true;
+        dialogTitle.resizeTextMinSize = 21;
+        dialogTitle.resizeTextMaxSize = 33;
+        dialogTitle.fontStyle = FontStyle.Bold;
+        dialogClose = MakeButton("Close dialog", dialogPanel, "", HideDialog);
+        StretchIn((RectTransform)dialogClose.transform, 1, 1, 1, 1, -78f, -75f, -20f, -17f);
+        Glyph((RectTransform)dialogClose.transform, EquipmentGlyph.Kind.Close, Ink, Vector2.zero, 31f);
+        var divider = StatRect("Divider", dialogPanel, TopLeft, TopRight, Vector2.down * 94f, Vector2.down * 92f);
+        divider.gameObject.AddComponent<UI.Image>().color = Surface;
+        var body = StatRect("Body", dialogPanel, Vector2.zero, Vector2.one, new Vector2(22f, 24f), new Vector2(-14f, -116f));
+        dialogTable = BuildStatTable(body);
+        var content = dialogTable.Scroll.content;
+        dialogIcon = PrepRect("Item", content, TopLeft, new Vector2(12f, 0f),
+            new Vector2(116f, 116f)).gameObject.AddComponent<UI.Image>();
+        dialogIcon.preserveAspect = true;
+        dialogIcon.raycastTarget = false;
+        dialogQualityFrame = GearTileLayout.QualityFrame(dialogIcon.rectTransform, Outline);
+        dialogQuality = PrepText("Quality", dialogIcon.rectTransform, TopLeft, new Vector2(140f, -6f),
+            new Vector2(568f, 54f), "", 26, Ink);
+        dialogQuality.fontStyle = FontStyle.Bold;
+        dialogNotice = PrepText("Risk", dialogIcon.rectTransform, TopLeft, new Vector2(140f, -60f),
+            new Vector2(568f, 40f), "", 24, Ink);
+        dialogNote = PrepText("Description", content, TopLeft, Vector2.zero, new Vector2(-24f, 0f), "", 25, Ink);
+        dialogNote.rectTransform.anchorMax = TopRight;
     }
 }

@@ -107,9 +107,9 @@ public class SurvivorShooter : MonoBehaviour
     [Header("Отметка попадания (только игрок)")]
     [Tooltip("Щелчок, когда пуля попала во врага")]
     [SerializeField] AudioClip hitMarkerClip;
-    [Tooltip("Звук попадания в голову")]
+    [Tooltip("Звук меткого выстрела")]
     [SerializeField] AudioClip headshotMarkerClip;
-    [Tooltip("Звук убийства")]
+    [Tooltip("Звук при уничтожении цели")]
     [SerializeField] AudioClip killMarkerClip;
     [Range(0f, 1f)] [SerializeField] float markerVolume = 0.7f;
     [Tooltip("Сколько секунд видна отметка попадания")]

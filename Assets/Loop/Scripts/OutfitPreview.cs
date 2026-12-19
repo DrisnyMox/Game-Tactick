@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 /// <summary>
 /// Персонаж в окне снаряжения — сам игрок в мире. Пока окно открыто, включается своя CinemachineCamera перед лицом
-/// игрока (приоритет выше камеры игры). Остров за игроком закрывает фон окна: он на Canvas в режиме
+/// игрока (приоритет выше камеры игры). Остров за игроком затемняет фон окна: он на Canvas в режиме
 /// Screen Space - Camera, его рисует Main Camera. Игрок на это время переходит на слой Preview: Main Camera этот слой
 /// не рисует, а рисует Overlay-камера из стека Main Camera — поверх фона.
 ///
@@ -38,6 +38,8 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     [SerializeField] float transitionTime = 0.6f;
 
     Camera mainCamera;
+    Canvas backdrop;
+    float startNear, originalPlaneDistance;
     Renderer[] renderers;
     int[] savedLayers;
     int savedMask;
@@ -50,13 +52,27 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     float progress;
     // Камера игры в начале облёта: откуда (вокруг точки, на которую смотрит окно), куда смотрела, угол обзора
     float startYawAngle, startPitch, startDistance, startFov;
-    Vector3 startLook;
+    Vector3 startPoint, startLook;
+    Vector2 viewCenter = new(0.5f, 0.5f);
+    Vector2 viewSize = Vector2.one;
 
     /// <summary>Ход облёта: 0 — вид из камеры игры, 1 — вид окна</summary>
     public float Progress => progress;
 
     /// <summary>Камера вернулась туда, откуда взяла кадр: можно звать End</summary>
     public bool Returned => active && !opening && progress <= 0f;
+
+    /// <summary>Камера в режиме общего плана, без ручного изменения масштаба.</summary>
+    public bool IsFullBody => !focus.HasValue && Mathf.Approximately(zoom, 1f);
+
+    /// <summary>Свободная область между панелями в долях экрана. Начало координат внизу слева.</summary>
+    public void SetFraming(float centerX, float centerY, float width, float height)
+    {
+        if (!(width > 0f && height > 0f))
+            throw new System.ArgumentException("Для показа персонажа нужна область положительного размера.");
+        viewCenter = new Vector2(centerX, centerY);
+        viewSize = new Vector2(width, height);
+    }
 
     void Awake()
     {
@@ -77,13 +93,17 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
         if (camera != overlayCamera)
             return;
         overlayCamera.fieldOfView = mainCamera.fieldOfView;
-        overlayCamera.nearClipPlane = mainCamera.nearClipPlane;
+        // У игрока собственный буфер глубины. Длинное оружие не обрезаем вместе с окружением.
+        overlayCamera.nearClipPlane = startNear;
         overlayCamera.farClipPlane = mainCamera.farClipPlane;
     }
 
     /// <summary>Окно открылось: игрок переходит на слой Preview, камера окна облетает его от камеры игры к лицу</summary>
-    public void Begin()
+    public void Begin(Canvas worldBackdrop)
     {
+        backdrop = worldBackdrop;
+        originalPlaneDistance = backdrop.planeDistance;
+        startNear = mainCamera.nearClipPlane;
         // Части снаряжения включаются и выключаются, пока окно открыто: отрисовщики берутся вместе с выключенными.
         // Объекты с коллайдером (кости рэгдолла) слой не меняют: от слоя зависят попадания и проверка земли
         renderers = target.GetComponentsInChildren<Renderer>(true);
@@ -109,7 +129,8 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
         // Камера игры — в тех же величинах, что и камера окна: поворот и наклон вокруг точки окна и расстояние до неё.
         // Смотрела она не на эту точку (игрок сбоку от центра кадра), поэтому запоминается и её точка взгляда
         var from = mainCamera.transform;
-        var offset = point - from.position;
+        startPoint = point;
+        var offset = startPoint - from.position;
         startDistance = offset.magnitude;
         var dir = offset / startDistance;
         startYawAngle = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
@@ -137,6 +158,7 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
         overlayCamera.enabled = false;
         fill.enabled = false;
         mainCamera.cullingMask = savedMask;
+        backdrop.planeDistance = originalPlaneDistance;
         for (int i = 0; i < renderers.Length; i++)
             renderers[i].gameObject.layer = savedLayers[i];
     }
@@ -181,12 +203,32 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
         float fov = Mathf.Lerp(startFov, fieldOfView, e);
         float viewDistance = frame * 0.5f / Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad);
         float distance = Mathf.Lerp(startDistance, viewDistance, e);
-        var orbit = Quaternion.Euler(Mathf.Lerp(startPitch, pitch, e), Mathf.LerpAngle(startYawAngle, yaw, e), 0f);
-        var position = point - orbit * Vector3.forward * distance;
+        // При отдалении даже небольшой отрицательный наклон может увести камеру под землю.
+        float minPitch = Mathf.Asin(Mathf.Clamp((target.position.y + 0.22f - point.y) / viewDistance, -1f, 1f)) * Mathf.Rad2Deg;
+        var orbit = Quaternion.Euler(Mathf.Lerp(startPitch, Mathf.Max(pitch, minPitch), e),
+            Mathf.LerpAngle(startYawAngle, yaw, e), 0f);
+        // При возврате из крупного плана точка облёта должна вернуться туда же, где была до выбора слота.
+        var position = Vector3.Lerp(startPoint, point, e) - orbit * Vector3.forward * distance;
         var look = Vector3.Lerp(startLook, point, e);
-        outfitCamera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(look - position));
+        var rotation = Quaternion.LookRotation(look - position);
+        // В плоскости игрока высота кадра равна frame. Сдвигаем всю камеру с её стеком:
+        // персонаж и остров остаются в одной перспективе, включая переход от игровой камеры.
+        var offset = new Vector3((0.5f - viewCenter.x) * mainCamera.aspect, 0.5f - viewCenter.y, 0f);
+        position += rotation * offset * (frame * e);
+        outfitCamera.transform.SetPositionAndRotation(position, rotation);
         var lens = outfitCamera.Lens;
         lens.FieldOfView = fov;
+        // Убираем стены перед игроком, но сохраняем землю до нижнего края кадра.
+        // Глубина до земли измеряется вдоль оси камеры, как и NearClipPlane.
+        var forward = rotation * Vector3.forward;
+        float near = Vector3.Dot(target.position - position, forward) - 0.9f;
+        float drop = (rotation * Vector3.up).y * Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) - forward.y;
+        if (drop > 0.001f)
+            near = Mathf.Min(near, (position.y - target.position.y - 0.08f) / drop);
+        lens.NearClipPlane = Mathf.Lerp(startNear, Mathf.Max(startNear, near), e);
+        float plane = Mathf.Max(originalPlaneDistance, lens.NearClipPlane + 0.025f);
+        if (Mathf.Abs(backdrop.planeDistance - plane) > 0.001f)
+            backdrop.planeDistance = plane;
         outfitCamera.Lens = lens;
     }
 
@@ -224,10 +266,46 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
                 height = 1.05f;
                 break;
             default:
-                at = target.position + Vector3.up * 0.97f;
-                height = 2.5f;
+                FullBodyFrame(out at, out height);
                 break;
         }
         height /= zoom;
+    }
+
+    // Габариты стоящего игрока с запасом на шлем и ботинки. При повороте длинный ствол может выйти
+    // за край: сперва используем свободное место с другой стороны фигуры, затем отдаляем камеру.
+    void FullBodyFrame(out Vector3 at, out float height)
+    {
+        at = target.position + Vector3.up * 0.91f;
+        height = 1.97f / viewSize.y;
+        float left = -0.43f, right = 0.43f;
+        float strip = viewSize.x * mainCamera.aspect;
+        var rotation = Quaternion.Euler(pitch, yaw, 0f);
+        var toView = Matrix4x4.TRS(at, rotation, Vector3.one).inverse;
+        float spread = 2f * Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad) * mainCamera.aspect;
+        float leftSlope = (0.5f - viewCenter.x + viewSize.x * 0.5f) * spread;
+        float rightSlope = (0.5f - viewCenter.x - viewSize.x * 0.5f) * spread;
+
+        // Тело и одежда — SkinnedMeshRenderer. У оружия берём только активные меши, без частиц.
+        // Проверяем углы локальных границ относительно боковых плоскостей полосы в перспективе.
+        foreach (var renderer in renderers)
+        {
+            if (renderer is not MeshRenderer mesh || !mesh.enabled || !mesh.gameObject.activeInHierarchy)
+                continue;
+            var matrix = toView * mesh.localToWorldMatrix;
+            var bounds = mesh.localBounds;
+            var min = bounds.min;
+            var max = bounds.max;
+            for (int i = 0; i < 8; i++)
+            {
+                var p = matrix.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? min.x : max.x,
+                    (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z));
+                left = Mathf.Min(left, p.x + p.z * leftSlope - 0.04f);
+                right = Mathf.Max(right, p.x + p.z * rightSlope + 0.04f);
+            }
+        }
+        height = Mathf.Max(height, (right - left) / strip);
+        float halfWidth = height * strip * 0.5f;
+        at += rotation * Vector3.right * Mathf.Clamp(0f, right - halfWidth, left + halfWidth);
     }
 }

@@ -37,7 +37,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
     [SerializeField] float maxHealth = 100f;
     [Tooltip("Во сколько раз больше урон от попадания в голову")]
     [SerializeField] float headMultiplier = 2f;
-    [Tooltip("Толчок кости, в которую попала смертельная пуля")]
+    [Tooltip("Толчок кости при попадании, которое обнулило здоровье")]
     [SerializeField] float deathImpulse = 8f;
 
     [Header("Рэгдолл и подъём")]
@@ -153,7 +153,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
 
         bones = GetComponentsInChildren<Rigidbody>(true);
         if (bones.Length == 0)
-            Debug.LogError($"[CharacterHealth] {name}: на костях нет рэгдолла, пули пройдут насквозь и смерти не будет. " +
+            Debug.LogError($"[CharacterHealth] {name}: на костях нет рэгдолла, попадания не будут зарегистрированы. " +
                            "Запусти Tools/Unity/SetupArenaBot.cs.", this);
         hipsBody = hips.GetComponent<Rigidbody>();
         chestBody = Chest.GetComponentInParent<Rigidbody>();

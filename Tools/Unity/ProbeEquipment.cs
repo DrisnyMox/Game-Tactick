@@ -8,8 +8,8 @@ using UnityEngine;
 // Окно снаряжения в Play (сцена Base): каждый запуск снимает экран (что сделал прошлый шаг) в
 // Temp/EquipmentShots/<номер>_<шаг>.png и через кадр делает следующий шаг. Шаги: открыть окно (в профиль
 // добавляются зелёная туника, синие и оранжевые кеды, оранжевые колпак и перчатки Культа Солнца, надеваются зелёные штаны и фиолетовые перчатки
-// базового набора), выбрать нагрудник, надеть тунику, выбрать
-// оранжевые кеды, надеть их, выбрать шлем (камера к лицу) и колпак, надеть его, выбрать перчатки Культа Солнца, надеть их, выбрать оружие (в профиль добавлен синий карабин кочевника), надеть его, закрыть окно. Последний запуск снимает игрока в мире и возвращает профиль, каким он был
+// базового набора), сравнить и надеть тунику, кеды, колпак, перчатки, карабин.
+// Последний запуск снимает игрока в мире и возвращает профиль, каким он был
 // до первого шага (ключ Profile.v1 копируется в PlayerPrefs и обратно).
 // Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
 // Запускать с паузой в секунду-две между шагами: окно проявляется, камера персонажа доезжает.
@@ -86,38 +86,38 @@ public static class ProbeEquipment
                 break;
             case "chest":
                 Call(screen, "SelectSlot", GearSlot.Chest);
+                Compare(screen, GearKind.NomadChest, GearQuality.Green);
                 break;
             case "wear_tunic":
-                SelectCard(screen, GearKind.NomadChest, GearQuality.Green);
-                Call(screen, "WearSelected");
+                Equip(screen, GearKind.NomadChest, GearQuality.Green);
                 break;
             case "feet":
                 Call(screen, "SelectSlot", GearSlot.Feet);
-                SelectCard(screen, GearKind.SunShoes, GearQuality.Orange);
+                Compare(screen, GearKind.SunShoes, GearQuality.Orange);
                 break;
             case "wear_boots":
-                Call(screen, "WearSelected");
+                Equip(screen, GearKind.SunShoes, GearQuality.Orange);
                 break;
             case "head":
                 Call(screen, "SelectSlot", GearSlot.Head);
-                SelectCard(screen, GearKind.SunHead, GearQuality.Orange);
+                Compare(screen, GearKind.SunHead, GearQuality.Orange);
                 break;
             case "hands":
                 Call(screen, "SelectSlot", GearSlot.Hands);
-                SelectCard(screen, GearKind.SunGloves, GearQuality.Orange);
+                Compare(screen, GearKind.SunGloves, GearQuality.Orange);
                 break;
             case "wear_hands":
-                Call(screen, "WearSelected");
+                Equip(screen, GearKind.SunGloves, GearQuality.Orange);
                 break;
             case "wear_head":
-                Call(screen, "WearSelected");
+                Equip(screen, GearKind.SunHead, GearQuality.Orange);
                 break;
             case "weapon":
                 Call(screen, "SelectSlot", GearSlot.Weapon);
-                SelectCard(screen, GearKind.NomadCarbine, GearQuality.Blue);
+                Compare(screen, GearKind.NomadCarbine, GearQuality.Blue);
                 break;
             case "wear_weapon":
-                Call(screen, "WearSelected");
+                Equip(screen, GearKind.NomadCarbine, GearQuality.Blue);
                 break;
             case "closed":
                 Call(screen, "Close");
@@ -125,8 +125,38 @@ public static class ProbeEquipment
         }
     }
 
-    static void SelectCard(EquipmentScreen screen, GearKind kind, GearQuality quality) =>
-        Call(screen, "SelectCard", Profile.Current.gear.Find(piece => piece.kind == kind && piece.quality == quality));
+    static GearPiece Find(GearKind kind, GearQuality quality) =>
+        // Тестовые вещи добавлены в конец. В профиле уже может быть надета такая же вещь.
+        Profile.Current.gear.Last(piece => piece.kind == kind && piece.quality == quality);
+
+    static void Compare(EquipmentScreen screen, GearKind kind, GearQuality quality)
+    {
+        var before = Profile.WornIn(Gear.Slot(kind));
+        var saved = PlayerPrefs.GetString("Profile.v1");
+        Call(screen, "InspectCard", Find(kind, quality));
+        Debug.Assert(before == Profile.WornIn(Gear.Slot(kind)) && saved == PlayerPrefs.GetString("Profile.v1"),
+            "Сравнение изменило комплект");
+    }
+
+    static void Equip(EquipmentScreen screen, GearKind kind, GearQuality quality)
+    {
+        var piece = Find(kind, quality);
+        Call(screen, "SelectCard", piece);
+        Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == piece, "Вещь не надета после одного клика");
+        AssertSaved(piece, true);
+        Call(screen, "SelectCard", piece);
+        Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == null, "Повторный клик не освободил слот");
+        AssertSaved(piece, false);
+        Call(screen, "UndoWear");
+        Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == piece, "Отмена снятия не вернула вещь");
+        AssertSaved(piece, true);
+    }
+
+    static void AssertSaved(GearPiece piece, bool worn)
+    {
+        var saved = JsonUtility.FromJson<Profile.Data>(PlayerPrefs.GetString("Profile.v1"));
+        Debug.Assert(saved.gear[Profile.Current.gear.IndexOf(piece)].worn == worn, "Изменение не записано в профиль");
+    }
 
     static void Call(EquipmentScreen screen, string method, params object[] args) =>
         typeof(EquipmentScreen).GetMethod(method, Private).Invoke(screen, args);

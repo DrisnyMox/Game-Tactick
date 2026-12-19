@@ -284,7 +284,7 @@ public sealed class RaidHud
         var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
         LoopGui.Panel(rect, 0.85f);
         var title = LoopGui.Label(font * 2, TextAnchor.UpperCenter);
-        LoopGui.Shadowed(new Rect(rect.x, rect.y + font, w, font * 3), result.extracted ? "Эвакуация удалась" : "Вы уничтожены",
+        LoopGui.Shadowed(new Rect(rect.x, rect.y + font, w, font * 3), result.extracted ? "Эвакуация удалась" : "Эвакуация не удалась",
             title, result.extracted ? ExtractColor : new Color(1f, 0.45f, 0.4f));
         LoopGui.Shadowed(new Rect(rect.x + font, rect.y + font * 4, w - font * 2, h - font * 7), text, body, Color.white);
         body.wordWrap = false;

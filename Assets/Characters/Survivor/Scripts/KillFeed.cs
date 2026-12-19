@@ -2,8 +2,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Лента убийств в правом верхнем углу: «убийца → убитый», цвет имени по команде, «в голову» для выстрела
-/// в голову. Строка видна lineTime секунд, строк не больше maxLines. Игрок подписан «вы».
+/// Лента событий в правом верхнем углу. Цвет имени указывает команду, точные попадания отмечены отдельно.
+/// Строка видна lineTime секунд, строк не больше maxLines. Игрок подписан «вы».
 /// Слушает CharacterHealth.Killed. Объект с этим компонентом ставит Tools/Unity/SetupHitFeedback.cs.
 /// </summary>
 public class KillFeed : MonoBehaviour
@@ -34,7 +34,7 @@ public class KillFeed : MonoBehaviour
 
     void OnDisable() => CharacterHealth.Killed -= Character_Killed;
 
-    // Строка собирается один раз, при убийстве: куски с цветом команды вместо тегов <color>
+    // Строка собирается один раз при получении события: куски с цветом команды вместо тегов <color>
     void Character_Killed(CharacterHealth victim, CharacterHealth killer, bool headshot)
     {
         var text = new ColoredLine(headshot ? 4 : 3);
@@ -42,7 +42,7 @@ public class KillFeed : MonoBehaviour
         text.Set(1, "  →  ", Color.white);
         text.Set(2, Name(victim), TeamColor(victim));
         if (headshot)
-            text.Set(3, "  в голову", Headshot);
+            text.Set(3, "  меткий выстрел", Headshot);
         lines.Add(new Line { text = text, time = Time.time });
         if (lines.Count > maxLines)
             lines.RemoveAt(0);

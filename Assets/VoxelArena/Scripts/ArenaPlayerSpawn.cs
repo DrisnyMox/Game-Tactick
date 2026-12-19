@@ -12,7 +12,7 @@ using UnityEngine;
 [RequireComponent(typeof(VoxelArena))]
 public class ArenaPlayerSpawn : MonoBehaviour
 {
-    [Tooltip("Персонаж игрока: по нему показывается надпись «убит» и считаются союзники")]
+    [Tooltip("Персонаж игрока для отсчёта до возвращения и подсчёта союзников")]
     [SerializeField] CharacterHealth player;
     [Tooltip("Насколько выше поверхности ставить персонажа, м")]
     [SerializeField] float lift = 0.1f;
@@ -156,7 +156,7 @@ public class ArenaPlayerSpawn : MonoBehaviour
             if (seconds != shownSeconds)
             {
                 shownSeconds = seconds;
-                respawnText = $"убит, возрождение через {seconds}";
+                respawnText = $"Снова в игре через {seconds} с";
             }
             GUI.Label(new Rect(0, 0, Screen.width, Screen.height), respawnText, style);
         }

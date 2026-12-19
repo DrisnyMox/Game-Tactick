@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Слот в окне снаряжения (EquipmentScreen): иконка надетой части, название слота и части, полоса цвета качества,
-/// отметка «теряется». Нажатие выбирает слот. Собирает Tools/Unity/SetupEquipment.cs.
+/// Слот в окне снаряжения (EquipmentScreen): надетая вещь или число доступных вещей.
+/// Нажатие выбирает слот. Собирает Tools/Unity/SetupEquipment.cs.
 /// </summary>
 public class GearSlotView : MonoBehaviour
 {
@@ -16,32 +16,59 @@ public class GearSlotView : MonoBehaviour
 
     public UnityEngine.UI.Button Button => button;
 
-    static readonly Color EmptyText = new(0.5f, 0.55f, 0.58f);
+    GearTileLayout layout;
+
+    void OnRectTransformDimensionsChange() => layout?.Resize();
+
+    static string ShortName(GearKind kind) => kind switch
+    {
+        GearKind.ScrapRifle => "Винтовка",
+        GearKind.NomadCarbine => "Карабин",
+        GearKind.SunLauncher => "Гранатомёт",
+        GearKind.CoralSiegeGun => "Осадное орудие",
+        GearKind.PirateShotgun => "Дробовик",
+        _ => ShortSetName(kind),
+    };
+
+    internal static string ShortSetName(GearKind kind) => Gear.Set(kind) switch
+    {
+        GearSet.Nomads => "Кочевники",
+        GearSet.Atlantis => "Атлантис",
+        var set => Gear.SetName(set),
+    };
 
     /// <summary>Показать надетое; piece null — слот пуст, placeholder — бледная иконка базовой части слота</summary>
-    public void Show(GearSlot slot, GearPiece piece, Sprite pieceIcon, Sprite placeholder, bool markRisk = true)
+    public void Show(GearSlot slot, GearPiece piece, Sprite pieceIcon, Sprite placeholder, bool markRisk = true, int available = 0)
     {
-        slotLabel.text = Gear.SlotName(slot).ToUpper();
+        if (layout == null)
+        {
+            layout = new GearTileLayout(button, icon, qualityBar, selection, slotLabel, itemLabel, slot: true);
+            // Вместо повторения предупреждения на каждом слоте окно показывает одну сводку.
+            riskMark.SetActive(false);
+        }
+        slotLabel.text = Gear.SlotName(slot).ToUpperInvariant();
+        qualityBar.enabled = piece != null;
         if (piece != null)
         {
-            itemLabel.text = Gear.Name(piece.kind);
+            itemLabel.text = ShortName(piece.kind);
             itemLabel.color = Color.white;
             icon.sprite = pieceIcon;
             icon.color = Color.white;
             qualityBar.color = Gear.QualityColor(piece.quality);
-            riskMark.SetActive(markRisk && !Gear.IsFree(piece));
         }
         else
         {
-            itemLabel.text = placeholder != null ? "Не надето" : "Пока нечего надеть";
-            itemLabel.color = EmptyText;
+            itemLabel.text = markRisk && available > 0 ? $"В запасе {available}" : "Не надето";
+            itemLabel.color = GearTileLayout.Muted;
             icon.sprite = placeholder;
             icon.color = new Color(1f, 1f, 1f, 0.18f);
-            qualityBar.color = new Color(1f, 1f, 1f, 0.08f);
-            riskMark.SetActive(false);
         }
         icon.enabled = icon.sprite != null;
     }
 
-    public void SetSelected(bool value) => selection.enabled = value;
+    public void SetSelected(bool value)
+    {
+        layout.SetSelected(value);
+        slotLabel.color = value ? GearTileLayout.Accent : GearTileLayout.Muted;
+    }
 }

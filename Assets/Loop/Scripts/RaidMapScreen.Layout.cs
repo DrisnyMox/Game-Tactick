@@ -115,9 +115,9 @@ public sealed partial class RaidMapScreen
         Label("Extraction heading", card, new Rect(38, 97, 608, 30), "Эвакуация", 25, Accent, bold: true);
         Label("Extraction rules", card, new Rect(38, 132, 608, 52),
             "Найдите зелёный луч и оставайтесь в зоне эвакуации 10 секунд.", 22, Ink, TextAnchor.UpperLeft, wrap: true);
-        Label("Loss heading", card, new Rect(38, 198, 608, 30), "Потеря добычи", 25, Accent, bold: true);
+        Label("Loss heading", card, new Rect(38, 198, 608, 30), "Без эвакуации", 25, Accent, bold: true);
         Label("Loss rules", card, new Rect(38, 235, 608, 86),
-            "При гибели рюкзак теряется. В защищённом кармане остаётся один чертёж или несколько единиц самого ценного материала.",
+            "Содержимое рюкзака теряется. Защищённый карман сохранит один чертёж или несколько единиц самого ценного материала.",
             22, Ink, TextAnchor.UpperLeft, wrap: true);
         closeRules = Control("Close rules", card, new Rect(438, 329, 208, 46), "Закрыть", HideRules);
         rules.SetActive(false);

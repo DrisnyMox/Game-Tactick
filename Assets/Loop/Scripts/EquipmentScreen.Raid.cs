@@ -28,12 +28,13 @@ public partial class EquipmentScreen
 
     readonly List<SupplyRow> supplyRows = new();
     GameObject raidControls, backpackPage, freePage;
-    Text subtitle, footer, closeCaption, ammoStatus, issuedWeaponName;
-    string originalSubtitle, originalFooter, originalClose;
-    Button ownTab, backpackTab, freeTab;
+    Text subtitle, closeCaption, ammoStatus, issuedWeaponName;
+    Button ownTab, backpackTab, freeTab, departButton;
+    RectTransform raidTabs;
     Action returnToMap;
     Action<GearKind?> onDepart;
     GearKind? offeredWeapon;
+    int ammoBeforeFreeKit;
     RaidPage raidPage;
     bool IsPreparing => onDepart != null;
 
@@ -48,12 +49,8 @@ public partial class EquipmentScreen
 
         returnToMap = back ?? throw new ArgumentNullException(nameof(back));
         onDepart = depart ?? throw new ArgumentNullException(nameof(depart));
-        originalSubtitle = subtitle.text;
-        originalFooter = footer.text;
-        originalClose = closeCaption.text;
         subtitle.text = $"Перед вылазкой · {region}";
-        footer.text = "Esc — к карте";
-        closeCaption.text = "НАЗАД К КАРТЕ";
+        closeCaption.text = "Назад к карте";
         raidPage = RaidPage.Own;
         raidControls.SetActive(true);
         Open();
@@ -62,13 +59,9 @@ public partial class EquipmentScreen
 
     void FinishRaidPreparation()
     {
-        if (raidPage == RaidPage.Free)
-            Gear.Dress(worn, Profile.Worn());
         EventSystem.current.SetSelectedGameObject(null);
         raidControls.SetActive(false);
-        subtitle.text = originalSubtitle;
-        footer.text = originalFooter;
-        closeCaption.text = originalClose;
+        closeCaption.text = "Esc";
         foreach (var view in slots)
             view.Button.interactable = true;
         returnToMap = null;
@@ -80,16 +73,29 @@ public partial class EquipmentScreen
         if (!isOpen || page == raidPage)
             return;
 
-        bool changedKit = raidPage == RaidPage.Free || page == RaidPage.Free;
+        hoveredCard = null;
+        selected = equipped[(int)slot];
+        bool wasFree = raidPage == RaidPage.Free;
         raidPage = page;
         if (page == RaidPage.Free)
-            offeredWeapon ??= Profile.RollFreeRaidWeapon();
-        if (changedKit)
         {
-            Gear.Dress(worn, page == RaidPage.Free ? Profile.FreeRaidGear(offeredWeapon.Value) : Profile.Worn());
+            offeredWeapon ??= Profile.RollFreeRaidWeapon();
+            ammoBeforeFreeKit = player.GetComponent<SurvivorShooter>().Ammo;
+            Gear.Dress(worn, Profile.FreeRaidGear(offeredWeapon.Value));
+            preview.Focus(null);
+        }
+        else if (wasFree)
+        {
+            RestoreOwnKit();
             preview.Focus(null);
         }
         Refresh();
+    }
+
+    void RestoreOwnKit()
+    {
+        Gear.Dress(worn, Profile.Worn());
+        player.GetComponent<SurvivorShooter>().SetLoaded(ammoBeforeFreeKit);
     }
 
     void LaunchRaid()
@@ -99,7 +105,7 @@ public partial class EquipmentScreen
 
         GearKind? issuedWeapon = raidPage == RaidPage.Free ? offeredWeapon : null;
         var launch = onDepart;
-        Close(() => launch(issuedWeapon));
+        BeginClose(() => launch(issuedWeapon));
     }
 
     void RefreshRaidPreparation()
@@ -126,13 +132,12 @@ public partial class EquipmentScreen
                     Placeholder(gearSlot), markRisk: false);
                 slots[i].SetSelected(false);
             }
-            riskSummary.text = "Личный комплект и содержимое рюкзака останутся на базе.";
-            riskSummary.color = SafeColor;
+            SetRisk(issuedGear.Count, 0);
         }
 
         int rounds = (free ? Profile.FreeKit : Profile.Current.carried)[ItemId.Ammo];
         ammoStatus.text = rounds == 0 ? "В рюкзаке нет патронов" : $"Патроны в рюкзаке: {rounds}";
-        ammoStatus.color = rounds == 0 ? RiskColor : PrepInk;
+        ammoStatus.color = rounds == 0 ? Bad : PrepInk;
         if (raidPage == RaidPage.Backpack)
             RefreshSupplyRows();
     }
@@ -150,9 +155,6 @@ public partial class EquipmentScreen
 
     void BuildRaidPreparation()
     {
-        footer = window.Find("Footer").GetComponent<Text>();
-        closeCaption = closeButton.GetComponentInChildren<Text>();
-
         var root = new GameObject("Raid preparation", typeof(RectTransform)).GetComponent<RectTransform>();
         root.SetParent(window, false);
         root.anchorMin = Vector2.zero;
@@ -160,21 +162,48 @@ public partial class EquipmentScreen
         root.offsetMin = root.offsetMax = Vector2.zero;
         raidControls = root.gameObject;
 
-        PrepButton("Depart", root, TopRight, new Vector2(-342f, -80f), new Vector2(230f, 60f),
+        departButton = PrepButton("Depart", root, TopRight, new Vector2(-342f, -80f), new Vector2(230f, 60f),
             "Отправиться", LaunchRaid, true);
         var tabs = PrepRect("Loadout tabs", root, TopRight, new Vector2(-96f, -171f), new Vector2(540f, 47f));
+        raidTabs = tabs;
         ownTab = PrepButton("Own loadout", tabs, TopLeft, Vector2.zero, new Vector2(174f, 47f),
             "Свой комплект", () => SelectRaidPage(RaidPage.Own));
         backpackTab = PrepButton("Backpack tab", tabs, TopLeft, new Vector2(183f, 0f), new Vector2(174f, 47f),
             "Рюкзак", () => SelectRaidPage(RaidPage.Backpack));
         freeTab = PrepButton("Free loadout", tabs, TopLeft, new Vector2(366f, 0f), new Vector2(174f, 47f),
             "Бесплатный набор", () => SelectRaidPage(RaidPage.Free));
+        StyleButton(departButton, "Отправиться", 25, true);
+        StyleButton(ownTab, "Свой комплект", 22);
+        StyleButton(backpackTab, "Рюкзак", 22);
+        StyleButton(freeTab, "Бесплатный набор", 22);
 
         ammoStatus = PrepText("Ammunition", root, new Vector2(1f, 0f), new Vector2(-96f, 76f),
             new Vector2(540f, 30f), "", 22, PrepInk, TextAnchor.MiddleRight);
         BuildBackpackPage(root);
         BuildFreePage(root);
         raidControls.SetActive(false);
+    }
+
+    void LayoutRaid(float width, float right, float rightWidth)
+    {
+        var automatic = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Automatic };
+        closeButton.navigation = bonusButton.navigation = automatic;
+        PlaceUI((RectTransform)departButton.transform, width - Margin - 487, 7, 222, 60);
+        PlaceUI(raidTabs, right, 76, rightWidth, 48);
+        float tab = (rightWidth - 18f) / 3f;
+        int i = 0;
+        foreach (var button in new[] { ownTab, backpackTab, freeTab })
+        {
+            PlaceUI((RectTransform)button.transform, (tab + 9) * i++, 0, tab, 48);
+            var label = button.GetComponentInChildren<Text>();
+            StretchIn(label.rectTransform, 0, 0, 1, 1, 3, 0, -3, 0);
+            label.fontSize = 22;
+        }
+        PlaceUI(ammoStatus.rectTransform, right - 285, 82, 270, 35);
+        ammoStatus.fontSize = 20;
+        float pageX = right + (rightWidth - 540f) * 0.5f;
+        PlaceUI((RectTransform)backpackPage.transform, pageX, ListTop, 540, 460);
+        PlaceUI((RectTransform)freePage.transform, pageX, ListTop, 540, 460);
     }
 
     void BuildBackpackPage(RectTransform root)

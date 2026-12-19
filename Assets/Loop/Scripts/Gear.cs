@@ -145,7 +145,7 @@ public static class Gear
     /// Показать на игроке эти части в их цвете качества, остальные снять, и дать в руки ствол из них
     /// (SurvivorShooter на том же объекте). Без ствола в руках — бесплатный серый ScrapRifle
     /// </summary>
-    public static void Dress(WornGear worn, IEnumerable<GearPiece> pieces)
+    public static void Dress(WornGear worn, IEnumerable<GearPiece> pieces, bool changeWeapon = true)
     {
         var colors = new Dictionary<string, Color>();
         GearPiece weapon = null;
@@ -157,6 +157,8 @@ public static class Gear
                 colors.Add(Model(piece.kind), QualityColor(piece.quality));
         }
         worn.Show(colors);
-        worn.GetComponent<SurvivorShooter>().SetWeapon(Model(weapon?.kind ?? GearKind.ScrapRifle), QualityColor(weapon?.quality ?? GearQuality.Gray));
+        // Смена одежды не должна перезаправлять магазин или сбрасывать анимацию оружия.
+        if (changeWeapon)
+            worn.GetComponent<SurvivorShooter>().SetWeapon(Model(weapon?.kind ?? GearKind.ScrapRifle), QualityColor(weapon?.quality ?? GearQuality.Gray));
     }
 }

@@ -233,7 +233,7 @@ public class BaseHub : MonoBehaviour
         float w = Mathf.Min(Screen.width - 40, font * 26);
         string body = result.extracted
             ? $"Вынесено: {result.DescribeExtracted()}.\nПрипасы — в рюкзаке, материалы — на складе."
-            : $"Персонаж уничтожен. Потеряно: {result.DescribeLost()}.";
+            : $"Потеряно: {result.DescribeLost()}.";
         if (!result.extracted && !result.kept.IsEmpty)
             body += $"\nЗащищённый карман сохранил: {result.kept.Describe()}.";
         if (result.lostGear.Length > 0)
@@ -246,7 +246,7 @@ public class BaseHub : MonoBehaviour
         var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
         LoopGui.Panel(rect, 0.9f);
         GUILayout.BeginArea(new Rect(rect.x + font, rect.y + font * 0.6f, w - font * 2, h - font * 1.2f));
-        GUILayout.Label(result.extracted ? "Вы вернулись с вылазки" : "Вылазка провалена", title);
+        GUILayout.Label(result.extracted ? "Вы вернулись с вылазки" : "Эвакуация не удалась", title);
         GUILayout.Label(body, text);
         GUILayout.FlexibleSpace();
         if (GUILayout.Button("Дальше  [Enter]", button))

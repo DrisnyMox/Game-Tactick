@@ -625,8 +625,8 @@ public static class SetupEquipment
         var detailAbout = Label("About", details.rectTransform, body, "", 23, new Color32(0xC9, 0xD3, 0xD8, 0xFF), TextAnchor.UpperLeft);
         Place(detailAbout.rectTransform, new Vector2(0f, 1f), new Vector2(24f, -146f), new Vector2(492f, 92f));
         detailAbout.horizontalOverflow = HorizontalWrapMode.Wrap;
-        var wear = NewButton("Wear Button", details.rectTransform, "НАДЕТЬ", 32, true);
-        Place((RectTransform)wear.transform, new Vector2(0f, 0f), new Vector2(24f, 24f), new Vector2(300f, 62f));
+        var undo = NewButton("Undo Button", details.rectTransform, "Вернуть прежнее", 24, true);
+        Place((RectTransform)undo.transform, new Vector2(0f, 0f), new Vector2(24f, 24f), new Vector2(300f, 62f));
         var takeOff = NewButton("Take Off Button", details.rectTransform, "СНЯТЬ", 30, false);
         Place((RectTransform)takeOff.transform, new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(180f, 62f));
 
@@ -654,8 +654,7 @@ public static class SetupEquipment
         so.FindProperty("detailSet").objectReferenceValue = detailSet;
         so.FindProperty("detailAbout").objectReferenceValue = detailAbout;
         so.FindProperty("detailRisk").objectReferenceValue = detailRisk;
-        so.FindProperty("wearButton").objectReferenceValue = wear;
-        so.FindProperty("wearLabel").objectReferenceValue = wear.GetComponentInChildren<Text>();
+        so.FindProperty("undoButton").objectReferenceValue = undo;
         so.FindProperty("takeOffButton").objectReferenceValue = takeOff;
         so.FindProperty("closeButton").objectReferenceValue = close;
         so.FindProperty("fullBodyButton").objectReferenceValue = fullBody;
