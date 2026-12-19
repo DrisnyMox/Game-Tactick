@@ -9852,6 +9852,10 @@ MonoBehaviour:
   falloffEnd: 26
   farDamageShare: 0.25
   hitImpulse: 1.1
+  jumpKnockdownChance: 1
+  jumpKnockbackSpeed: 9
+  jumpHitPointImpulse: 30
+  farKnockbackShare: 0.35
   pelletKnockbackRange: 7
   pelletKnockbackSpeed: 16
   pelletFragmentImpulse: 14

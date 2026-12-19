@@ -71,6 +71,7 @@ public partial class RaidDirector : MonoBehaviour
     Backpack playerBackpack;
     SurvivorShooter playerShooter;
     StarterAssets.StarterAssetsInputs playerInput;
+    StarterAssets.ThirdPersonController playerThirdPerson;
     CharacterController playerController;
     RaidHud hud;
     RaidLootView lootView;
@@ -145,6 +146,7 @@ public partial class RaidDirector : MonoBehaviour
         playerBackpack = player.GetComponent<Backpack>();
         playerShooter = player.GetComponent<SurvivorShooter>();
         playerInput = player.GetComponent<StarterAssets.StarterAssetsInputs>();
+        playerThirdPerson = player.GetComponent<StarterAssets.ThirdPersonController>();
         playerController = player.GetComponent<CharacterController>();
         hud = new RaidHud(player, playerBackpack, pocketMaterials);
         lootView = RaidLootView.Create(gameObject.scene, playerBackpack, pocketMaterials, lootGearIcons, lootCardGlow);
@@ -511,7 +513,7 @@ public partial class RaidDirector : MonoBehaviour
     {
         var velocity = playerController.velocity;
         velocity.y = 0f;
-        if (!playerInput.sprint || !playerController.isGrounded || velocity.magnitude < 3f || Time.time < nextStepNoise)
+        if (!playerThirdPerson.IsSprinting || !playerController.isGrounded || velocity.magnitude < 3f || Time.time < nextStepNoise)
             return;
         nextStepNoise = Time.time + 0.4f;
         Noise.Make(player.transform.position, Noise.SprintRadius * sprintNoiseScale, player);

@@ -62,9 +62,14 @@ public class CharacterHealth : MonoBehaviour, IShootable
 
     enum Pose { Standing, Knocked, GettingUp }
 
+    const float MaxBoneDeltaVelocity = 7.5f;
+    const float JumpVelocityKeepHoriz = 0.85f;
+
     Animator animator;
     CharacterController controller;
+    ThirdPersonController thirdPerson;
     SurvivorShooter shooter;
+    SurvivorAcrobatics acrobatics;
     Transform head;
     Transform hips;
     Rigidbody hipsBody, chestBody;
@@ -98,6 +103,11 @@ public class CharacterHealth : MonoBehaviour, IShootable
     public bool IsDead => Health <= 0f;
     /// <summary>Сбит с ног и ещё не встал: лежит рэгдоллом или поднимается</summary>
     public bool KnockedDown => pose != Pose.Standing;
+    /// <summary>Выполняет ли персонаж прыжок или воздушную фазу сальто</summary>
+    public bool IsJumpingOrFlipping =>
+        !IsDead && !KnockedDown &&
+        ((acrobatics != null && acrobatics.IsAirborneFlip) ||
+         (thirdPerson != null && thirdPerson.IsNormalJumpAirborne));
     /// <summary>Время последнего попадания (Time.time): по нему экран вспыхивает красным</summary>
     public float LastHitTime { get; private set; } = float.NegativeInfinity;
     /// <summary>Где стоял стрелок при последнем попадании (у взрыва — где граната): туда показывает стрелка урона</summary>
@@ -108,6 +118,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
     // Для RagdollImpact
     internal float BreakSpeed => breakSpeed;
     internal float BreakRadius => breakRadius;
+    internal float DeathImpulse => deathImpulse;
 
     public event Action<CharacterHealth> Died;
 
@@ -129,7 +140,9 @@ public class CharacterHealth : MonoBehaviour, IShootable
     {
         animator = GetComponent<Animator>();
         controller = GetComponent<CharacterController>();
+        thirdPerson = GetComponent<ThirdPersonController>();
         shooter = GetComponent<SurvivorShooter>();
+        acrobatics = GetComponent<SurvivorAcrobatics>();
         head = animator.GetBoneTransform(HumanBodyBones.Head);
         hips = animator.GetBoneTransform(HumanBodyBones.Hips);
         Chest = animator.GetBoneTransform(HumanBodyBones.Chest);
@@ -194,17 +207,24 @@ public class CharacterHealth : MonoBehaviour, IShootable
         return false;
     }
 
-    internal void ReceiveShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker)
+    internal void ReceiveShot(RaycastHit hit, Vector3 direction, float damage, CharacterHealth attacker,
+        float pointImpulse = 0f, bool applyDeathBoneImpulse = true)
     {
         if (attacker.Team == team)
             return;
+        float powerScale = attacker.Bonuses.KnockbackPowerScale;
         if (IsDead)
         {
-            if (hit.rigidbody != null)
-                hit.rigidbody.AddForceAtPosition(direction * deathImpulse * 0.3f, hit.point, ForceMode.Impulse);
+            if (applyDeathBoneImpulse && hit.rigidbody != null)
+            {
+                float deadImpulse = pointImpulse > 0f ? pointImpulse : deathImpulse * 0.3f * powerScale;
+                ApplyHitPointImpulse(hit.rigidbody, hit.point, direction, deadImpulse);
+            }
             return;
         }
 
+        bool wasJumping = IsJumpingOrFlipping;
+        Vector3 jumpVelocity = wasJumping ? CaptureAirborneVelocity() : Vector3.zero;
         var bonuses = Bonuses;
         bool headshot = IsHead(hit.collider);
         float critical = GearBonuses.RollChance(attacker.Bonuses.CriticalChance) ? GearBonuses.CriticalDamageMultiplier : 1f;
@@ -212,9 +232,19 @@ public class CharacterHealth : MonoBehaviour, IShootable
         TakeDamage(amount, attacker.transform.position, attacker, headshot);
         // Лежащий рэгдоллом вздрагивает от пули, как уничтоженный
         if (pose == Pose.Knocked && !IsDead && hit.rigidbody != null)
-            hit.rigidbody.AddForceAtPosition(direction * deathImpulse * 0.3f, hit.point, ForceMode.Impulse);
-        else if (IsDead && hit.rigidbody != null)
-            hit.rigidbody.AddForceAtPosition(direction * deathImpulse, hit.point, ForceMode.Impulse);
+            ApplyHitPointImpulse(hit.rigidbody, hit.point, direction, deathImpulse * 0.3f * powerScale);
+        else if (IsDead)
+        {
+            if (jumpVelocity.sqrMagnitude > 1e-6f)
+                AddRagdollVelocity(jumpVelocity);
+            if (applyDeathBoneImpulse && hit.rigidbody != null)
+            {
+                float fatalImpulse = wasJumping
+                    ? Mathf.Max(deathImpulse * powerScale, pointImpulse)
+                    : deathImpulse * powerScale;
+                ApplyHitPointImpulse(hit.rigidbody, hit.point, direction, fatalImpulse);
+            }
+        }
     }
 
     /// <summary>
@@ -231,6 +261,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
             return;
 
         float falloff = 1f - distance / radius;
+        Vector3 inherited = IsJumpingOrFlipping ? CaptureAirborneVelocity() * 0.5f : Vector3.zero;
         if (!IsDead)
         {
             TakeDamage(damage * falloff * Bonuses.BlastDamageScale, center, attacker, false);
@@ -242,15 +273,73 @@ public class CharacterHealth : MonoBehaviour, IShootable
             impact.enabled = true;
         // Всё тело получает одну скорость, по расстоянию до груди. Толчок каждой кости по её расстоянию до центра
         // давал ближним костям заметно больше скорости, и на сильном взрыве суставы рэгдолла растягивало
-        var velocity = (Chest.position - (center - Vector3.up * knockLift)).normalized * (knockSpeed * falloff);
+        float speed = knockSpeed * falloff * Bonuses.KnockbackResistanceScale;
+        var velocity = inherited + (Chest.position - (center - Vector3.up * knockLift)).normalized * speed;
         AddRagdollVelocity(velocity);
     }
 
-    internal void ApplyShotKnockback(Vector3 velocity)
+    internal bool TryApplyJumpKnockback(RaycastHit hit, Vector3 direction, float distance, ShooterWeapon weapon, CharacterHealth attacker)
     {
+        if (IsDead || KnockedDown || attacker.Team == team || weapon == null || !IsJumpingOrFlipping)
+            return false;
+
+        float distFactor = weapon.KnockbackFactorAt(distance, attacker.Bonuses.KnockbackRangeScale);
+        if (distFactor <= 0f)
+            return false;
+
+        float baseChance = weapon.JumpKnockdownChance;
+        if (baseChance <= 0f)
+            return false;
+
+        float powerScale = attacker.Bonuses.KnockbackPowerScale;
+        float resistScale = Bonuses.KnockbackResistanceScale;
+        float chance = baseChance >= 1f
+            ? 1f
+            : Mathf.Clamp01(baseChance * distFactor * powerScale * resistScale);
+        if (!GearBonuses.RollChance(chance))
+            return false;
+
+        float bodySpeed = weapon.JumpKnockbackSpeed * distFactor * powerScale * resistScale;
+        float pointImpulse = weapon.JumpHitPointImpulse * distFactor * powerScale * resistScale;
+        ApplyShotKnockback(direction, bodySpeed, hit, pointImpulse);
+        return true;
+    }
+
+    internal void ApplyShotKnockback(Vector3 bodyDirection, float bodySpeed, RaycastHit hit = default, float pointImpulse = 0f)
+    {
+        Vector3 inherited = !IsDead && !KnockedDown && IsJumpingOrFlipping ? CaptureAirborneVelocity() : Vector3.zero;
         if (!IsDead)
             KnockDown();
-        AddRagdollVelocity(velocity);
+
+        Vector3 launchDir = ComputeKnockDirection(bodyDirection);
+        Vector3 velocity = inherited + launchDir * bodySpeed;
+        if (velocity.sqrMagnitude > 1e-6f)
+            AddRagdollVelocity(velocity);
+        if (pointImpulse > 0f && hit.rigidbody != null)
+            ApplyHitPointImpulse(hit.rigidbody, hit.point, bodyDirection, pointImpulse);
+    }
+
+    internal static void ApplyHitPointImpulse(Rigidbody hitBone, Vector3 hitPoint, Vector3 direction, float impulse)
+    {
+        if (hitBone == null || impulse <= 0f || direction.sqrMagnitude <= 1e-6f)
+            return;
+        // Ограничиваем точечный импульс относительно массы кости, чтобы удар в конечность не растягивал суставы.
+        float clamped = Mathf.Min(impulse, hitBone.mass * MaxBoneDeltaVelocity);
+        hitBone.AddForceAtPosition(direction.normalized * clamped, hitPoint, ForceMode.Impulse);
+    }
+
+    static Vector3 ComputeKnockDirection(Vector3 direction)
+    {
+        Vector3 norm = direction.sqrMagnitude > 1e-6f ? direction.normalized : Vector3.forward;
+        return (norm + Vector3.up * 0.22f).normalized;
+    }
+
+    Vector3 CaptureAirborneVelocity()
+    {
+        Vector3 raw = acrobatics != null && acrobatics.IsFlipping
+            ? acrobatics.CurrentVelocity
+            : thirdPerson != null ? thirdPerson.CurrentMotionVelocity : Vector3.zero;
+        return new Vector3(raw.x * JumpVelocityKeepHoriz, Mathf.Clamp(raw.y, -8f, 6f), raw.z * JumpVelocityKeepHoriz);
     }
 
     void AddRagdollVelocity(Vector3 velocity)

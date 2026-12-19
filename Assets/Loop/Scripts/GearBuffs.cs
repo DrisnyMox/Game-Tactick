@@ -28,6 +28,8 @@ public enum GearBuffKind
     Luck,
     DoubleMaterials,
     SaveGear,
+    KnockbackPower,
+    KnockbackResistance,
 }
 
 [Serializable]
@@ -50,15 +52,16 @@ public static class GearBuffs
     {
         GearBuffKind.Reload, GearBuffKind.Recoil, GearBuffKind.AimTime,
         GearBuffKind.ShotNoise, GearBuffKind.ShotInterval, GearBuffKind.RecoilRecovery, GearBuffKind.CriticalChance,
+        GearBuffKind.KnockbackPower,
     };
 
     static readonly GearBuffKind[][] ClothingBySlot =
     {
         new[] { GearBuffKind.MaxHealth, GearBuffKind.Armor, GearBuffKind.BulletResistance, GearBuffKind.Luck },
-        new[] { GearBuffKind.MaxHealth, GearBuffKind.Armor, GearBuffKind.BulletResistance, GearBuffKind.BlastResistance, GearBuffKind.SaveGear },
-        new[] { GearBuffKind.Healing, GearBuffKind.GrenadePower, GearBuffKind.DoubleMaterials, GearBuffKind.Luck },
-        new[] { GearBuffKind.MoveSpeed, GearBuffKind.JumpHeight, GearBuffKind.Dodge, GearBuffKind.BlastResistance },
-        new[] { GearBuffKind.MoveSpeed, GearBuffKind.JumpHeight, GearBuffKind.Dodge, GearBuffKind.SaveGear, GearBuffKind.DoubleMaterials },
+        new[] { GearBuffKind.MaxHealth, GearBuffKind.Armor, GearBuffKind.BulletResistance, GearBuffKind.BlastResistance, GearBuffKind.SaveGear, GearBuffKind.KnockbackResistance },
+        new[] { GearBuffKind.Healing, GearBuffKind.GrenadePower, GearBuffKind.DoubleMaterials, GearBuffKind.Luck, GearBuffKind.KnockbackPower },
+        new[] { GearBuffKind.MoveSpeed, GearBuffKind.JumpHeight, GearBuffKind.Dodge, GearBuffKind.BlastResistance, GearBuffKind.KnockbackResistance },
+        new[] { GearBuffKind.MoveSpeed, GearBuffKind.JumpHeight, GearBuffKind.Dodge, GearBuffKind.SaveGear, GearBuffKind.DoubleMaterials, GearBuffKind.KnockbackResistance },
     };
 
     public static GearBuff[] Roll(GearKind kind, GearQuality quality)
@@ -94,9 +97,9 @@ public static class GearBuffs
     {
         int step = buff switch
         {
-            GearBuffKind.Healing => 4,
+            GearBuffKind.Healing or GearBuffKind.KnockbackPower => 4,
             GearBuffKind.MaxHealth or GearBuffKind.JumpHeight or GearBuffKind.CriticalChance or GearBuffKind.GrenadePower or
-                GearBuffKind.Luck or GearBuffKind.DoubleMaterials => 3,
+                GearBuffKind.Luck or GearBuffKind.DoubleMaterials or GearBuffKind.KnockbackResistance => 3,
             GearBuffKind.Armor or GearBuffKind.MoveSpeed or GearBuffKind.Dodge or GearBuffKind.BulletResistance or
                 GearBuffKind.BlastResistance or GearBuffKind.SaveGear => 2,
             _ => weapon ? 3 : 1,
@@ -151,6 +154,8 @@ public static class GearBuffs
         GearBuffKind.Luck => ("Шанс улучшить цвет в ящике", ""),
         GearBuffKind.DoubleMaterials => ("Шанс добыть материалы ×2", ""),
         GearBuffKind.SaveGear => ("Шанс сохранить вещь", ""),
+        GearBuffKind.KnockbackPower => ("Отбрасывание", "+"),
+        GearBuffKind.KnockbackResistance => ("Сопротивление отбрасыванию", "+"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Неизвестный бафф снаряжения"),
     };
 }
@@ -163,6 +168,7 @@ public struct GearBonuses
     int sprintNoise, knockTime, packCapacity, reload, recoil, aimTime, shotNoise, shotInterval, recoilRecovery;
     int maxHealth, jumpHeight, armor, moveSpeed, criticalChance, dodge, healing, grenadePower;
     int bulletResistance, blastResistance, luck, doubleMaterials, saveGear;
+    int knockbackPower, knockbackResistance;
 
     // Несколько вещей могут сокращать одно и то же время. Остаток базового значения — не менее 65 %.
     static float Rate(int percent, int cap) => Math.Min(percent, cap) * 0.01f;
@@ -192,6 +198,9 @@ public struct GearBonuses
     public float LuckChance => Rate(luck, 35);
     public float DoubleMaterialsChance => Rate(doubleMaterials, 35);
     public float SaveGearChance => Rate(saveGear, 25);
+    public float KnockbackPowerScale => Increase(knockbackPower, 45);
+    public float KnockbackRangeScale => Increase(knockbackPower, 45);
+    public float KnockbackResistanceScale => Reduction(knockbackResistance, 45);
 
     public static GearBonuses FromLoadout(IEnumerable<GearPiece> pieces)
     {
@@ -227,6 +236,8 @@ public struct GearBonuses
             GearBuffKind.Luck => (luck, LuckChance),
             GearBuffKind.DoubleMaterials => (doubleMaterials, DoubleMaterialsChance),
             GearBuffKind.SaveGear => (saveGear, SaveGearChance),
+            GearBuffKind.KnockbackPower => (knockbackPower, KnockbackPowerScale - 1f),
+            GearBuffKind.KnockbackResistance => (knockbackResistance, 1f - KnockbackResistanceScale),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Неизвестный бафф снаряжения"),
         };
         return (raw, (int)Math.Round(fraction * 100f));
@@ -268,6 +279,8 @@ public struct GearBonuses
                 case GearBuffKind.Luck: luck += buff.percent; break;
                 case GearBuffKind.DoubleMaterials: doubleMaterials += buff.percent; break;
                 case GearBuffKind.SaveGear: saveGear += buff.percent; break;
+                case GearBuffKind.KnockbackPower: knockbackPower += buff.percent; break;
+                case GearBuffKind.KnockbackResistance: knockbackResistance += buff.percent; break;
                 default: throw new ArgumentOutOfRangeException(nameof(piece), buff.kind, "Неизвестный бафф снаряжения");
             }
         }

@@ -428,6 +428,10 @@ public static class SetupNomadCarbine
         weapon.FindProperty("falloffEnd").floatValue = 50f;
         weapon.FindProperty("farDamageShare").floatValue = 0.5f;
         weapon.FindProperty("hitImpulse").floatValue = 3f;
+        weapon.FindProperty("jumpKnockdownChance").floatValue = 0.12f;
+        weapon.FindProperty("jumpKnockbackSpeed").floatValue = 3.2f;
+        weapon.FindProperty("jumpHitPointImpulse").floatValue = 16f;
+        weapon.FindProperty("farKnockbackShare").floatValue = 0.45f;
         weapon.FindProperty("craterRadiusInVoxels").floatValue = 0.8f;
         weapon.FindProperty("spreadAngle").floatValue = 0.35f;
         weapon.FindProperty("spreadBloomPerShot").floatValue = 0.15f;

@@ -79,6 +79,7 @@ public class Grenade : MonoBehaviour
     CharacterHealth thrower;
     float blastScale = 1f;
     float damageScale = 1f;
+    float knockScale = 1f;
     float explodeTime;
     float explodedAt = -1f;
     float flashIntensity;
@@ -111,6 +112,7 @@ public class Grenade : MonoBehaviour
         thrower = owner;
         var bonuses = owner.Bonuses;
         blastScale = ScaleFor(bonuses);
+        knockScale = bonuses.KnockbackPowerScale;
         // Критический урон снаряда определяется в момент выстрела.
         bool critical = explodeOnImpact && GearBonuses.RollChance(bonuses.CriticalChance);
         damageScale = blastScale * (critical ? GearBonuses.CriticalDamageMultiplier : 1f);
@@ -213,7 +215,7 @@ public class Grenade : MonoBehaviour
         // Ушедший с карты рейдер (Withdraw) выключен: его взрыв не задевает.
         foreach (var character in CharacterHealth.All)
             if (character.gameObject.activeInHierarchy)
-                character.OnBlast(center, BlastRadius, damage * damageScale, knockSpeed * blastScale, knockLift, thrower);
+                character.OnBlast(center, BlastRadius, damage * damageScale, knockSpeed * blastScale * knockScale, knockLift, thrower);
 
         Noise.Make(center, Noise.BlastRadius, thrower);
     }

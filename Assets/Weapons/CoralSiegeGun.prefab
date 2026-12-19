@@ -12293,14 +12293,25 @@ MonoBehaviour:
   emptyClip: {fileID: 8300000, guid: 9b2ce00d16b72c34a9b46200421a6def, type: 3}
   magazineSize: 45
   fireInterval: 0.19
+  semiAutomatic: 0
   reloadTime: 3.8
   range: 200
   damage: 42
+  pelletsPerShot: 1
   falloffStart: 45
   falloffEnd: 95
   farDamageShare: 0.7
   hitImpulse: 9
+  jumpKnockdownChance: 0.75
+  jumpKnockbackSpeed: 8
+  jumpHitPointImpulse: 36
+  farKnockbackShare: 0.7
+  pelletKnockbackRange: 0
+  pelletKnockbackSpeed: 0
+  pelletFragmentImpulse: 0
   craterRadiusInVoxels: 2.5
+  pelletCraterRadiusBonus: 0
+  pelletCraterBoostRange: 0
   spreadAngle: 0.38
   spreadBloomPerShot: 0.25
   maxSpreadAngle: 0.78
@@ -12310,6 +12321,8 @@ MonoBehaviour:
   recoilPitch: 0.24
   recoilYaw: 0.05
   kickAngle: 4
+  barrelKickPitch: 0
+  barrelKickTravel: 0.015
   aimMoveSpeed: 1.15
   moveSpeedScale: 0.78
   botFireDistance: 55

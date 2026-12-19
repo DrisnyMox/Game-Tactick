@@ -394,8 +394,6 @@ public class SurvivorShooter : MonoBehaviour
             aimSpeed *= Bonuses.AimSpeedScale;
         aimWeight = Mathf.MoveTowards(aimWeight, aimTarget, aimSpeed * Time.deltaTime);
 
-        if (aiming)
-            input.sprint = false;
         float moveScale = Bonuses.MoveSpeedScale;
         controller.MoveSpeed = (aiming ? weapon.AimMoveSpeed : defaultMoveSpeed * weapon.MoveSpeedScale) * moveScale;
         controller.SprintSpeed = defaultSprintSpeed * weapon.MoveSpeedScale * moveScale;
@@ -574,10 +572,16 @@ public class SurvivorShooter : MonoBehaviour
         rightFoot.rotation = rightRotation;
     }
 
-    void OnEnable() => reloadSoundNeedsPreparation = true;
+    void OnEnable()
+    {
+        reloadSoundNeedsPreparation = true;
+        controller.ExternalSprintBlocker = ShouldBlockSprint;
+    }
 
     void OnDisable()
     {
+        if (controller.ExternalSprintBlocker == ShouldBlockSprint)
+            controller.ExternalSprintBlocker = null;
         continuingBurst = false;
         flipTorsoBlend = 0f;
         if (animator != null && rifleTorsoLayer >= 0)
@@ -586,6 +590,8 @@ public class SurvivorShooter : MonoBehaviour
             weapon.StopReloadSound();
         ResetWeaponMotion();
     }
+
+    bool ShouldBlockSprint() => aiming || ((AimInput || FireInput) && !Reloading);
 
     void ResetWeaponMotion()
     {
@@ -654,7 +660,7 @@ public class SurvivorShooter : MonoBehaviour
         bool flipping = acrobatics != null && acrobatics.IsFlipping;
         Quaternion flipRoll = ResolveFlipRoll(flipping);
 
-        bool heavyRun = !flipping && weapon.HipCarry && input.sprint && input.move.sqrMagnitude > 0.01f && !aiming;
+        bool heavyRun = !flipping && weapon.HipCarry && controller.IsSprinting && input.move.sqrMagnitude > 0.01f;
         heavyRunWeight = Mathf.MoveTowards(heavyRunWeight, heavyRun ? 1f : 0f, 6f * Time.deltaTime);
         groundLoad = Mathf.MoveTowards(groundLoad, !flipping && weapon.HipCarry && controller.Grounded ? 1f : 0f, 9f * Time.deltaTime);
         if (groundLoad > 0f)
@@ -959,7 +965,24 @@ public class SurvivorShooter : MonoBehaviour
         float distance = Vector3.Distance(muzzle, hit.point);
         PlayImpact(shootable?.SurfaceAt(hit) ?? HitSurface.Default, hit, distance);
         ShowShotFeedback(ApplyBulletHit(hit, shootable, toTarget.normalized, distance, true,
-            weapon.HitImpulse, weapon.CraterRadiusInVoxels));
+            weapon.HitImpulse * Bonuses.KnockbackPowerScale, weapon.CraterRadiusInVoxels, allowJumpKnockdown: true));
+    }
+
+    struct PelletKnockbackTarget
+    {
+        public int HitCount;
+        public float DistFactorSum;
+        public float CloseSpeedSum;
+        public float JumpSpeedSum;
+        public float PointImpulseSum;
+        public bool WasJumping;
+        public bool WasDeadBefore;
+    }
+
+    struct PelletTargetSnapshot
+    {
+        public bool WasDead;
+        public bool WasJumping;
     }
 
     void ShootPellets(Vector3 origin, Vector3 aim, float spread)
@@ -985,10 +1008,13 @@ public class SurvivorShooter : MonoBehaviour
         int impactIndex = -1;
         int staticSand = 0;
         bool pickedEnemy = false;
+        float rangeScale = Bonuses.KnockbackRangeScale;
+        float powerScale = Bonuses.KnockbackPowerScale;
 
         using var hitLease = UnityEngine.Pool.ListPool<(RaycastHit hit, Vector3 direction, IShootable shootable)>.Get(out var hits);
         using var terrainLease = UnityEngine.Pool.ListPool<(VoxelArenaShootable arena, RaycastHit hit)>.Get(out var terrain);
-        using var knockbackLease = UnityEngine.Pool.DictionaryPool<CharacterHealth, float>.Get(out var knockback);
+        using var snapshotLease = UnityEngine.Pool.DictionaryPool<CharacterHealth, PelletTargetSnapshot>.Get(out var snapshots);
+        using var knockbackLease = UnityEngine.Pool.DictionaryPool<CharacterHealth, PelletKnockbackTarget>.Get(out var knockback);
         // Центр и равномерно заполненный диск со случайным поворотом. Все лучи идут до разрушения укрытия.
         for (int i = 0; i < count; i++)
         {
@@ -1008,6 +1034,8 @@ public class SurvivorShooter : MonoBehaviour
             var victim = shootable as CharacterHealth;
             if (victim != null && victim.DodgesShot(health))
                 continue;
+            if (victim != null && victim.Team != health.Team && !snapshots.ContainsKey(victim))
+                snapshots[victim] = new PelletTargetSnapshot { WasDead = victim.IsDead, WasJumping = victim.IsJumpingOrFlipping };
 
             bool enemy = victim != null && victim.Team != health.Team && !victim.IsDead;
             if (impactIndex < 0 || (enemy && !pickedEnemy))
@@ -1038,39 +1066,101 @@ public class SurvivorShooter : MonoBehaviour
             if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy)
                 continue;
             var victim = shootable as CharacterHealth;
-            bool affectsBody = victim != null && victim.IsDead;
             if (shootable is VoxelArenaShootable arena)
                 terrain.Add((arena, hit));
-            else if (!affectsBody)
+            else if (victim == null || (snapshots.TryGetValue(victim, out var snapCheck) && !snapCheck.WasDead && !victim.IsDead))
             {
-                float hitImpulse = weapon.HitImpulse;
+                float hitImpulse = weapon.HitImpulse * powerScale;
                 if (shootable is VoxelFragment)
                     hitImpulse += weapon.PelletFragmentBonusAt(hit.distance) * pelletShare;
-                var pelletFeedback = ApplyBulletHit(hit, shootable, direction, hit.distance,
-                    (visibleHits & ~staticSand & (1 << i)) != 0, hitImpulse, weapon.PelletCraterRadiusAt(hit.distance));
-                affectsBody = pelletFeedback != HitFeedback.None;
-                feedback |= pelletFeedback;
+                feedback |= ApplyBulletHit(hit, shootable, direction, hit.distance,
+                    (visibleHits & ~staticSand & (1 << i)) != 0, hitImpulse, weapon.PelletCraterRadiusAt(hit.distance),
+                    allowJumpKnockdown: false);
             }
 
-            if (affectsBody && victim != null && victim.Team != health.Team)
+            if (victim != null && victim.Team != health.Team && snapshots.TryGetValue(victim, out var snap))
             {
-                float speed = weapon.PelletKnockbackAt(Vector3.Distance(start, hit.point));
-                if (speed > 0f)
-                {
-                    knockback.TryGetValue(victim, out float total);
-                    knockback[victim] = total + speed;
-                }
+                float dist = Vector3.Distance(start, hit.point);
+                float distFactor = weapon.KnockbackFactorAt(dist, rangeScale);
+                float closeSpeed = weapon.PelletKnockbackAt(dist, rangeScale) * powerScale;
+                float jumpSpeed = snap.WasJumping ? weapon.JumpKnockbackAt(dist, rangeScale) * powerScale : 0f;
+                float pointImpulse = (snap.WasJumping || closeSpeed > 0f)
+                    ? (weapon.JumpHitPointImpulse > 0f ? weapon.JumpHitPointImpulse * distFactor : weapon.HitImpulse) * powerScale
+                    : weapon.HitImpulse * powerScale;
+
+                knockback.TryGetValue(victim, out var entry);
+                entry.HitCount++;
+                entry.DistFactorSum += distFactor;
+                entry.CloseSpeedSum += closeSpeed;
+                entry.JumpSpeedSum += jumpSpeed;
+                entry.PointImpulseSum += pointImpulse;
+                entry.WasJumping = snap.WasJumping;
+                entry.WasDeadBefore = snap.WasDead;
+                knockback[victim] = entry;
             }
         }
 
-        // Сначала весь урон залпа, затем один толчок на цель с учётом доли попавших дробин.
+        // Сначала весь урон залпа, затем один толчок на цель с учётом доли попавших дробин и точечные импульсы по костям.
         if (knockback.Count != 0)
         {
-            var horizontal = Vector3.ProjectOnPlane(axis, Vector3.up).normalized;
-            var launchDirection = (horizontal + Vector3.up * 0.2f).normalized;
-            foreach (var (victim, speed) in knockback)
-                if (victim != null && victim.gameObject.activeInHierarchy)
-                    victim.ApplyShotKnockback(launchDirection * (speed / count));
+            var horizontal = Vector3.ProjectOnPlane(axis, Vector3.up);
+            Vector3 bodyDir = horizontal.sqrMagnitude > 1e-6f ? horizontal.normalized : axis;
+            foreach (var (victim, entry) in knockback)
+            {
+                if (victim == null || !victim.gameObject.activeInHierarchy || entry.HitCount == 0)
+                    continue;
+
+                float resist = victim.Bonuses.KnockbackResistanceScale;
+                bool closeTrigger = entry.CloseSpeedSum > 0f;
+                float avgDistFactor = entry.DistFactorSum / entry.HitCount;
+                bool jumpTrigger = false;
+                if (!closeTrigger && entry.WasJumping && !victim.IsDead && !victim.KnockedDown)
+                {
+                    float baseChance = weapon.JumpKnockdownChance;
+                    float chance = baseChance >= 1f
+                        ? 1f
+                        : Mathf.Clamp01(baseChance * avgDistFactor * powerScale * resist);
+                    jumpTrigger = GearBonuses.RollChance(chance);
+                }
+
+                float closeBody = (entry.CloseSpeedSum / count) * resist;
+                float avgJump = entry.WasJumping ? (entry.JumpSpeedSum / entry.HitCount) * resist : 0f;
+                float jumpHitShare = 0.5f + 0.5f * entry.HitCount / count;
+                float jumpBody = avgJump * jumpHitShare;
+                float bodySpeed = Mathf.Max(closeBody, jumpBody);
+                float avgPoint = (entry.PointImpulseSum / entry.HitCount) * resist;
+                float pointTotal = entry.WasJumping ? avgPoint * jumpHitShare : avgPoint * ((float)entry.HitCount / count);
+
+                if (!victim.IsDead)
+                {
+                    if (!closeTrigger && !jumpTrigger)
+                        continue;
+                    victim.ApplyShotKnockback(bodyDir, bodySpeed);
+                    ApplyPelletPointImpulses(hits, victim, pointTotal);
+                }
+                else if (!entry.WasDeadBefore)
+                {
+                    if (closeTrigger || entry.WasJumping)
+                    {
+                        if (bodySpeed > 0f)
+                            victim.ApplyShotKnockback(bodyDir, bodySpeed);
+                        ApplyPelletPointImpulses(hits, victim, Mathf.Max(pointTotal, victim.DeathImpulse * powerScale));
+                    }
+                    else
+                    {
+                        ApplyPelletPointImpulses(hits, victim, victim.DeathImpulse * powerScale);
+                    }
+                }
+                else if (closeTrigger)
+                {
+                    victim.ApplyShotKnockback(bodyDir, closeBody);
+                    ApplyPelletPointImpulses(hits, victim, Mathf.Min(pointTotal, victim.DeathImpulse * powerScale));
+                }
+                else
+                {
+                    ApplyPelletPointImpulses(hits, victim, victim.DeathImpulse * 0.3f * powerScale);
+                }
+            }
         }
 
         if (terrain.Count != 0)
@@ -1098,6 +1188,26 @@ public class SurvivorShooter : MonoBehaviour
             }
         }
         ShowShotFeedback(feedback);
+    }
+
+    static void ApplyPelletPointImpulses(List<(RaycastHit hit, Vector3 direction, IShootable shootable)> hits,
+        CharacterHealth victim, float totalImpulse)
+    {
+        if (totalImpulse <= 0f)
+            return;
+        int hitCount = 0;
+        for (int i = 0; i < hits.Count; i++)
+            if (hits[i].shootable == victim && hits[i].hit.rigidbody != null)
+                hitCount++;
+        if (hitCount <= 0)
+            return;
+        float perHit = totalImpulse / hitCount;
+        for (int i = 0; i < hits.Count; i++)
+        {
+            var (pelletHit, pelletDir, pelletShootable) = hits[i];
+            if (pelletShootable == victim && pelletHit.rigidbody != null)
+                CharacterHealth.ApplyHitPointImpulse(pelletHit.rigidbody, pelletHit.point, pelletDir, perHit);
+        }
     }
 
     int PickPelletImpactDetails(List<(RaycastHit hit, Vector3 direction, IShootable shootable)> hits,
@@ -1138,7 +1248,7 @@ public class SurvivorShooter : MonoBehaviour
     enum HitFeedback { None = 0, Body = 1, Head = 2, Kill = 4 }
 
     HitFeedback ApplyBulletHit(RaycastHit hit, IShootable shootable, Vector3 direction, float distance, bool showDecal,
-        float hitImpulse, float shotRadius)
+        float hitImpulse, float shotRadius, bool allowJumpKnockdown = true)
     {
         var victim = shootable as CharacterHealth;
         bool enemyHit = victim != null && victim.Team != health.Team && !victim.IsDead;
@@ -1146,8 +1256,11 @@ public class SurvivorShooter : MonoBehaviour
         var impactBody = hit.rigidbody;
         bool leaveDecal = false;
         float damage = weapon.DamageAt(distance);
+        float deathPointImpulse = allowJumpKnockdown
+            ? weapon.JumpHitPointImpulse * weapon.KnockbackFactorAt(distance, Bonuses.KnockbackRangeScale) * Bonuses.KnockbackPowerScale
+            : 0f;
         if (victim != null)
-            victim.ReceiveShot(hit, direction, damage, health);
+            victim.ReceiveShot(hit, direction, damage, health, deathPointImpulse, applyDeathBoneImpulse: allowJumpKnockdown);
         else
             leaveDecal = shootable == null || shootable.OnShot(hit, direction, damage, health, shotRadius, hitImpulse);
         if (enemyHit && victim.Health >= healthBefore)
@@ -1158,7 +1271,9 @@ public class SurvivorShooter : MonoBehaviour
             Destroy(decal, decalLifetime);
         }
 
-        if (shootable is not VoxelFragment && impactBody != null && impactBody.gameObject.activeInHierarchy)
+        if (enemyHit && allowJumpKnockdown && !victim.IsDead)
+            victim.TryApplyJumpKnockback(hit, direction, distance, weapon, health);
+        else if (victim == null && shootable is not VoxelFragment && impactBody != null && impactBody.gameObject.activeInHierarchy)
             impactBody.AddForceAtPosition(direction * hitImpulse, hit.point, ForceMode.Impulse);
 
         if (!enemyHit)
