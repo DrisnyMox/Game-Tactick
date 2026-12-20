@@ -40,6 +40,8 @@ public partial class EquipmentScreen
             scaler.referenceResolution = new Vector2(1440f, 1080f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         }
+        // При дробном масштабе CanvasScaler выравниваем текст по пикселям только на слое интерфейса.
+        canvas.pixelPerfect = true;
         subtitle = window.Find("Subtitle").GetComponent<Text>();
         window.Find("Footer").gameObject.SetActive(false);
         title = window.Find("Title").GetComponent<Text>();
