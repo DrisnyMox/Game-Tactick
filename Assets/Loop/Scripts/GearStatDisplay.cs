@@ -2,6 +2,7 @@
 internal static class GearStatDisplay
 {
     public const string CannotLose = "Нельзя потерять";
+    public static string EquippedLabel(GearKind kind) => Gear.IsWeapon(kind) ? "В руках" : "Надето";
 
     public static readonly GearBuffKind[] Order =
     {

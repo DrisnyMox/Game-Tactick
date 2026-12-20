@@ -31,6 +31,7 @@ public static class SetupEquipment
     const string WeaponFolder = "Assets/Weapons/";
     const string SpriteFolder = "Assets/Loop/UI/Sprites/";
     const string IconFolder = "Assets/Loop/UI/Icons/";
+    const string EmptySlotAtlasPath = IconFolder + "EmptyGearSlots.png";
     const string DisplayFontPath = "Assets/ThirdParty/Invector/Basic Locomotion/Resources/BebasKai-Regular.otf";
     const string CanvasName = "Equipment Canvas";
     const string BackdropName = "Equipment Backdrop Canvas";
@@ -57,6 +58,9 @@ public static class SetupEquipment
 
     public static string Main()
     {
+        var emptySlotAtlas = AssetDatabase.LoadAssetAtPath<Texture2D>(EmptySlotAtlasPath);
+        if (!emptySlotAtlas)
+            throw new FileNotFoundException("Не найден атлас пустых слотов", EmptySlotAtlasPath);
         var log = new StringBuilder();
         AddLayer(log);
         MakeSprites();
@@ -75,7 +79,7 @@ public static class SetupEquipment
         var hub = Object.FindAnyObjectByType<BaseHub>();
         var player = (GameObject)new SerializedObject(hub).FindProperty("player").objectReferenceValue;
         var cameras = BuildCameras(log);
-        BuildCanvas(player, icons, cameras);
+        BuildCanvas(player, icons, emptySlotAtlas, cameras);
 
         if (Object.FindAnyObjectByType<EventSystem>() == null)
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -471,7 +475,8 @@ public static class SetupEquipment
 
     // ---------- Canvas ----------
 
-    static void BuildCanvas(GameObject player, Sprite[] icons, (CinemachineCamera outfit, Camera overlay, Light fill) cameras)
+    static void BuildCanvas(GameObject player, Sprite[] icons, Texture2D emptySlotAtlas,
+        (CinemachineCamera outfit, Camera overlay, Light fill) cameras)
     {
         var root = new GameObject(CanvasName, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
         var canvas = root.GetComponent<Canvas>();
@@ -659,6 +664,7 @@ public static class SetupEquipment
         so.FindProperty("closeButton").objectReferenceValue = close;
         so.FindProperty("fullBodyButton").objectReferenceValue = fullBody;
         so.FindProperty("riskSummary").objectReferenceValue = riskSummary;
+        so.FindProperty("emptySlotAtlas").objectReferenceValue = emptySlotAtlas;
         var iconList = so.FindProperty("icons");
         iconList.arraySize = icons.Length;
         for (int i = 0; i < icons.Length; i++)

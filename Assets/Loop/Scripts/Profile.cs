@@ -103,7 +103,7 @@ public static class Profile
         if (loaded.setXp.Length != Gear.SetCount)
             Array.Resize(ref loaded.setXp, Gear.SetCount);
         bool migrated = NormalizeWornSlots(loaded);
-        GiveBasicSet(loaded);
+        migrated |= GiveBasicSet(loaded);
         foreach (var piece in loaded.gear)
         {
             if (piece.quality == GearQuality.Gray || piece.buffs is { Length: > 0 })
@@ -130,16 +130,33 @@ public static class Profile
     /// Каждая серая часть базового набора есть в профиле одна, бесплатно; в пустой слот она сразу надевается.
     /// Базовый набор на верстаке уже прокачан до Crafting.BasicStartLevel: его крафт сразу даёт белое
     /// </summary>
-    static void GiveBasicSet(Data profile)
+    static bool GiveBasicSet(Data profile)
     {
+        bool changed = false;
         ref int basicXp = ref profile.setXp[(int)GearSet.Basic];
         basicXp = Math.Max(basicXp, Crafting.XpForLevel(Crafting.BasicStartLevel));
         foreach (var kind in Gear.All)
         {
-            if (!Gear.IsBasic(kind) || profile.gear.Exists(p => p.kind == kind && Gear.IsFree(p)))
+            if (!Gear.IsBasic(kind))
                 continue;
-            profile.gear.Add(new GearPiece { kind = kind, quality = GearQuality.Gray, worn = WornIn(profile, Gear.Slot(kind)) == null });
+            var slot = Gear.Slot(kind);
+            var basic = profile.gear.Find(p => p.kind == kind && Gear.IsFree(p));
+            if (basic == null)
+            {
+                basic = new GearPiece { kind = kind, quality = GearQuality.Gray };
+                profile.gear.Add(basic);
+                changed = true;
+            }
+            else if (CanTakeOff(slot) || basic.worn)
+                continue;
+            // В старом профиле винтовка могла остаться в запасе при пустом слоте.
+            if (WornIn(profile, slot) == null)
+            {
+                basic.worn = true;
+                changed = true;
+            }
         }
+        return changed;
     }
 
     static bool NormalizeWornSlots(Data profile)
@@ -176,13 +193,18 @@ public static class Profile
         Save();
     }
 
-    public static void TakeOff(GearSlot slot)
+    public static bool CanTakeOff(GearSlot slot) => slot != GearSlot.Weapon;
+
+    public static bool TakeOff(GearSlot slot)
     {
+        if (!CanTakeOff(slot))
+            return false;
         var old = WornIn(slot);
         if (old == null)
-            return;
+            return false;
         old.worn = false;
         Save();
+        return true;
     }
 
     /// <summary>Что надето сейчас</summary>

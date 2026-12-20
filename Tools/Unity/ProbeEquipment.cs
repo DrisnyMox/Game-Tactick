@@ -83,6 +83,7 @@ public static class ProbeEquipment
                 Profile.Wear(gloves);
                 Gear.Dress(worn, Profile.Worn());
                 Call(screen, "Open");
+                AssertFocus(screen, null);
                 break;
             case "chest":
                 Call(screen, "SelectSlot", GearSlot.Chest);
@@ -129,11 +130,44 @@ public static class ProbeEquipment
         // Тестовые вещи добавлены в конец. В профиле уже может быть надета такая же вещь.
         Profile.Current.gear.Last(piece => piece.kind == kind && piece.quality == quality);
 
+    static void AssertFocus(EquipmentScreen screen, GearSlot? expected)
+    {
+        var preview = (OutfitPreview)typeof(EquipmentScreen).GetField("preview", Private).GetValue(screen);
+        var actual = (GearSlot?)typeof(OutfitPreview).GetField("focus", Private).GetValue(preview);
+        Debug.Assert(actual == expected && preview.IsFullBody == !expected.HasValue,
+            $"Неверный план камеры. Ожидался {expected?.ToString() ?? "общий"}, получен {actual?.ToString() ?? "общий"}");
+    }
+
     static void Compare(EquipmentScreen screen, GearKind kind, GearQuality quality)
     {
+        AssertFocus(screen, Gear.Slot(kind));
         var before = Profile.WornIn(Gear.Slot(kind));
         var saved = PlayerPrefs.GetString("Profile.v1");
         Call(screen, "InspectCard", Find(kind, quality));
+        T Field<T>(string name) => (T)typeof(EquipmentScreen).GetField(name, Private).GetValue(screen);
+        var compare = Field<UnityEngine.UI.Button>("compareButton");
+        Debug.Assert(compare.isActiveAndEnabled && compare.IsInteractable(), "Для выбранной вещи нет кнопки сравнения");
+        Field<UnityEngine.UI.Button>("bonusButton").onClick.Invoke();
+        Debug.Assert(!Field<RectTransform>("dialogPair").gameObject.activeInHierarchy,
+            "Наведение изменило сводку надетого комплекта");
+        Call(screen, "HideDialog");
+        compare.onClick.Invoke();
+        Debug.Assert(Field<RectTransform>("dialogPair").gameObject.activeInHierarchy,
+            "Сравнение не показывает выбранную вещь и текущий слот");
+        var choices = Field<GearCardView[]>("choiceCards").Where(v => v && v.gameObject.activeInHierarchy).ToArray();
+        var first = choices[0];
+        Debug.Assert(choices.All(v => !v.DetailsButton), "В меню сравнения не нужны вложенные кнопки карточек");
+        first.Button.onClick.Invoke();
+        var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current);
+        foreach (var card in choices)
+            card.OnPointerEnter(pointer);
+        Debug.Assert(Field<GearPiece>("comparisonChoice") == first.Piece, "Наведение подменило выбор в меню сравнения");
+        if (choices.Length > 1)
+        {
+            choices[1].Button.onClick.Invoke();
+            Debug.Assert(Field<GearPiece>("comparisonChoice") == choices[1].Piece, "В меню не выбрана вторая вещь");
+        }
+        Call(screen, "HideDialog");
         Debug.Assert(before == Profile.WornIn(Gear.Slot(kind)) && saved == PlayerPrefs.GetString("Profile.v1"),
             "Сравнение изменило комплект");
     }
@@ -142,10 +176,24 @@ public static class ProbeEquipment
     {
         var piece = Find(kind, quality);
         var button = (UnityEngine.UI.Button)typeof(EquipmentScreen).GetField("equipButton", Private).GetValue(screen);
-        var undo = (UnityEngine.UI.Button)typeof(EquipmentScreen).GetField("undoButton", Private).GetValue(screen);
+        void Details()
+        {
+            var saved = PlayerPrefs.GetString("Profile.v1");
+            var cards = screen.GetComponentsInChildren<GearCardView>().Where(v => v.DetailsButton).ToArray();
+            var target = cards.FirstOrDefault(v => v.Piece == piece);
+            if (target)
+                target.DetailsButton.onClick.Invoke();
+            else
+                Call(screen, "ShowDetails", piece);
+            foreach (var card in cards)
+                Call(screen, "InspectCard", card.Piece);
+            Debug.Assert(typeof(EquipmentScreen).GetField("detailChoice", Private).GetValue(screen) == piece,
+                "Наведение подменило предмет в подробностях");
+            Debug.Assert(saved == PlayerPrefs.GetString("Profile.v1"), "Просмотр изменил комплект");
+        }
         if (useButton)
         {
-            Call(screen, "InspectCard", piece);
+            Details();
             Debug.Assert(button.isActiveAndEnabled && button.IsInteractable(), "Кнопка «Надеть» недоступна");
             button.onClick.Invoke();
             Debug.Assert(!button.gameObject.activeInHierarchy, "После надевания кнопка «Надеть» осталась видна");
@@ -153,15 +201,41 @@ public static class ProbeEquipment
         else
             Call(screen, "SelectCard", piece);
         Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == piece, "Вещь не надета после одного клика");
+        AssertFocus(screen, Gear.Slot(kind));
+        var slots = (GearSlotView[])typeof(EquipmentScreen).GetField("slots", Private).GetValue(screen);
+        var view = slots[(int)Gear.Slot(kind)];
+        var icon = (UnityEngine.UI.Image)typeof(GearSlotView).GetField("icon", Private).GetValue(view);
+        var frame = (UnityEngine.UI.Image)typeof(GearSlotView).GetField("qualityBar", Private).GetValue(view);
+        var emptyIcon = view.GetComponentsInChildren<UnityEngine.UI.RawImage>(true).Single();
+        var sprite = icon.sprite;
+        Debug.Assert(sprite != null && icon.enabled && frame.enabled && !emptyIcon.enabled,
+            "Занятый слот должен показывать только вещь с рамкой качества");
         AssertSaved(piece, true);
         Call(screen, "SelectCard", piece);
+        if (Gear.IsWeapon(kind))
+        {
+            Details();
+            var remove = (UnityEngine.UI.Button)typeof(EquipmentScreen).GetField("takeOffButton", Private).GetValue(screen);
+            Debug.Assert(!remove.gameObject.activeInHierarchy && !button.gameObject.activeInHierarchy,
+                "Для оружия в руках не должно быть кнопок снятия или повторного выбора");
+            Call(screen, "HideDialog");
+            Debug.Assert(Profile.WornIn(GearSlot.Weapon) == piece && icon.enabled && !emptyIcon.enabled,
+                "Повторный клик снял оружие");
+            AssertSaved(piece, true);
+            return;
+        }
         Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == null, "Повторный клик не освободил слот");
+        Debug.Assert(icon.sprite == null && !icon.enabled && !frame.enabled && emptyIcon.isActiveAndEnabled
+            && emptyIcon.texture != null && !emptyIcon.raycastTarget && view.Button.IsInteractable(),
+            "Пустой слот должен показывать силуэт категории и принимать нажатия");
         AssertSaved(piece, false);
-        Debug.Assert(button.isActiveAndEnabled && !undo.gameObject.activeInHierarchy,
-            "Для снятой вещи должна остаться только одна команда надевания");
+        Details();
+        Debug.Assert(button.isActiveAndEnabled && button.IsInteractable(), "В подробностях нет кнопки надевания");
         Debug.Assert(button.navigation.selectOnRight == null, "Фокус ведёт к скрытой кнопке");
         button.onClick.Invoke();
         Debug.Assert(Profile.WornIn(Gear.Slot(kind)) == piece, "Кнопка «Надеть» не вернула снятую вещь");
+        Debug.Assert(icon.enabled && icon.sprite == sprite && frame.enabled && !emptyIcon.enabled,
+            "Иконка и рамка не вернулись после надевания");
         AssertSaved(piece, true);
     }
 

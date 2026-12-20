@@ -8,6 +8,8 @@ public partial class EquipmentScreen
 {
     static readonly CultureInfo BonusNumberCulture = CultureInfo.GetCultureInfo("ru-RU");
     bool OwnGearPage => !IsPreparing || raidPage == RaidPage.Own;
+    const string CurrentLoadout = "Мой комплект";
+    string ComparisonAction => slot == GearSlot.Weapon ? "Если взять" : "Если надеть";
 
     sealed class StatRow
     {
@@ -46,8 +48,8 @@ public partial class EquipmentScreen
         }
         else
         {
-            BeginTable(comparison, "Изменения комплекта", "Сейчас", "После");
-            ListBonuses(comparison, true, false);
+            BeginTable(comparison, "Изменения комплекта", CurrentLoadout, ComparisonAction);
+            ListBonuses(comparison, selected, all: false);
         }
         EndTable(comparison);
     }
@@ -68,40 +70,41 @@ public partial class EquipmentScreen
             AddStat(table, "Нет дополнительных бонусов", "");
     }
 
-    GearBonuses LoadoutBonuses(bool compare)
+    GearBonuses LoadoutBonuses(GearPiece replacement = null)
     {
         // При выборе карточки читаем шесть слотов из Refresh, а не весь инвентарь.
         var bonuses = new GearBonuses();
         for (int i = 0; i < equipped.Length; i++)
         {
-            var candidate = compare && i == (int)slot ? selected : equipped[i];
+            var candidate = replacement != null && i == (int)slot ? replacement : equipped[i];
             if (candidate != null)
                 bonuses.Include(candidate);
         }
         return bonuses;
     }
 
-    int SavePercent(bool compare) => LoadoutBonuses(compare).GetPercent(GearBuffKind.SaveGear).Applied;
+    int SavePercent(GearPiece replacement = null) => LoadoutBonuses(replacement).GetPercent(GearBuffKind.SaveGear).Applied;
 
-    void SetLossNotice(UI.Text notice)
+    void SetLossNotice(UI.Text notice, GearPiece piece)
     {
-        bool safe = Gear.IsFree(selected);
+        bool safe = Gear.IsFree(piece);
         notice.color = safe ? Good : Amber;
         if (safe)
         {
             notice.text = GearStatDisplay.CannotLose;
             return;
         }
-        int chance = SavePercent(compare: !selected.worn);
+        int chance = SavePercent(piece);
         string separator = notice == detailRisk ? "\n" : " ";
         notice.text = chance == 0 ? "Потеряешь без эвакуации"
             : $"Без эвакуации{separator}шанс потери — {100 - chance}%";
     }
 
-    void ListBonuses(StatTable table, bool compare, bool all)
+    void ListBonuses(StatTable table, GearPiece replacement, bool all)
     {
-        var current = LoadoutBonuses(false);
-        var fitted = compare ? LoadoutBonuses(true) : current;
+        bool compare = replacement != null;
+        var current = LoadoutBonuses();
+        var fitted = compare ? LoadoutBonuses(replacement) : current;
         // Базу здоровья с бронежилетом задаёт конкретная вылазка. На базе в этом случае
         // показываем сам процент комплекта, не обещая игроку неверное число очков.
         bool absoluteHealth = Profile.Current.carried[ItemId.Armor] == 0;
@@ -155,6 +158,11 @@ public partial class EquipmentScreen
     StatTable BuildStatTable(RectTransform parent)
     {
         var header = NewStatRow(parent, true);
+        return new StatTable { Header = header, Scroll = BuildScroll(parent) };
+    }
+
+    static UI.ScrollRect BuildScroll(RectTransform parent)
+    {
         var scrollRect = StatRect("Rows", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         var scroll = scrollRect.gameObject.AddComponent<UI.ScrollRect>();
         scroll.horizontal = false;
@@ -183,7 +191,7 @@ public partial class EquipmentScreen
         bar.handleRect = handle;
         scroll.verticalScrollbar = bar;
         scroll.verticalScrollbarVisibility = UI.ScrollRect.ScrollbarVisibility.AutoHide;
-        return new StatTable { Header = header, Scroll = scroll };
+        return scroll;
     }
 
     static void BeginTable(StatTable table, string name = "", string current = "", string value = "")
@@ -243,7 +251,7 @@ public partial class EquipmentScreen
         }
         row.Label.text = name;
         row.Current.text = current;
-        row.Arrow.text = current.Length > 0 ? "→" : "";
+        row.Arrow.text = current.Length > 0 && delta != 0 ? "→" : "";
         row.Value.text = delta == 0 ? value : ((delta > 0) != reduction ? "↑  " : "↓  ") + value;
         row.Value.color = delta == 0 ? Ink : delta > 0 ? Good : Bad;
         // В списке риска справа — полные названия вещей, в подсказке слева — весь текст.
@@ -300,38 +308,106 @@ public partial class EquipmentScreen
         return rect;
     }
 
-    RectTransform dialogLayer, dialogPanel;
+    RectTransform dialogLayer, dialogPanel, dialogBody, dialogPair;
+    const float PairHeight = 162f;
+    const float BodyTop = 116f;
+    const float BodyBottom = 24f;
+    ComparisonItem currentItem, candidateItem;
+    UI.RawImage emptyComparisonIcon;
     UI.Text dialogTitle, dialogNote, dialogQuality, dialogNotice;
     UI.Image dialogIcon, dialogQualityFrame;
-    UI.Button dialogClose;
+    UI.Button dialogClose, detailBack, equipButton;
+    UI.Text equipCaption;
+    GearPiece detailChoice;
     GameObject dialogOrigin;
     bool DialogOpen => dialogLayer && dialogLayer.gameObject.activeSelf;
 
-    void ShowDetails()
+    void ShowDetails(GearPiece piece)
     {
-        if (selected == null || !OwnGearPage || DialogOpen)
+        if (!CanChangeGear || Gear.Slot(piece.kind) != slot)
             return;
-        var piece = selected;
+        cardScroll.StopMovement();
+        InspectCard(piece);
         BeginDialog(Gear.Name(piece.kind));
+        detailChoice = piece;
         dialogIcon.gameObject.SetActive(true);
         dialogIcon.sprite = Icon(piece.kind, piece.quality);
         dialogQuality.text = $"{Gear.QualityName(piece.quality)}  ·  {Gear.SetName(Gear.Set(piece.kind))}";
         dialogQualityFrame.color = dialogQuality.color = Gear.QualityColor(piece.quality);
-        SetLossNotice(dialogNotice);
+        SetLossNotice(dialogNotice, piece);
         dialogTable.Height = 138f;
         Paragraph(Gear.About(piece.kind));
         ListProperties(dialogTable, piece);
-        PresentDialog();
+        var action = !piece.worn ? equipButton : Profile.CanTakeOff(slot) ? takeOffButton : null;
+        equipCaption.text = slot == GearSlot.Weapon ? "Взять в руки" : "Надеть";
+        detailBack.gameObject.SetActive(true);
+        StretchIn((RectTransform)detailBack.transform, 0, 0, action ? 0 : 1, 0,
+            22, BodyBottom, action ? 270 : -22, BodyBottom + ActionHeight);
+        if (action)
+            action.gameObject.SetActive(true);
+        dialogBody.offsetMin = new Vector2(22, BodyBottom + ActionHeight + ActionInset);
+        PresentDialog(action);
+    }
+
+    void ApplyDetail(bool remove)
+    {
+        var piece = detailChoice;
+        if (!DialogOpen || piece == null || piece.worn != remove || Gear.Slot(piece.kind) != slot)
+            return;
+        HideDialog();
+        SelectCard(piece);
     }
 
     void ShowBonuses()
     {
         if (!OwnGearPage || DialogOpen)
             return;
-        bool compare = selected != null && !selected.worn;
-        BeginDialog("Бонусы комплекта", "Показатель", compare ? "Сейчас" : "", compare ? "После" : "Сейчас");
-        ListBonuses(dialogTable, compare, true);
+        BeginDialog("Бонусы комплекта", "Показатель", "", "Значение");
+        ListBonuses(dialogTable, null, all: true);
         PresentDialog();
+    }
+
+    sealed class ComparisonItem
+    {
+        public UI.Image Icon, Frame;
+        public UI.Text Status, Name, Stats;
+    }
+
+    ComparisonItem BuildComparisonItem(float anchor, Color color)
+    {
+        var root = Plate("Comparison item", dialogPair, Surface, true);
+        StretchIn(root, anchor, 0, anchor + 0.5f, 1, anchor == 0 ? 0 : 24, 16, anchor == 0 ? -24 : 0, 0);
+        var tile = Plate("Icon", root, Panel, true);
+        StretchIn(tile, 0, 0.5f, 0, 0.5f, 14, -49, 112, 49);
+        var icon = Plate("Item", tile, Color.white).GetComponent<UI.Image>();
+        StretchIn(icon.rectTransform, 0, 0, 1, 1, 5, 5, -5, -5);
+        icon.preserveAspect = true;
+        UI.Text Line(string name, int size, Color ink, float top, float bottom, bool bold)
+        {
+            var text = LabelUI(name, root, "", size, ink, bold);
+            StretchIn(text.rectTransform, 0, 1, 1, 1, 126, -bottom, -10, -top);
+            return text;
+        }
+        return new ComparisonItem
+        {
+            Icon = icon,
+            Frame = GearTileLayout.QualityFrame(tile, Outline),
+            Status = Line("Status", 20, color, 7, 33, true),
+            Name = Line("Name", 23, Ink, 34, 87, true),
+            Stats = Line("Stats", 20, Muted, 88, 138, false)
+        };
+    }
+
+    void ShowComparisonItem(ComparisonItem view, GearPiece piece, GearPiece other, string status)
+    {
+        view.Status.text = status;
+        view.Icon.enabled = view.Frame.enabled = piece != null;
+        view.Name.text = piece == null ? "Слот пуст" : Gear.Name(piece.kind);
+        view.Stats.text = piece == null ? "" : GearCardView.ComparisonSummary(piece, other);
+        if (piece == null)
+            return;
+        view.Icon.sprite = Icon(piece.kind, piece.quality);
+        view.Frame.color = Gear.QualityColor(piece.quality);
     }
 
     void ShowRisk()
@@ -345,7 +421,7 @@ public partial class EquipmentScreen
             PresentDialog();
             return;
         }
-        int chance = SavePercent(compare: false);
+        int chance = SavePercent();
         string text = chance == 0 ? "Ты потеряешь вещи из списка."
             : $"Шанс потери — {100 - chance}% для каждой вещи из списка. Потеря одной вещи не влияет на остальные.";
         Paragraph(text + "\nСерые вещи базового набора нельзя потерять.");
@@ -366,6 +442,11 @@ public partial class EquipmentScreen
         dialogLayer.gameObject.SetActive(true);
         dialogLayer.SetAsLastSibling();
         dialogTitle.text = title;
+        dialogPair.gameObject.SetActive(false);
+        if (comparisonMenu != null)
+            comparisonMenu.gameObject.SetActive(false);
+        dialogBody.offsetMin = new Vector2(22f, BodyBottom);
+        dialogBody.offsetMax = new Vector2(-14f, -BodyTop);
         dialogIcon.gameObject.SetActive(false);
         dialogNote.text = "";
         dialogPanel.sizeDelta = new Vector2(Mathf.Min(840f, window.rect.width - 72f), window.rect.height - 72f);
@@ -381,24 +462,24 @@ public partial class EquipmentScreen
         dialogTable.Height += rect.sizeDelta.y + 24f;
     }
 
-    void PresentDialog()
+    void PresentDialog(UI.Button action = null)
     {
         EndTable(dialogTable);
         float height = dialogTable.Height + (dialogTable.Header.Rect.gameObject.activeSelf ? HeadingHeight : 0f);
-        dialogPanel.sizeDelta = new Vector2(dialogPanel.sizeDelta.x, Mathf.Min(height + 140f, window.rect.height - 72f));
+        float totalHeight = height + BodyTop + dialogBody.offsetMin.y;
+        dialogPanel.sizeDelta = new Vector2(dialogPanel.sizeDelta.x, Mathf.Min(totalHeight, window.rect.height - 72f));
         var bar = dialogTable.Scroll.verticalScrollbar;
-        bool overflow = height + 140f > window.rect.height - 72f;
-        dialogClose.navigation = new UI.Navigation
+        bool overflow = totalHeight > window.rect.height - 72f;
+        var back = detailChoice != null ? detailBack : null;
+        Link(dialogClose, null, null, null, overflow ? bar : back);
+        Link(bar, dialogClose, dialogClose, dialogClose, back);
+        if (back)
         {
-            mode = UI.Navigation.Mode.Explicit,
-            selectOnDown = overflow ? bar : null
-        };
-        bar.navigation = new UI.Navigation
-        {
-            mode = UI.Navigation.Mode.Explicit,
-            selectOnLeft = dialogClose,
-            selectOnRight = dialogClose
-        };
+            UI.Selectable up = overflow ? bar : dialogClose;
+            Link(back, null, action, up, null);
+            if (action)
+                Link(action, back, null, up, null);
+        }
         EventSystem.current.SetSelectedGameObject(dialogClose.gameObject);
     }
 
@@ -406,7 +487,12 @@ public partial class EquipmentScreen
     {
         if (!DialogOpen)
             return;
+        comparisonChoice = null;
+        detailChoice = null;
         dialogLayer.gameObject.SetActive(false);
+        detailBack.gameObject.SetActive(false);
+        equipButton.gameObject.SetActive(false);
+        takeOffButton.gameObject.SetActive(false);
         group.interactable = isOpen;
         if (isOpen)
         {
@@ -449,8 +535,17 @@ public partial class EquipmentScreen
         Glyph((RectTransform)dialogClose.transform, EquipmentGlyph.Kind.Close, Ink, Vector2.zero, 31f);
         var divider = StatRect("Divider", dialogPanel, TopLeft, TopRight, Vector2.down * 94f, Vector2.down * 92f);
         divider.gameObject.AddComponent<UI.Image>().color = Surface;
-        var body = StatRect("Body", dialogPanel, Vector2.zero, Vector2.one, new Vector2(22f, 24f), new Vector2(-14f, -116f));
-        dialogTable = BuildStatTable(body);
+        dialogPair = StatRect("Compared items", dialogPanel, TopLeft, TopRight,
+            new Vector2(22f, -BodyTop - PairHeight), new Vector2(-22f, -BodyTop));
+        currentItem = BuildComparisonItem(0f, Muted);
+        emptyComparisonIcon = GearSlotView.CreateEmptyIcon(currentItem.Icon.transform.parent, emptySlotAtlas);
+        candidateItem = BuildComparisonItem(0.5f, Aqua);
+        var arrow = LabelUI("Swap", dialogPair, "→", 32, Muted, true);
+        arrow.alignment = TextAnchor.MiddleCenter;
+        StretchIn(arrow.rectTransform, 0.5f, 0, 0.5f, 1, -24, 16, 24, 0);
+        dialogBody = StatRect("Body", dialogPanel, Vector2.zero, Vector2.one,
+            new Vector2(22f, BodyBottom), new Vector2(-14f, -BodyTop));
+        dialogTable = BuildStatTable(dialogBody);
         var content = dialogTable.Scroll.content;
         dialogIcon = PrepRect("Item", content, TopLeft, new Vector2(12f, 0f),
             new Vector2(116f, 116f)).gameObject.AddComponent<UI.Image>();
@@ -464,5 +559,15 @@ public partial class EquipmentScreen
             new Vector2(568f, 40f), "", 24, Ink);
         dialogNote = PrepText("Description", content, TopLeft, Vector2.zero, new Vector2(-24f, 0f), "", 25, Ink);
         dialogNote.rectTransform.anchorMax = TopRight;
+        detailBack = MakeButton("Back to gear", dialogPanel, "Назад", HideDialog);
+        detailBack.gameObject.SetActive(false);
+        equipButton = MakeButton("Equip button", dialogPanel, "", () => ApplyDetail(false), 26, true);
+        equipCaption = equipButton.GetComponentInChildren<UI.Text>(true);
+        equipButton.gameObject.SetActive(false);
+        takeOffButton.transform.SetParent(dialogPanel, false);
+        StyleButton(takeOffButton, "Снять", 26);
+        takeOffButton.onClick.AddListener(() => ApplyDetail(true));
+        StretchIn((RectTransform)equipButton.transform, 0, 0, 1, 0, 286, BodyBottom, -22, BodyBottom + ActionHeight);
+        StretchIn((RectTransform)takeOffButton.transform, 0, 0, 1, 0, 286, BodyBottom, -22, BodyBottom + ActionHeight);
     }
 }

@@ -36,6 +36,7 @@ public partial class EquipmentScreen : MonoBehaviour
     [SerializeField] UnityEngine.UI.Button closeButton;
     [SerializeField] UnityEngine.UI.Button fullBodyButton;
     [SerializeField] UnityEngine.UI.Text riskSummary;
+    [SerializeField] Texture2D emptySlotAtlas;
     [Tooltip("Иконки частей: часть GearKind в цвете GearQuality — номер kind * Gear.QualityCount + quality; " +
              "цвета, которых у части не бывает, пустые")]
     [SerializeField] Sprite[] icons;
@@ -44,7 +45,6 @@ public partial class EquipmentScreen : MonoBehaviour
     float sceneDim = 0.89f;
 
     readonly GearPiece[] equipped = new GearPiece[Gear.SlotCount];
-    readonly GearPiece[] firstAvailable = new GearPiece[Gear.SlotCount];
     readonly int[] owned = new int[Gear.SlotCount];
     // Для каждого слота запоминаем последнюю снятую или заменённую вещь.
     readonly (GearPiece piece, int ammo)?[] undoBySlot = new (GearPiece, int)?[Gear.SlotCount];
@@ -53,17 +53,18 @@ public partial class EquipmentScreen : MonoBehaviour
     Action afterClose;
     GearSlot slot = GearSlot.Chest;
     GearPiece selected;
-    // Одна карточка может представлять несколько одинаковых экземпляров.
-    bool ShowUndo => selected != null && undoBySlot[(int)slot] is { } previous
-        && CompareVariants(selected, previous.piece) != 0;
+    bool ShowUndo => undoBySlot[(int)slot].HasValue;
     bool CanChangeGear => isOpen && OwnGearPage && !DialogOpen;
     Vector2 windowPosition;
 
     void Awake()
     {
+        if (!emptySlotAtlas)
+            throw new InvalidOperationException("В EquipmentScreen не назначен атлас пустых слотов EmptyGearSlots.");
         for (int i = 0; i < slots.Length; i++)
         {
             var s = (GearSlot)i;
+            slots[i].SetupEmptyIcon(s, emptySlotAtlas);
             slots[i].Button.onClick.AddListener(() =>
             {
                 if (IsPreparing && raidPage == RaidPage.Backpack)
@@ -72,7 +73,7 @@ public partial class EquipmentScreen : MonoBehaviour
             });
         }
         undoButton.onClick.AddListener(UndoWear);
-        takeOffButton.onClick.AddListener(TakeOff);
+        takeOffButton.gameObject.SetActive(false);
         closeButton.onClick.AddListener(Close);
         fullBodyButton.onClick.AddListener(() => preview.Focus(preview.IsFullBody ? slot : null));
         cardTemplate.gameObject.SetActive(false);
@@ -141,7 +142,7 @@ public partial class EquipmentScreen : MonoBehaviour
             LoopGui.SetModal(true, player);
         LayoutWindow();
         preview.Begin(backdrop);
-        SelectSlot(slot);
+        RefreshSlot();
         EventSystem.current.SetSelectedGameObject(slots[(int)slot].Button.gameObject);
     }
 
@@ -181,14 +182,19 @@ public partial class EquipmentScreen : MonoBehaviour
 
     void SelectSlot(GearSlot value)
     {
-        hoveredCard = null;
         slot = value;
+        preview.Focus(slot);
+        RefreshSlot();
+    }
+
+    void RefreshSlot()
+    {
+        hoveredCard = null;
         selected = Profile.WornIn(slot);
-        preview.Focus(null);
         Refresh();
     }
 
-    // Сохраняем сравнение при уходе указателя к таблице и кнопке «Подробнее».
+    // Наведение управляет только сводкой под сеткой.
     void InspectCard(GearPiece piece)
     {
         if (!CanChangeGear || selected == piece || Gear.Slot(piece.kind) != slot)
@@ -203,6 +209,11 @@ public partial class EquipmentScreen : MonoBehaviour
     {
         if (!CanChangeGear || Gear.Slot(piece.kind) != slot)
             return;
+        if (piece.worn && !Profile.CanTakeOff(slot))
+        {
+            InspectCard(piece);
+            return;
+        }
         ChangeEquipment(piece.worn ? null : piece);
     }
 
@@ -213,25 +224,12 @@ public partial class EquipmentScreen : MonoBehaviour
         ChangeEquipment(change.piece, undo: true);
     }
 
-    void EquipSelected()
-    {
-        if (selected is { worn: false })
-            SelectCard(selected);
-    }
-
-    void TakeOff()
-    {
-        if (!CanChangeGear || selected == null || selected != equipped[(int)slot])
-            return;
-        ChangeEquipment(null);
-    }
-
     void ChangeEquipment(GearPiece next, bool undo = false)
     {
         int index = (int)slot;
         var old = equipped[index];
         var focused = EventSystem.current.currentSelectedGameObject;
-        bool fromAction = focused == undoButton.gameObject || focused == ItemAction.gameObject;
+        bool fromAction = focused == undoButton.gameObject;
         bool weapon = slot == GearSlot.Weapon;
         var shooter = weapon ? player.GetComponent<SurvivorShooter>() : null;
         int rounds = weapon ? shooter.Ammo : 0;
@@ -240,11 +238,13 @@ public partial class EquipmentScreen : MonoBehaviour
         if (next != null && undoBySlot[index] is { } previous && CompareVariants(next, previous.piece) == 0)
             next = previous.piece;
         // Обе операции Profile уже сохраняют изменение. Отдельного подтверждения нет.
-        if (next == null)
-            Profile.TakeOff(slot);
-        else
+        if (next != null)
             Profile.Wear(next);
+        else if (!Profile.TakeOff(slot))
+            return;
         Gear.Dress(worn, Profile.Worn(), changeWeapon: weapon);
+        if (next != null)
+            preview.FocusOnEquip(slot);
         if (weapon && undoBySlot[index] is { } saved && next == saved.piece)
             shooter.SetLoaded(saved.ammo);
         undoBySlot[index] = undo || old == null ? null : (old, rounds);
@@ -259,31 +259,17 @@ public partial class EquipmentScreen : MonoBehaviour
 
     Sprite Icon(GearKind kind, GearQuality quality) => icons[(int)kind * Gear.QualityCount + (int)quality];
 
-    // Шлема нет в базовом наборе, но он может быть в запасе.
-    Sprite Placeholder(GearSlot s)
-    {
-        var candidate = firstAvailable[(int)s];
-        if (OwnGearPage && candidate != null)
-            return Icon(candidate.kind, candidate.quality);
-        foreach (var kind in Gear.All)
-            if (Gear.Slot(kind) == s && Gear.IsBasic(kind))
-                return Icon(kind, GearQuality.Gray);
-        return null;
-    }
-
     void Refresh() => RefreshLoadout(reuseVariants: false);
 
     void RefreshLoadout(bool reuseVariants)
     {
         Array.Clear(owned, 0, owned.Length);
         Array.Clear(equipped, 0, equipped.Length);
-        Array.Clear(firstAvailable, 0, firstAvailable.Length);
         int total = 0, risk = 0;
         foreach (var piece in Profile.Current.gear)
         {
             int i = (int)Gear.Slot(piece.kind);
             owned[i]++;
-            firstAvailable[i] ??= piece;
             if (!piece.worn)
                 continue;
             equipped[i] = piece;
@@ -295,8 +281,7 @@ public partial class EquipmentScreen : MonoBehaviour
         {
             var s = (GearSlot)i;
             var piece = equipped[i];
-            slots[i].Show(s, piece, piece != null ? Icon(piece.kind, piece.quality) : null,
-                piece == null ? Placeholder(s) : null, available: owned[i]);
+            slots[i].Show(s, piece, piece != null ? Icon(piece.kind, piece.quality) : null, available: owned[i]);
             slots[i].SetSelected(s == slot);
         }
 

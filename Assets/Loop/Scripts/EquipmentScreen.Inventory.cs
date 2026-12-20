@@ -75,6 +75,7 @@ public partial class EquipmentScreen
     // При надевании меняется только признак worn. Карточки и группы остаются теми же.
     void RefreshEquippedCards()
     {
+        UpdateCompareButton();
         if (sort == SortMode.Worn)
             SortAndPosition();
         else
@@ -143,9 +144,17 @@ public partial class EquipmentScreen
         listCount.text = variants.Count.ToString();
         float offset = Mathf.Ceil(listTitle.preferredWidth) + 33f;
         StretchIn(listCount.rectTransform, 0, 0, 1, 1, offset, 0, -280, 0);
+        UpdateCompareButton();
         sortButton.interactable = variants.Count > 1;
         emptyNote.SetActive(variants.Count == 0);
         SortAndPosition();
+    }
+
+    void UpdateCompareButton()
+    {
+        bool available = variants.Count > (equipped[(int)slot] == null ? 0 : 1);
+        compareButton.interactable = available;
+        compareButton.gameObject.SetActive(available);
     }
 
     int CompareRows((GearPiece piece, int count) a, (GearPiece piece, int count) b)
@@ -198,7 +207,8 @@ public partial class EquipmentScreen
             return;
         var events = EventSystem.current;
         var focused = events != null ? events.currentSelectedGameObject : null;
-        var focusedCard = focused != null ? focused.GetComponent<GearCardView>() : null;
+        var focusedCard = focused != null ? focused.GetComponentInParent<GearCardView>() : null;
+        bool onDetails = focusedCard != null && focused != focusedCard.gameObject;
         var focusedPiece = focusedCard != null ? focusedCard.Piece : null;
         GameObject reboundFocus = null;
         renderedFirst = first;
@@ -210,6 +220,8 @@ public partial class EquipmentScreen
             {
                 var card = Instantiate(cardTemplate, cardScroll.content);
                 card.Button.onClick.AddListener(() => SelectCard(card.Piece));
+                card.DetailsButton = MakeButton("Card details", (RectTransform)card.transform,
+                    "Подробнее", () => ShowDetails(card.Piece), 22);
                 card.InspectRequested += InspectView;
                 card.PointerLeft += LeaveView;
                 card.MoveRequested += MoveCardFocus;
@@ -227,17 +239,14 @@ public partial class EquipmentScreen
             viewRect.anchorMax = new Vector2((float)(column + 1) / CardColumns, 1f);
             viewRect.offsetMin = new Vector2(column == 0 ? 0f : cardSpacing * 0.5f, -top - cardHeight);
             viewRect.offsetMax = new Vector2(column == 0 ? -cardSpacing * 0.5f : 0f, -top);
-            view.Button.navigation = new Navigation
-            {
-                mode = Navigation.Mode.Explicit,
-                selectOnLeft = column == 0 ? slots[(int)slot].Button : cards[i - 1].Button,
-                selectOnRight = detailsButton,
-                selectOnUp = row == 0 ? sortButton : null,
-                selectOnDown = (row + 1) * CardColumns >= variants.Count ? detailsButton : null,
-            };
+            var up = column == 0 && compareButton.interactable ? compareButton : sortButton;
+            Link(view.Button, column == 0 ? slots[(int)slot].Button : cards[i - 1].Button,
+                view.DetailsButton, row == 0 && up.interactable ? up : null,
+                (row + 1) * CardColumns >= variants.Count ? view.DetailsButton : null);
+            Link(view.DetailsButton, view.Button, null, view.Button, undoButton);
             if (column > 0)
             {
-                var left = cards[i - 1].Button;
+                var left = cards[i - 1].DetailsButton;
                 var navigation = left.navigation;
                 navigation.selectOnRight = view.Button;
                 left.navigation = navigation;
@@ -245,7 +254,7 @@ public partial class EquipmentScreen
             view.Show(piece, count, Icon(piece.kind, piece.quality));
             if (piece == focusedPiece && top + cardHeight > cardScroll.content.anchoredPosition.y &&
                 top < cardScroll.content.anchoredPosition.y + cardScroll.viewport.rect.height)
-                reboundFocus = view.Button.gameObject;
+                reboundFocus = (onDetails ? view.DetailsButton : view.Button).gameObject;
             view.SetSelected(selected == piece);
             view.gameObject.SetActive(true);
         }

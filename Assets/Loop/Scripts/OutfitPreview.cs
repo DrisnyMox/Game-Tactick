@@ -45,6 +45,7 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     int savedMask;
     float yaw, pitch = 6f, zoom = 1f;
     GearSlot? focus;
+    bool initialView;
     Vector3 point, pointVelocity;
     float frame, frameVelocity;
     bool active, opening;
@@ -119,6 +120,7 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
         mainCamera.cullingMask &= ~(1 << previewLayer);
 
         focus = null;
+        initialView = true;
         yaw = target.eulerAngles.y + 180f + startYaw;
         pitch = 6f;
         zoom = 1f;
@@ -166,8 +168,17 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     /// <summary>Навести камеру на часть тела слота; null — весь рост</summary>
     public void Focus(GearSlot? slot)
     {
+        initialView = false;
         focus = slot;
         zoom = 1f;
+    }
+
+    // В начальной категории можно надеть вещь без клика по слоту.
+    // После выбора ракурса лупой или колесом оставляем масштаб игрока.
+    public void FocusOnEquip(GearSlot slot)
+    {
+        if (initialView)
+            Focus(slot);
     }
 
     public void OnDrag(PointerEventData eventData)
@@ -178,6 +189,7 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
 
     public void OnScroll(PointerEventData eventData)
     {
+        initialView = false;
         zoom = Mathf.Clamp(zoom * (eventData.scrollDelta.y > 0f ? 1.15f : 1f / 1.15f), 0.6f, 2.5f);
     }
 
@@ -257,28 +269,30 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
                 height = 1.5f;
                 break;
             case GearSlot.Weapon:
-                // Ствол в руках: от пистолетной рукояти до цевья
                 at = (Bone(HumanBodyBones.LeftHand) + Bone(HumanBodyBones.RightHand)) * 0.5f;
                 height = 1.1f;
+                FitWeapon(ref at, ref height, 0f);
                 break;
             case GearSlot.Feet:
-                at = (Bone(HumanBodyBones.LeftFoot) + Bone(HumanBodyBones.RightFoot)) * 0.5f + Vector3.up * 0.2f;
-                height = 1.05f;
+                // Точка между щиколотками смещена к пяткам. Оставляем место для носков обеих ног.
+                at = (Bone(HumanBodyBones.LeftFoot) + Bone(HumanBodyBones.RightFoot)) * 0.5f
+                    + target.forward * 0.06f + Vector3.up * 0.07f;
+                height = Mathf.Max(1.05f, 0.65f / (viewSize.x * mainCamera.aspect));
                 break;
             default:
-                FullBodyFrame(out at, out height);
+                at = target.position + Vector3.up * 0.91f;
+                height = 1.97f / viewSize.y;
+                FitWeapon(ref at, ref height, 0.43f);
                 break;
         }
         height /= zoom;
     }
 
-    // Габариты стоящего игрока с запасом на шлем и ботинки. При повороте длинный ствол может выйти
-    // за край: сперва используем свободное место с другой стороны фигуры, затем отдаляем камеру.
-    void FullBodyFrame(out Vector3 at, out float height)
+    // На общем плане сохраняем место для тела, на крупном — только для оружия.
+    // Сначала сдвигаем кадр, затем при необходимости отдаляем камеру.
+    void FitWeapon(ref Vector3 at, ref float height, float bodyHalfWidth)
     {
-        at = target.position + Vector3.up * 0.91f;
-        height = 1.97f / viewSize.y;
-        float left = -0.43f, right = 0.43f;
+        float left = -bodyHalfWidth, right = bodyHalfWidth;
         float strip = viewSize.x * mainCamera.aspect;
         var rotation = Quaternion.Euler(pitch, yaw, 0f);
         var toView = Matrix4x4.TRS(at, rotation, Vector3.one).inverse;

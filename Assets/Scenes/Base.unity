@@ -3750,6 +3750,7 @@ MonoBehaviour:
   closeButton: {fileID: 1334862153}
   fullBodyButton: {fileID: 1046328601}
   riskSummary: {fileID: 107675336}
+  emptySlotAtlas: {fileID: 2800000, guid: 01efac3d66eb4829ae5a1725716c61dc, type: 3}
   icons:
   - {fileID: 21300000, guid: c5a3366bec9d36742962f278f3578421, type: 3}
   - {fileID: 21300000, guid: a7fa6b90063394a40be9e8ed0d8611c3, type: 3}

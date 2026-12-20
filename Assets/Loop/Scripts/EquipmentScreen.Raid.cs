@@ -128,8 +128,7 @@ public partial class EquipmentScreen
             {
                 var gearSlot = (GearSlot)i;
                 var piece = issuedGear.Find(candidate => Gear.Slot(candidate.kind) == gearSlot);
-                slots[i].Show(gearSlot, piece, piece == null ? null : Icon(piece.kind, piece.quality),
-                    Placeholder(gearSlot), markRisk: false);
+                slots[i].Show(gearSlot, piece, piece == null ? null : Icon(piece.kind, piece.quality));
                 slots[i].SetSelected(false);
             }
             SetRisk(issuedGear.Count, 0);

@@ -18,6 +18,8 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
     [SerializeField] GameObject wornBadge;
 
     public UnityEngine.UI.Button Button => button;
+    // Только у карточек инвентаря. В отдельном меню сравнения вся карточка выбирает вариант.
+    public UnityEngine.UI.Button DetailsButton { get; internal set; }
     public GearPiece Piece { get; private set; }
     public event Action<GearCardView, AxisEventData> MoveRequested;
     public event Action<GearCardView, PointerEventData> InspectRequested;
@@ -35,6 +37,7 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
 
     GearTileLayout layout;
     RectTransform badge;
+    UnityEngine.UI.Text badgeLabel;
 
     void OnRectTransformDimensionsChange()
     {
@@ -48,6 +51,20 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
     {
         float left = nameLabel.rectTransform.offsetMin.x;
         float space = ((RectTransform)transform).rect.width - left - 14f;
+        if (DetailsButton)
+        {
+            float width = Mathf.Min(178f, space * 0.55f);
+            var rect = (RectTransform)DetailsButton.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = new Vector2(-14f, -73f);
+            rect.sizeDelta = new Vector2(width, 50f);
+            badge.anchorMin = badge.anchorMax = badge.pivot = new Vector2(0f, 0.5f);
+            badge.anchoredPosition = new Vector2(left, -73f);
+            badge.sizeDelta = new Vector2(Mathf.Min(148f, space - width - 8f), 36f);
+            countLabel.rectTransform.offsetMin = new Vector2(left, -92f);
+            countLabel.rectTransform.offsetMax = new Vector2(-width - 22f, -54f);
+            return;
+        }
         float badgeWidth = Mathf.Clamp(space * 0.5f, 88f, 116f);
         badge.anchoredPosition = new Vector2(-14f, -62f);
         badge.sizeDelta = new Vector2(badgeWidth, 32f);
@@ -63,8 +80,7 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
         badge = (RectTransform)wornBadge.transform;
         badge.anchorMin = badge.anchorMax = badge.pivot = new Vector2(1f, 0.5f);
         wornBadge.GetComponent<UnityEngine.UI.Image>().color = new Color32(17, 78, 76, 255);
-        var badgeLabel = wornBadge.GetComponentInChildren<UnityEngine.UI.Text>(true);
-        badgeLabel.text = "Надето";
+        badgeLabel = wornBadge.GetComponentInChildren<UnityEngine.UI.Text>(true);
         badgeLabel.color = GearTileLayout.Accent;
         badgeLabel.font = countLabel.font = nameLabel.font;
         GearTileLayout.Fit(badgeLabel, 21, 14, true);
@@ -84,7 +100,10 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
 
     // У профиля порядок свойств служит группировке дубликатов. Для UI берём порядок сравнения,
     // чтобы, например, две туники с одинаковым шумом бега сразу отличались здоровьем и бронёй.
-    static string Summary(GearPiece piece)
+    static string Summary(GearPiece piece) => ComparisonSummary(piece, null);
+
+    // Две вещи с одинаковым названием могут различаться только последним бонусом.
+    internal static string ComparisonSummary(GearPiece piece, GearPiece other)
     {
         if (piece.buffs is not { Length: > 0 } buffs)
             return Gear.IsFree(piece) ? GearStatDisplay.CannotLose : "Без дополнительных свойств";
@@ -96,6 +115,8 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
             {
                 if (buff.kind != kind)
                     continue;
+                if (other != null && HasSameBonus(other, buff))
+                    continue;
                 if (first == null)
                 {
                     first = Property(buff);
@@ -104,7 +125,19 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
                 return $"{first}\n{Property(buff)}";
             }
         }
+        if (first == null && other != null)
+            return Summary(piece);
         return first ?? throw new InvalidOperationException($"Нет подписи свойства для {piece.kind}.");
+    }
+
+    static bool HasSameBonus(GearPiece piece, GearBuff target)
+    {
+        if (piece.buffs == null)
+            return false;
+        foreach (var buff in piece.buffs)
+            if (buff.kind == target.kind && buff.percent == target.percent)
+                return true;
+        return false;
     }
 
     public void OnMove(AxisEventData eventData)
@@ -123,6 +156,8 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
         nameLabel.text = count > 1 ? $"{name} ×{count}" : name;
         setLabel.text = Summary(piece);
         int extra = (piece.buffs?.Length ?? 0) - 2;
+        string status = GearStatDisplay.EquippedLabel(piece.kind);
+        badgeLabel.text = DetailsButton && extra > 0 ? $"{status} · +{extra}" : status;
         countLabel.text = extra switch
         {
             <= 0 => "",
@@ -134,7 +169,11 @@ public class GearCardView : MonoBehaviour, IMoveHandler, IPointerEnterHandler, I
         RefreshWorn();
     }
 
-    public void RefreshWorn() => wornBadge.SetActive(Piece.worn);
+    public void RefreshWorn()
+    {
+        wornBadge.SetActive(Piece.worn);
+        countLabel.enabled = !DetailsButton || !Piece.worn;
+    }
 
     public void SetSelected(bool value) => layout.SetSelected(value);
 }
