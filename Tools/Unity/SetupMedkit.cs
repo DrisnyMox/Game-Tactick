@@ -575,7 +575,7 @@ public static class SetupMedkit
         so.FindProperty("healFraction").floatValue = 0.795f;
         so.FindProperty("sandboxHealAmount").floatValue = 60f;
         so.FindProperty("sandboxCooldown").floatValue = 2f;
-        so.FindProperty("moveSpeedScale").floatValue = 0.66f;
+        so.FindProperty("moveSpeedScale").floatValue = 0.85f;
         so.FindProperty("casePrefab").objectReferenceValue = casePrefab;
         so.FindProperty("injectorPrefab").objectReferenceValue = injectorPrefab;
         so.FindProperty("mistMaterial").objectReferenceValue = mistMat;

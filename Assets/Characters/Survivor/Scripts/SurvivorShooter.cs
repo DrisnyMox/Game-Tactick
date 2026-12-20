@@ -290,8 +290,7 @@ public class SurvivorShooter : MonoBehaviour
         rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
         spine = animator.GetBoneTransform(HumanBodyBones.Spine);
         chest = animator.GetBoneTransform(HumanBodyBones.Chest);
-        if (chest != null)
-            chestLocalSpace = Quaternion.Inverse(chest.rotation) * transform.rotation;
+        chestLocalSpace = Quaternion.Inverse(chest.rotation) * transform.rotation;
         leftShoulder = animator.GetBoneTransform(HumanBodyBones.LeftShoulder);
         leftUpperArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
         leftLowerArm = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
@@ -594,14 +593,12 @@ public class SurvivorShooter : MonoBehaviour
             controller.ExternalSprintBlocker = null;
         continuingBurst = false;
         flipTorsoBlend = 0f;
-        if (animator != null && rifleTorsoLayer >= 0)
-            animator.SetLayerWeight(rifleTorsoLayer, 1f);
-        if (weapon != null)
-            weapon.StopReloadSound();
+        animator.SetLayerWeight(rifleTorsoLayer, 1f);
+        weapon.StopReloadSound();
         ResetWeaponMotion();
     }
 
-    bool ShouldBlockSprint() => aiming || ((AimInput || FireInput) && !Reloading) || (medkit != null && medkit.IsUsing);
+    bool ShouldBlockSprint() => aiming || ((AimInput || FireInput) && !Reloading);
 
     void ResetWeaponMotion()
     {
@@ -677,8 +674,8 @@ public class SurvivorShooter : MonoBehaviour
 
         bool heavyRun = !flipping && weapon.HipCarry && controller.IsSprinting && input.move.sqrMagnitude > 0.01f;
         heavyRunWeight = Mathf.MoveTowards(heavyRunWeight, heavyRun ? 1f : 0f, 6f * Time.deltaTime);
-        groundLoad = Mathf.MoveTowards(groundLoad, !flipping && weapon.HipCarry && controller.Grounded ? 1f : 0f, 9f * Time.deltaTime);
-        if (groundLoad > 0f && medkitHolsterBlend < 0.999f)
+        groundLoad = Mathf.MoveTowards(groundLoad, !flipping && weapon.HipCarry && controller.Grounded && medkitHolsterBlend < 0.5f ? 1f : 0f, 9f * Time.deltaTime);
+        if (groundLoad > 0f)
             ApplyLoadedStep();
 
         float hipCounterWeight = weapon.HipCarry ? (1f - flipTorsoBlend) * (1f - medkitArmBlend) : 0f;
@@ -758,7 +755,7 @@ public class SurvivorShooter : MonoBehaviour
             weapon.transform.position -= weapon.Muzzle.forward * (weapon.BarrelKickTravel * kick);
         }
         weapon.transform.GetPositionAndRotation(out var handWeaponPos, out var handWeaponRot);
-        if (medkitHolsterBlend > 0.001f && chest != null)
+        if (medkitHolsterBlend > 0.001f)
             SlingWeaponOnBack(handWeaponPos, handWeaponRot, medkitHolsterBlend);
 
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
@@ -1363,8 +1360,6 @@ public class SurvivorShooter : MonoBehaviour
             index = ImpactIndex(SurfaceImpact.FamilyOf(surface));
         if (index < 0)
             index = ImpactIndex(HitSurface.Default);
-        if (index < 0)
-            return;
         ref var entry = ref impacts[index];
 
         // Обычный песок базы не является IShootable. Используем эффект земли, звук остаётся из исходной записи.
@@ -1388,8 +1383,7 @@ public class SurvivorShooter : MonoBehaviour
         if (clip != null)
         {
             // Источник уже стоит на префабе частиц в точке удара. У каждого удара свой хвост и позиция.
-            if (!effect.TryGetComponent<AudioSource>(out var source))
-                source = effect.AddComponent<AudioSource>();
+            var source = effect.GetComponent<AudioSource>();
             source.clip = clip;
             float delay = audioSettings.ConfigureImpactSource(source, surface, entry.Volume, !botControlled, distance);
             source.PlayDelayed(delay);
@@ -1401,8 +1395,6 @@ public class SurvivorShooter : MonoBehaviour
     // Строка impacts для вида поверхности или -1. Циклом, а не Array.FindIndex с лямбдой: лямбда с захватом выделяет память
     int ImpactIndex(HitSurface surface)
     {
-        if (impacts == null)
-            return -1;
         for (int i = 0; i < impacts.Length; i++)
             if (impacts[i].Surface == surface)
                 return i;

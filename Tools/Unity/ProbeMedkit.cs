@@ -69,8 +69,10 @@ public static class ProbeMedkit
         float hpBeforeHeal;
         int bagBeforeHeal;
         bool took055, took128, took178, took245;
-        bool sawUseMedkitState, sawPropsActive;
+        bool sawUseMedkitState, sawPropsActive, sawSprintWhileHealing;
         float rightReturnErr = -1f;
+        float healSprintSpeed;
+        float normalSprintSpeed;
 
         bool heavyShotTaken;
         bool cancelShotTriggered;
@@ -197,9 +199,11 @@ public static class ProbeMedkit
             DamageCharacter(player, 55f);
             hpBeforeHeal = player.Health;
             bagBeforeHeal = medkit.Supply != null ? medkit.Supply.Contents[ItemId.Medkit] : -1;
+            normalSprintSpeed = controller.SprintSpeed;
 
-            // Лёгкая ходьба в процессе лечения проверяет независимость ног (Base Layer) от верхних слоёв (Rifle + Rifle Torso)
-            input.move = new Vector2(0f, 0.35f);
+            // Лёгкий спринт в процессе лечения проверяет бег с аптечкой (слегка замедленный) и независимость ног
+            input.move = new Vector2(0f, 1f);
+            input.sprint = true;
             bool started = medkit.TryUse();
             if (!started)
                 Fail($"TryUse вернул false при HP={player.Health:F1}/{player.MaxHealth:F1} Supply={(medkit.Supply == null ? "null" : medkit.Supply.Contents[ItemId.Medkit].ToString())}");
@@ -222,12 +226,15 @@ public static class ProbeMedkit
             if (!took055 && dt >= 0.55f)
             {
                 took055 = true;
+                sawSprintWhileHealing = controller.IsSprinting;
+                healSprintSpeed = controller.SprintSpeed;
                 CaptureCharacterAngles("f055");
             }
             if (!took128 && dt >= 1.28f)
             {
                 took128 = true;
                 input.move = Vector2.zero;
+                input.sprint = false;
                 CaptureCharacterAngles("f128", includeCloseups: true);
                 ScreenCapture.CaptureScreenshot(Path.GetFullPath(Path.Combine(ShotDir, $"{sceneTag}_screen_f128_hud.png")));
             }
@@ -236,7 +243,7 @@ public static class ProbeMedkit
                 took178 = true;
                 float hpNow = player.Health;
                 int bagNow = medkit.Supply != null ? medkit.Supply.Contents[ItemId.Medkit] : -1;
-                log.AppendLine($"FullHeal climax@{dt:F2}s: doseApplied={medkit.DoseApplied}, hp={hpBeforeHeal:F1}->{hpNow:F1}, medkits={bagBeforeHeal}->{bagNow}, animOk={sawUseMedkitState}, propsActive={sawPropsActive}");
+                log.AppendLine($"FullHeal climax@{dt:F2}s: doseApplied={medkit.DoseApplied}, hp={hpBeforeHeal:F1}->{hpNow:F1}, medkits={bagBeforeHeal}->{bagNow}, animOk={sawUseMedkitState}, propsActive={sawPropsActive}, sprintWhileHealing={sawSprintWhileHealing} ({healSprintSpeed:F2}/{normalSprintSpeed:F2} m/s)");
                 CaptureCharacterAngles("f178");
                 ScreenCapture.CaptureScreenshot(Path.GetFullPath(Path.Combine(ShotDir, $"{sceneTag}_screen_f178_climax.png")));
             }
@@ -474,6 +481,7 @@ public static class ProbeMedkit
         void Cleanup()
         {
             input.move = Vector2.zero;
+            input.sprint = false;
             shooter.AimInput = false;
             shooter.FireInput = false;
             if (shotCam != null)

@@ -2629,7 +2629,7 @@ MonoBehaviour:
   healFraction: 0.795
   sandboxHealAmount: 60
   sandboxCooldown: 2
-  moveSpeedScale: 0.66
+  moveSpeedScale: 0.85
   casePrefab: {fileID: 4518201103757446446, guid: 3ce29065b280bfd45acdd5e535a3883b, type: 3}
   injectorPrefab: {fileID: 59666038320975620, guid: e1a02180d1bd37047a7e23f9616fc449, type: 3}
   mistMaterial: {fileID: 2100000, guid: 408a61e77af83e44f87f2871daf66114, type: 2}

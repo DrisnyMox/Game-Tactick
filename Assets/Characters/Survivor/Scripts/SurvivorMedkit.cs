@@ -32,8 +32,8 @@ public class SurvivorMedkit : MonoBehaviour
     [SerializeField] float sandboxHealAmount = 60f;
     [Tooltip("Задержка до следующей аптечки на арене без Backpack, с")]
     [SerializeField] float sandboxCooldown = 2f;
-    [Tooltip("Множитель скорости ходьбы во время использования аптечки (спринт блокируется)")]
-    [Range(0.3f, 1f)] [SerializeField] float moveSpeedScale = 0.66f;
+    [Tooltip("Множитель скорости ходьбы и бега во время использования аптечки (лёгкое замедление)")]
+    [Range(0.3f, 1f)] [SerializeField] float moveSpeedScale = 0.85f;
 
     [Header("Реквизит в кистях")]
     [SerializeField] GameObject casePrefab;
@@ -114,7 +114,7 @@ public class SurvivorMedkit : MonoBehaviour
     {
         get
         {
-            if (active || !enabled || health == null || health.IsDead || health.KnockedDown)
+            if (active || !enabled || health.IsDead || health.KnockedDown)
                 return false;
             if (health.Health >= health.MaxHealth)
                 return false;
@@ -180,9 +180,6 @@ public class SurvivorMedkit : MonoBehaviour
         sprayPlaying = false;
         elapsed = 0f;
 
-        if (Supply == null && shooter.TryGetComponent<Backpack>(out var bp) && RaidDirector.Current != null)
-            Supply = bp;
-
         float speed = useDuration > 0.01f ? 2.20f / useDuration : 1f;
         animator.SetFloat(MedkitSpeedId, speed);
         animator.SetBool(MedkitUsingId, true);
@@ -201,15 +198,11 @@ public class SurvivorMedkit : MonoBehaviour
 
         active = false;
         sprayPlaying = false;
-        if (animator != null)
-            animator.SetBool(MedkitUsingId, false);
+        animator.SetBool(MedkitUsingId, false);
         StopEmitters();
         SetPropsVisible(false);
-        if (chestLight != null)
-        {
-            chestLight.intensity = 0f;
-            chestLight.enabled = false;
-        }
+        chestLight.intensity = 0f;
+        chestLight.enabled = false;
         if (playSound && !doseApplied)
             PlayStageClip(cancelClips, 0.72f);
     }
@@ -224,16 +217,12 @@ public class SurvivorMedkit : MonoBehaviour
         elapsed = 0f;
         sprayPlaying = false;
         healFlashStart = float.NegativeInfinity;
-        if (animator != null)
-            animator.SetBool(MedkitUsingId, false);
+        animator.SetBool(MedkitUsingId, false);
         StopEmitters();
         SetPropsVisible(false);
-        if (chestLight != null)
-        {
-            chestLight.intensity = 0f;
-            chestLight.enabled = false;
-        }
-        if (voiceSource != null && voiceSource.isPlaying)
+        chestLight.intensity = 0f;
+        chestLight.enabled = false;
+        if (voiceSource.isPlaying)
             voiceSource.Stop();
     }
 
@@ -362,16 +351,12 @@ public class SurvivorMedkit : MonoBehaviour
     {
         active = false;
         sprayPlaying = false;
-        if (animator != null)
-            animator.SetBool(MedkitUsingId, false);
+        animator.SetBool(MedkitUsingId, false);
         mistParticles.Stop(false, ParticleSystemStopBehavior.StopEmitting);
         sparkParticles.Stop(false, ParticleSystemStopBehavior.StopEmitting);
         SetPropsVisible(false);
-        if (chestLight != null)
-        {
-            chestLight.intensity = 0f;
-            chestLight.enabled = false;
-        }
+        chestLight.intensity = 0f;
+        chestLight.enabled = false;
     }
 
     void UpdatePropVisuals(float progress)
@@ -383,38 +368,28 @@ public class SurvivorMedkit : MonoBehaviour
             : progress < 0.93f ? 1f - Mathf.SmoothStep(0f, 1f, (progress - 0.84f) / 0.09f)
             : 0f;
 
-        if (caseHinge != null)
-            caseHinge.localRotation = Quaternion.Euler(DefaultHingeOpenAngle * openFrac, 0f, 0f);
+        caseHinge.localRotation = Quaternion.Euler(DefaultHingeOpenAngle * openFrac, 0f, 0f);
 
         float doseT = Mathf.Clamp01((progress - 0.44f) / Mathf.Max(0.05f, healFraction - 0.44f));
-        if (plungerTransform != null)
-            plungerTransform.localPosition = plungerRestLocalPos + Vector3.forward * (0.022f * doseT);
-        if (serumTransform != null)
-        {
-            var s = serumRestLocalScale;
-            s.z = serumRestLocalScale.z * Mathf.Max(0.08f, 1f - 0.88f * doseT);
-            serumTransform.localScale = s;
-        }
+        plungerTransform.localPosition = plungerRestLocalPos + Vector3.forward * (0.022f * doseT);
+        var s = serumRestLocalScale;
+        s.z = serumRestLocalScale.z * Mathf.Max(0.08f, 1f - 0.88f * doseT);
+        serumTransform.localScale = s;
 
-        if (propRenderers != null && propRenderers.Length > 0)
-        {
-            float climaxGlow = doseApplied
-                ? Mathf.Exp(-(progress - healFraction) * 10f) * 1.4f
-                : (wantSprayGlow(progress) ? 0.45f + 0.25f * Mathf.Sin(elapsed * 18f) : 0f);
-            float emScale = 1f + climaxGlow;
-            propBlock ??= new MaterialPropertyBlock();
-            propBlock.SetColor(EmissionColorId, new Color(2.1f * emScale, 2.3f * emScale, 2.2f * emScale, 1f));
-            for (int i = 0; i < propRenderers.Length; i++)
-                propRenderers[i].SetPropertyBlock(propBlock);
-        }
+        float climaxGlow = doseApplied
+            ? Mathf.Exp(-(progress - healFraction) * 10f) * 1.4f
+            : (wantSprayGlow(progress) ? 0.45f + 0.25f * Mathf.Sin(elapsed * 18f) : 0f);
+        float emScale = 1f + climaxGlow;
+        propBlock ??= new MaterialPropertyBlock();
+        propBlock.SetColor(EmissionColorId, new Color(2.1f * emScale, 2.3f * emScale, 2.2f * emScale, 1f));
+        for (int i = 0; i < propRenderers.Length; i++)
+            propRenderers[i].SetPropertyBlock(propBlock);
     }
 
     bool wantSprayGlow(float progress) => progress >= 0.44f && progress < healFraction;
 
     void UpdateLight(float progress)
     {
-        if (chestLight == null)
-            return;
         float openGlow = progress < 0.18f ? 0f
             : progress < 0.30f ? Mathf.SmoothStep(0f, 0.5f, (progress - 0.18f) / 0.12f)
             : progress < 0.86f ? 0.5f : 0.5f * Mathf.Clamp01((1f - progress) / 0.14f);
@@ -441,53 +416,43 @@ public class SurvivorMedkit : MonoBehaviour
         var rightIdx = animator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
         var rightLit = animator.GetBoneTransform(HumanBodyBones.RightLittleProximal);
 
-        if (casePrefab != null && leftHand != null && leftMid != null)
-        {
-            ComputeHandBasis(leftHand, leftMid, leftIdx, leftLit, out var lMidPos, out var lThumb, out var lFingers, out var lPalm);
-            var cObj = Instantiate(casePrefab, leftHand);
-            cObj.name = "MedkitCase";
-            // Задняя стенка кейса (+Z в локалях префаба) к ладони (-palm), ручка (+Y) к большому пальцу (+thumb)
-            var worldRot = Quaternion.LookRotation(-lPalm, lThumb);
-            var worldPos = lMidPos + lPalm * 0.062f - lFingers * 0.016f - lThumb * 0.010f;
-            cObj.transform.SetPositionAndRotation(worldPos, worldRot);
-            cObj.transform.localScale = Vector3.one;
-            caseRoot = cObj.transform;
-            caseHinge = FindChildRecursive(caseRoot, "CaseHinge");
-            StripColliders(cObj);
-            cObj.SetActive(false);
-        }
+        ComputeHandBasis(leftHand, leftMid, leftIdx, leftLit, out var lMidPos, out var lThumb, out var lFingers, out var lPalm);
+        var cObj = Instantiate(casePrefab, leftHand);
+        cObj.name = "MedkitCase";
+        // Задняя стенка кейса (+Z в локалях префаба) к ладони (-palm), ручка (+Y) к большому пальцу (+thumb)
+        var caseRot = Quaternion.LookRotation(-lPalm, lThumb);
+        var casePos = lMidPos + lPalm * 0.062f - lFingers * 0.016f - lThumb * 0.010f;
+        cObj.transform.SetPositionAndRotation(casePos, caseRot);
+        cObj.transform.localScale = Vector3.one;
+        caseRoot = cObj.transform;
+        caseHinge = RequireChildRecursive(caseRoot, "CaseHinge");
+        StripColliders(cObj);
+        cObj.SetActive(false);
 
-        if (injectorPrefab != null && rightHand != null && rightMid != null)
-        {
-            ComputeHandBasis(rightHand, rightMid, rightIdx, rightLit, out var rMidPos, out var rThumb, out var rFingers, out var rPalm);
-            var iObj = Instantiate(injectorPrefab, rightHand);
-            iObj.name = "MedkitInjector";
-            // Сопло (+Y в локалях FBX) в сторону мизинца (-thumb, к груди), красная спинка рукояти (+Z) к ладони
-            var nozzleDir = -rThumb;
-            var gripFwd = Vector3.ProjectOnPlane(rPalm, nozzleDir).normalized;
-            if (gripFwd.sqrMagnitude < 1e-4f)
-                gripFwd = rFingers;
-            var worldRot = Quaternion.LookRotation(gripFwd, nozzleDir);
-            var worldPos = rMidPos + rPalm * 0.017f + rFingers * 0.004f - rThumb * 0.008f;
-            iObj.transform.SetPositionAndRotation(worldPos, worldRot);
-            iObj.transform.localScale = Vector3.one;
-            injectorRoot = iObj.transform;
-            nozzleTip = FindChildRecursive(injectorRoot, "NozzleTip") ?? injectorRoot;
-            plungerTransform = FindChildRecursive(injectorRoot, "Plunger");
-            serumTransform = FindChildRecursive(injectorRoot, "SerumLiquid");
-            if (plungerTransform != null)
-                plungerRestLocalPos = plungerTransform.localPosition;
-            if (serumTransform != null)
-                serumRestLocalScale = serumTransform.localScale;
-            StripColliders(iObj);
-            iObj.SetActive(false);
-        }
+        ComputeHandBasis(rightHand, rightMid, rightIdx, rightLit, out var rMidPos, out var rThumb, out var rFingers, out var rPalm);
+        var iObj = Instantiate(injectorPrefab, rightHand);
+        iObj.name = "MedkitInjector";
+        // Сопло (+Y в локалях FBX) в сторону мизинца (-thumb, к груди), красная спинка рукояти (+Z) к ладони
+        var nozzleDir = -rThumb;
+        var gripFwd = Vector3.ProjectOnPlane(rPalm, nozzleDir).normalized;
+        if (gripFwd.sqrMagnitude < 1e-4f)
+            gripFwd = rFingers;
+        var injectorRot = Quaternion.LookRotation(gripFwd, nozzleDir);
+        var injectorPos = rMidPos + rPalm * 0.017f + rFingers * 0.004f - rThumb * 0.008f;
+        iObj.transform.SetPositionAndRotation(injectorPos, injectorRot);
+        iObj.transform.localScale = Vector3.one;
+        injectorRoot = iObj.transform;
+        nozzleTip = RequireChildRecursive(injectorRoot, "NozzleTip");
+        plungerTransform = RequireChildRecursive(injectorRoot, "Plunger");
+        serumTransform = RequireChildRecursive(injectorRoot, "SerumLiquid");
+        plungerRestLocalPos = plungerTransform.localPosition;
+        serumRestLocalScale = serumTransform.localScale;
+        StripColliders(iObj);
+        iObj.SetActive(false);
 
         var list = new System.Collections.Generic.List<Renderer>(8);
-        if (caseRoot != null)
-            list.AddRange(caseRoot.GetComponentsInChildren<Renderer>(true));
-        if (injectorRoot != null)
-            list.AddRange(injectorRoot.GetComponentsInChildren<Renderer>(true));
+        list.AddRange(caseRoot.GetComponentsInChildren<Renderer>(true));
+        list.AddRange(injectorRoot.GetComponentsInChildren<Renderer>(true));
         propRenderers = list.ToArray();
     }
 
@@ -495,7 +460,7 @@ public class SurvivorMedkit : MonoBehaviour
         out Vector3 palmMid, out Vector3 thumb, out Vector3 fingers, out Vector3 palm)
     {
         fingers = (mid.position - hand.position).normalized;
-        Vector3 thumbRaw = idx != null && lit != null ? (idx.position - lit.position) : transform.forward;
+        Vector3 thumbRaw = idx.position - lit.position;
         thumb = Vector3.ProjectOnPlane(thumbRaw, fingers).normalized;
         if (thumb.sqrMagnitude < 1e-4f)
             thumb = Vector3.ProjectOnPlane(transform.forward, fingers).normalized;
@@ -510,11 +475,10 @@ public class SurvivorMedkit : MonoBehaviour
 
     void BuildVfx()
     {
-        Transform anchor = chestBone != null ? chestBone : transform;
+        Transform anchor = chestBone;
 
         // 1. Струйный био-аэрозоль из сопла инъектора на верхнюю часть груди
-        Transform mistHost = nozzleTip != null ? nozzleTip : anchor;
-        mistParticles = CreateParticleNode("MedkitMistVfx", mistHost, mistMaterial, ParticleSystemRenderMode.Billboard);
+        mistParticles = CreateParticleNode("MedkitMistVfx", nozzleTip, mistMaterial, ParticleSystemRenderMode.Billboard);
         var mMain = mistParticles.main;
         mMain.duration = 1f;
         mMain.loop = true;
@@ -688,53 +652,39 @@ public class SurvivorMedkit : MonoBehaviour
 
     void PlayStageClip(AudioClip[] clips, float stageScale, bool allowUiAccent = false)
     {
-        if (clips == null || clips.Length == 0 || voiceSource == null)
-            return;
         int idx = clips.Length == 1 ? 0 : Random.Range(0, clips.Length);
         if (clips.Length > 1 && idx == lastClipIndex)
             idx = (idx + 1) % clips.Length;
         lastClipIndex = idx;
         var clip = clips[idx];
-        if (clip == null)
-            return;
 
-        if (audioSettings != null)
-            audioSettings.ConfigureMedkitSource(voiceSource, !shooter.BotControlled, stageScale, false);
-        else
-        {
-            voiceSource.spatialBlend = shooter.BotControlled ? 1f : 0.45f;
-            voiceSource.volume = 0.75f * stageScale;
-        }
+        audioSettings.ConfigureMedkitSource(voiceSource, !shooter.BotControlled, stageScale, false);
         voiceSource.PlayOneShot(clip);
 
-        if (allowUiAccent && uiAccentSource != null && !shooter.BotControlled)
+        if (allowUiAccent && !shooter.BotControlled)
         {
-            if (audioSettings != null)
-                audioSettings.ConfigureMedkitSource(uiAccentSource, true, 0.35f, true);
-            else
-            {
-                uiAccentSource.spatialBlend = 0f;
-                uiAccentSource.volume = 0.25f;
-            }
+            audioSettings.ConfigureMedkitSource(uiAccentSource, true, 0.35f, true);
             uiAccentSource.PlayOneShot(clip);
         }
     }
 
     void StopEmitters()
     {
-        if (mistParticles != null)
-            mistParticles.Stop(false, ParticleSystemStopBehavior.StopEmitting);
-        if (sparkParticles != null)
-            sparkParticles.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+        mistParticles.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+        sparkParticles.Stop(false, ParticleSystemStopBehavior.StopEmitting);
     }
 
     void SetPropsVisible(bool visible)
     {
-        if (caseRoot != null && caseRoot.gameObject.activeSelf != visible)
+        if (caseRoot.gameObject.activeSelf != visible)
             caseRoot.gameObject.SetActive(visible);
-        if (injectorRoot != null && injectorRoot.gameObject.activeSelf != visible)
+        if (injectorRoot.gameObject.activeSelf != visible)
             injectorRoot.gameObject.SetActive(visible);
     }
+
+    static Transform RequireChildRecursive(Transform root, string targetName) =>
+        FindChildRecursive(root, targetName)
+        ?? throw new System.InvalidOperationException($"В {root.name} не найден дочерний объект {targetName}");
 
     static Transform FindChildRecursive(Transform root, string targetName)
     {
@@ -758,7 +708,7 @@ public class SurvivorMedkit : MonoBehaviour
 
     void OnGUI()
     {
-        if (shooter == null || shooter.BotControlled)
+        if (shooter.BotControlled)
             return;
         if (LoopGui.ModalOpen || SettingsMenu.IsOpen || ArenaLoadingScreen.IsShown || Time.timeScale == 0f)
             return;
