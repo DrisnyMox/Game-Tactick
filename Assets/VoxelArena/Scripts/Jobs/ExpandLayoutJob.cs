@@ -24,12 +24,16 @@ struct ExpandLayoutJob : IJobParallelFor
     [ReadOnly] public NativeArray<int> cellHeight;
     [ReadOnly] public NativeArray<int> cellWaterTop;
     [ReadOnly] public NativeArray<byte> cellFlags;
-    [WriteOnly] public NativeArray<int> height;
-    [WriteOnly] public NativeArray<int> waterTop;
-    [WriteOnly] public NativeArray<byte> flags;
+    // Первый столбец: без рабочих потоков раскладка переносится частями по кадрам
+    public int startColumn;
+    // Каждый столбец пишет только в своё место, пересечений между потоками нет
+    [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<int> height;
+    [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<int> waterTop;
+    [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<byte> flags;
 
-    public void Execute(int column)
+    public void Execute(int index)
     {
+        int column = startColumn + index;
         int k = cellVoxels;
         int lx = layoutSizeX, lz = layoutSizeZ;
         int x = column % dims.x, z = column / dims.x;

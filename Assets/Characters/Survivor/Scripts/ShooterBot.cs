@@ -1,4 +1,5 @@
-﻿using StarterAssets;
+﻿using System.Collections.Generic;
+using StarterAssets;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -146,9 +147,43 @@ public class ShooterBot : MonoBehaviour
     /// <summary>Рейдер проверяет место, где слышал врага</summary>
     public bool Investigating => raider && Time.time < heardUntil;
 
+    // Поиск пути — одна работа FrameBudget на всех ботов: за пачку один путь, просьбы ждут по порядку. Раньше пути
+    // нескольких ботов могли попасть в один кадр
+    static readonly Queue<ShooterBot> pathRequests = new();
+    static readonly FrameWork PathWork = new("ShooterBot.PathPack", PathPack);
+    static int activeBots;
+    bool pathRequested;
+    Vector3 pathGoal;
+    // ArenaNavMesh.Version, при которой посчитан путь
+    int pathVersion = -1;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        pathRequests.Clear();
+        activeBots = 0;
+    }
+
+    static bool PathPack()
+    {
+        while (pathRequests.Count > 0)
+        {
+            var bot = pathRequests.Dequeue();
+            // Пока просьба ждала, путь мог стать не нужен (DropPath), а бота могли убрать с карты
+            if (!bot.pathRequested || bot == null || !bot.isActiveAndEnabled)
+                continue;
+            bot.pathRequested = false;
+            bot.Repath(bot.pathGoal);
+            return true;
+        }
+        return false;
+    }
+
     void OnEnable()
     {
         Noise.Made += Noise_Made;
+        if (activeBots++ == 0)
+            FrameBudget.Add(PathWork, false);
     }
 
     // Шум врага в пределах слышимости: рейдер запоминает место и идёт проверить. Своих не слушает
@@ -185,6 +220,9 @@ public class ShooterBot : MonoBehaviour
     void OnDisable()
     {
         Noise.Made -= Noise_Made;
+        DropPath();
+        if (--activeBots == 0)
+            FrameBudget.Remove(PathWork);
         heardUntil = float.NegativeInfinity;
         // Мёртвый или выключенный бот не должен продолжать бежать и стрелять
         input.move = Vector2.zero;
@@ -192,7 +230,7 @@ public class ShooterBot : MonoBehaviour
         input.jump = false;
         shooter.AimInput = false;
         shooter.FireInput = false;
-        hasPath = false;
+        DropPath();
         seenSince = -1f;
         target = null;
     }
@@ -279,7 +317,7 @@ public class ShooterBot : MonoBehaviour
             move = Vector3.Cross(Vector3.up, toTarget) * strafeSign;
             if (distance < keepDistance * 0.5f)
                 move -= toTarget;
-            hasPath = false;
+            DropPath();
         }
         else
         {
@@ -437,7 +475,7 @@ public class ShooterBot : MonoBehaviour
             {
                 input.move = Vector2.zero;
                 input.sprint = false;
-                hasPath = false;
+                DropPath();
                 shooter.AimTarget = gatherPoint;
                 shooter.AimInput = true;
                 // Очередями, как в бою: сплошной огонь выбивал материалы слишком быстро
@@ -462,7 +500,7 @@ public class ShooterBot : MonoBehaviour
     {
         input.move = Vector2.zero;
         input.sprint = false;
-        hasPath = false;
+        DropPath();
         float t = Time.time * 0.6f + noiseSeed;
         shooter.AimTarget = center + Vector3.up * 1.3f +
                             Quaternion.Euler(0f, Mathf.Sin(t) * 120f, 0f) * Vector3.forward * 6f;
@@ -535,7 +573,16 @@ public class ShooterBot : MonoBehaviour
         if (Time.time >= nextRepath)
         {
             nextRepath = Time.time + repathInterval;
-            Repath(goal);
+            if (!PathStillGood(goal))
+            {
+                // До ответа бот идёт по прежнему пути
+                pathGoal = goal;
+                if (!pathRequested)
+                {
+                    pathRequested = true;
+                    pathRequests.Enqueue(this);
+                }
+            }
         }
 
         if (!hasPath)
@@ -546,6 +593,24 @@ public class ShooterBot : MonoBehaviour
         if (corner >= cornerCount)
             return Vector3.zero;
         return Flat(corners[corner] - transform.position);
+    }
+
+    // Цель на месте, NavMesh не менялся, бот идёт вдоль своего пути: новый поиск дал бы тот же путь
+    bool PathStillGood(Vector3 goal)
+    {
+        if (!hasPath || corner >= cornerCount || pathVersion != navMesh.Version || (goal - pathGoal).sqrMagnitude > 0.25f)
+            return false;
+        var from = Flat(corners[corner - 1]);
+        var along = Flat(corners[corner]) - from;
+        var offset = Flat(transform.position) - from;
+        offset -= along * Mathf.Clamp01(Vector3.Dot(offset, along) / Mathf.Max(along.sqrMagnitude, 1e-4f));
+        return offset.sqrMagnitude < 1f;
+    }
+
+    void DropPath()
+    {
+        hasPath = false;
+        pathRequested = false;
     }
 
     // Точки пути: path.corners отдаёт новую копию массива при каждом чтении, поэтому точки один раз после
@@ -575,6 +640,7 @@ public class ShooterBot : MonoBehaviour
         }
         hasPath = cornerCount > 1;
         corner = 1;
+        pathVersion = navMesh.Version;
     }
 
     // ThirdPersonController понимает input.move относительно камеры игрока
@@ -599,6 +665,8 @@ public class ShooterBot : MonoBehaviour
         {
             input.jump = true;
             stuckTime = 0f;
+            // Прежний путь привёл к уступу: следующий поиск — заново, с этого места
+            pathVersion = -1;
         }
     }
 

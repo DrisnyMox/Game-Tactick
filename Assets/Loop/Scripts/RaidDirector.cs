@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
@@ -201,6 +202,7 @@ public partial class RaidDirector : MonoBehaviour
         if (Current == this)
             Current = null;
         arena.Generated -= Arena_Generated;
+        FrameBudget.Remove(populateWork);
         Backpack.Dropped -= Backpack_Dropped;
         if (playerBackpack)
         {
@@ -278,14 +280,17 @@ public partial class RaidDirector : MonoBehaviour
 
         if (island)
             SpawnOcean(layout);
-        StartCoroutine(PopulateAfterNavigation(crates, exits, landmarkCount));
+        populateRoutine = PopulateAfterNavigation(crates, exits, landmarkCount);
+        populateWork = new FrameWork("RaidDirector.PopulatePack", () => FrameBudget.RoutinePack(ref populateRoutine));
+        FrameBudget.Add(populateWork, false);
     }
 
-    void SpawnSupplyCrates(List<Vector3> crates, int gearCratesLeft)
+    IEnumerator SpawnSupplyCrates(List<Vector3> crates, int gearCratesLeft)
     {
         Shuffle(crates);
         for (int i = 0; i < crates.Count; i++)
         {
+            yield return null;
             var gear = i < gearCratesLeft ? new[] { RollCrateGear() } : null;
             var items = RollCrateSupplies(gear?[0]);
             Pickup.Spawn(crates[i], items, "ящик", crateMaterial, 0.8f, gear);

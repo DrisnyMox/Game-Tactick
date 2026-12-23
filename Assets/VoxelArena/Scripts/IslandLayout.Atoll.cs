@@ -6,28 +6,8 @@ public static partial class IslandLayout
     partial struct IslandJob
     {
         float atollAngle;
-        float2 MapCenter => new((sx - 1) * 0.5f, (sz - 1) * 0.5f);
-        float AtollRadius => math.min(sx, sz) * 0.5f - DeepRing;
-
-        // Внешние отмели образуют кольцо. Проливы проходят между лучами причалов,
-        // поэтому при повороте и деформации кольца каждый луч всё равно находит берег.
-        float AtollDensity(float2 p, float2 axis)
-        {
-            var offset = (p - MapCenter) / AtollRadius;
-            float radius = math.length(offset);
-            if (radius < 0.49f || radius > 0.99f)
-                return -1f;
-
-            float coast = noise.snoise(p * 0.018f + islandOffset);
-            float along = math.dot(offset, axis);
-            float across = math.dot(offset, new float2(-axis.y, axis.x));
-            float basin = math.length(new float2(along * 1.08f, across * 0.94f));
-            float center = 0.76f + coast * 0.07f;
-            float band = 0.123f - math.abs(basin - center);
-            float cosine = along / radius;
-            float cosTriple = cosine * (4f * cosine * cosine - 3f);
-            return math.min(band, cosTriple * cosTriple - (0.10f + coast * 0.06f));
-        }
+        float2 MapCenter => IslandLayout.MapCenter(sx, sz);
+        float AtollRadius => IslandLayout.AtollRadius(sx, sz);
 
         const int AtollYardCount = 6;
         const int AtollPlatformCount = 4;

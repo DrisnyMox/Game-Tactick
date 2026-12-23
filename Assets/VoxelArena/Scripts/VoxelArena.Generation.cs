@@ -22,15 +22,18 @@ public partial class VoxelArena
     {
         if (IsGenerating)
             throw new InvalidOperationException("Карта уже генерируется");
-        StartCoroutine(GenerateSteps(true));
+        // Первый шаг сразу: к выходу из метода IsGenerating уже стоит, и экран загрузки открыт. Дальше — пачками FrameBudget
+        generationRoutine = GenerateSteps(true);
+        generationRoutine.MoveNext();
     }
 
-    /// <summary>Генерирует карту сразу, в этом же вызове</summary>
     // Джобы генерации читают и пишут воксели: сначала они должны закончиться
     void AbortGeneration()
     {
         pendingLayout?.Finish().Dispose();
         generationJobs.Complete();
+        // Память частей освобождает сама корутина, а оборванная до этого не дошла
+        ((IDisposable)decorateParts)?.Dispose();
         foreach (var batch in meshBatches)
         {
             if (!batch.scheduled)
@@ -45,6 +48,7 @@ public partial class VoxelArena
         if (rebuildFaces.IsCreated) rebuildFaces.Dispose();
     }
 
+    /// <summary>Генерирует карту сразу, в этом же вызове</summary>
     public void Generate()
     {
         if (IsGenerating)
@@ -52,6 +56,9 @@ public partial class VoxelArena
         var steps = GenerateSteps(false);
         while (steps.MoveNext()) { }
     }
+
+    // Без рабочих потоков: столбцов переноса раскладки и срезов вокселей (один Z) в одной пачке
+    const int ColumnsPerPart = 32768, SlicesPerPart = 32;
 
     // Доли шагов в GenerationProgress: раскладка, воксели, меши чанков, склейка узлов
     const float VoxelsFrom = 0.15f, MeshesFrom = 0.25f, CombineFrom = 0.9f;
@@ -65,6 +72,10 @@ public partial class VoxelArena
         ClearFragments();
         GenerationStarted?.Invoke();
         generateTimer.Restart();
+        // Перестроятся все чанки: очередь правок прошлой карты не нужна
+        dirtyChunks.Clear();
+        meshQueue.Clear();
+        MeshRebuildActive = false;
 
         if (ChunkSize % cellVoxels != 0)
             throw new InvalidOperationException($"cellVoxels = {cellVoxels}: размер чанка {ChunkSize} должен делиться на него");
@@ -73,10 +84,14 @@ public partial class VoxelArena
             ? ArenaBiome.RustAtoll
             : ArenaBiomes.Resolve(generation.biome, generation.seed);
         int k = cellVoxels;
-        pendingLayout = ArenaLayoutGenerator.Schedule(generation, Biome, dims.x / k, dims.y / k, dims.z / k, k);
+        // Без рабочих потоков (WebGL) джобы считает главный поток: они делятся на пачки, чтобы кадр не вставал
+        bool parts = spread && JobsUtility.JobWorkerCount == 0;
+        pendingLayout = ArenaLayoutGenerator.Schedule(generation, Biome, dims.x / k, dims.y / k, dims.z / k, k, parts);
+        while (parts && pendingLayout.NextPart())
+            yield return null;
         if (spread)
             while (!pendingLayout.IsCompleted)
-                yield return null;
+                yield return FrameBudget.Waiting;
         // Раскладка прошлой карты (null — карта первая) нужна до готовности новой
         var layout = pendingLayout.Finish();
         pendingLayout = null;
@@ -108,7 +123,18 @@ public partial class VoxelArena
             height = columnHeight,
             waterTop = genWaterTop,
             flags = genFlags,
-        }.Schedule(columns, dims.x);
+        };
+        int partColumns = parts ? ColumnsPerPart : columns;
+        for (int from = 0; from < columns; from += partColumns)
+        {
+            expand.startColumn = from;
+            generationJobs = expand.Schedule(math.min(partColumns, columns - from), dims.x);
+            if (parts)
+            {
+                generationJobs.Complete();
+                yield return null;
+            }
+        }
 
         var fill = new ArenaGenerateJob
         {
@@ -118,17 +144,39 @@ public partial class VoxelArena
             waterTop = genWaterTop,
             flags = genFlags,
             voxels = voxels,
-        }.Schedule(columns, dims.x, expand);
+        };
+        int partSlices = parts ? SlicesPerPart : dims.z;
+        for (int from = 0; from < dims.z; from += partSlices)
+        {
+            fill.startZ = from;
+            generationJobs = fill.Schedule(math.min(partSlices, dims.z - from), 8, generationJobs);
+            if (parts)
+            {
+                generationJobs.Complete();
+                yield return null;
+            }
+        }
 
-        generationJobs = ArenaDecorator.Schedule(voxels, dims, cellVoxels, Layout, columnHeight, Biome, generation.seed, generation.wallHeight, fill);
+        if (parts)
+        {
+            decorateParts = ArenaDecorator.Parts(voxels, dims, cellVoxels, Layout, columnHeight, Biome, generation.seed, generation.wallHeight);
+            while (decorateParts.MoveNext())
+                yield return null;
+            decorateParts = null;
+        }
+        else
+        {
+            generationJobs = ArenaDecorator.Schedule(voxels, dims, cellVoxels, Layout, columnHeight, Biome, generation.seed, generation.wallHeight, generationJobs);
+        }
         JobHandle.ScheduleBatchedJobs();
         if (spread)
             while (!generationJobs.IsCompleted)
-                yield return null;
+                yield return FrameBudget.Waiting;
         generationJobs.Complete();
 
         genWaterTop.Dispose();
         genFlags.Dispose();
+        yield return null;
 
         VoxelBlocks.WritePalette(paletteTexture, ArenaBiomes.Palette(Biome));
 
@@ -141,12 +189,20 @@ public partial class VoxelArena
 
         GenerationStage = "Меши чанков";
         GenerationProgress = MeshesFrom;
+        rebuilding.Clear();
         for (int c = 0; c < chunks.Length; c++)
-            MarkChunkDirty(c);
+            rebuilding.Add(c);
 
+        yield return null;
         var rebuild = RebuildSteps(spread);
         while (rebuild.MoveNext())
-            yield return null;
+            yield return rebuild.Current;
+        GenerationStage = "Склейка узлов";
+        var combine = CombineSteps(spread);
+        while (combine.MoveNext())
+            yield return combine.Current;
+        // Обработчики Generated ставят добычу, точки эвакуации и рейдеров: им своя пачка
+        yield return null;
         LastGenerateMs = generateTimer.Elapsed.TotalMilliseconds;
 
         Debug.Log($"[Arena] Сид {generation.seed}, биом {ArenaBiomes.DisplayName(Biome)}: " +

@@ -21,6 +21,7 @@
   - Раскладка: `ArenaLayoutGenerator` (partial, шаги Burst-джобы `BuildLayoutJob` по файлам) для арены и `IslandLayout` для острова. Обе выдают `ArenaLayout`.
   - `ArenaDecorator`: постройки и деревья в вокселях. Листья должны касаться ствола или земли гранью, иначе не падают вместе с деревом: пальма соединяет клетки листа ступенькой (`Step`), висящие листья тропических деревьев убирает `PruneLeaves`. Листья разных деревьев не касаются друг друга и чужого ствола, иначе срезанное дерево висит на соседнем: `Writer.BeginTree` и `Writer.SeparateTree`. Проверка — `ProbeTreeConnectivity.cs` (и густая роща).
   - `VoxelFragment`: сильный удар обломка сминает листья у места удара, у себя и у листвы карты (`VoxelArena.CrushLeaves`), радиус растёт со скоростью удара (настройки листвы у `VoxelArena`). Проверка — `ProbeLeafCrush.cs`. Звук удара ствола о землю и листвы при падении дерева (`VoxelFragment.PlayImpact`, `VoxelArena.TryPlayFragmentImpact`, осыпь — `VoxelDebris`) проверяет `ProbeTreeFallAudio.cs` в Play `Raid`: пишет каждый удар ствола и звук листвы (`VoxelArena.TimberAudioLog`). `ArenaNavMesh`: NavMesh по чанкам. Джобы мешей — в `Jobs/`.
+- **Бюджет кадра** — `Assets/Scripts/FrameBudget.cs`, `FrameWork.cs`: тяжёлые вычисления идут пачками по кадрам, список работ и правила пачки — в README. Новую тяжёлую работу ставить туда, а не в `Update` или `LateUpdate`. Замер — `ProbeFrameBudget.cs` (ищет вставку `RenderEndHook` по имени).
 - **UI** — `Assets/Scripts/UI`: `ArenaLoadingScreen`, `SettingsMenu` (Esc), `FpsCounter`.
 
 ## Связи из инспектора и настроек

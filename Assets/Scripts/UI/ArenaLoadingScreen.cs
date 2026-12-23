@@ -43,7 +43,9 @@ public class ArenaLoadingScreen : MonoBehaviour
     void Update()
     {
         bool generating = arena.Layout == null || arena.IsGenerating;
-        bool loading = generating || !navMesh.HasNavMesh;
+        // Рейдеры и ящики расставляются несколько кадров: до этого рейдеры стоят в углу карты. В SampleScene вылазки нет
+        var raid = RaidDirector.Current;
+        bool loading = generating || !navMesh.HasNavMesh || (raid != null && !raid.Populated);
         if (loading != shown)
             Show(loading);
         if (!loading)
@@ -81,6 +83,7 @@ public class ArenaLoadingScreen : MonoBehaviour
         if (!shown)
             return;
         IsShown = false;
+        FrameBudget.Loading = false;
         Time.timeScale = pausedTimeScale;
     }
 
@@ -88,6 +91,7 @@ public class ArenaLoadingScreen : MonoBehaviour
     {
         shown = value;
         IsShown = value;
+        FrameBudget.Loading = value;
         canvas.enabled = value;
         if (value)
         {

@@ -1,3 +1,4 @@
+using System.Collections;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
@@ -23,8 +24,30 @@ public static partial class IslandLayout
     /// <summary>Вода стоит до этой высоты (клетки раскладки) без одного вокселя</summary>
     public const int SeaLevel = 8;
     const int WaterDrop = 1;
+    // Ширина кольца у края карты, где вода глубокая, в клетках
+    internal const int DeepRing = 22;
+    // Без рабочих потоков: клеток шума в одной пачке
+    const int CellsPerPart = 16384;
 
-    public static ArenaLayoutGenerator.Pending Schedule(ArenaGenSettings settings, int sizeX, int sizeY, int sizeZ, int cellVoxels)
+    internal static int EdgeDistance(int x, int z, int sx, int sz) => math.min(math.min(x, z), math.min(sx - 1 - x, sz - 1 - z));
+    internal static float2 MapCenter(int sx, int sz) => new((sx - 1) * 0.5f, (sz - 1) * 0.5f);
+    internal static float AtollRadius(int sx, int sz) => math.min(sx, sz) * 0.5f - DeepRing;
+
+    internal static float Fbm(float2 p, float scale, int octaves, float2 offset)
+    {
+        float sum = 0f, amplitude = 1f, norm = 0f, frequency = scale;
+        for (int o = 0; o < octaves; o++)
+        {
+            sum += noise.snoise(p * frequency + offset) * amplitude;
+            norm += amplitude;
+            amplitude *= 0.5f;
+            frequency *= 2f;
+        }
+        return sum / norm;
+    }
+
+    public static ArenaLayoutGenerator.Pending Schedule(ArenaGenSettings settings, int sizeX, int sizeY, int sizeZ, int cellVoxels,
+        bool parts)
     {
         var layout = new ArenaLayout(sizeX, sizeZ)
         {
@@ -40,16 +63,22 @@ public static partial class IslandLayout
         // Pending освобождает карты шума арены; архипелагу они не нужны
         var noiseMaps = new NativeArray<float4>(1, Allocator.Persistent);
 
-        var handle = new IslandJob
+        bool rustAtoll = settings.shape == ArenaShape.RustAtoll;
+        uint seed = random.NextUInt() | 1u;
+        var islandOffset = random.NextFloat2(-5000f, 5000f);
+        var densityOffset = random.NextFloat2(-5000f, 5000f);
+        var shape = new NativeArray<float>(sizeX * sizeZ, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+        float atollAngle = AtollAngle(new Random(seed));
+
+        var job = new IslandJob
         {
             sx = sizeX,
             sz = sizeZ,
             k = cellVoxels,
             seaTop = SeaLevel * cellVoxels - WaterDrop,
-            rustAtoll = settings.shape == ArenaShape.RustAtoll,
-            seed = random.NextUInt() | 1u,
-            islandOffset = random.NextFloat2(-5000f, 5000f),
-            densityOffset = random.NextFloat2(-5000f, 5000f),
+            rustAtoll = rustAtoll,
+            seed = seed,
+            shape = shape,
             grassOffset = random.NextFloat2(-5000f, 5000f),
             outSurface = layout.surface,
             outHeight = layout.height,
@@ -61,19 +90,50 @@ public static partial class IslandLayout
             outRocks = layout.rocks,
             outInfo = info,
             outAxis = axis,
-        }.Schedule();
-        JobHandle.ScheduleBatchedJobs();
+        };
+        var shapeJob = new IslandShapeJob
+        {
+            sx = sizeX,
+            sz = sizeZ,
+            rustAtoll = rustAtoll,
+            atollAngle = atollAngle,
+            islandOffset = islandOffset,
+            densityOffset = densityOffset,
+            shape = shape,
+        };
 
-        return new ArenaLayoutGenerator.Pending { layout = layout, noiseMaps = noiseMaps, info = info, axis = axis, handle = handle };
+        var pending = new ArenaLayoutGenerator.Pending { layout = layout, noiseMaps = noiseMaps, info = info, axis = axis, islandShape = shape };
+        if (parts)
+        {
+            pending.parts = Parts(shapeJob, job);
+            return pending;
+        }
+        pending.handle = job.Schedule(shapeJob.Schedule(shape.Length, 1024));
+        JobHandle.ScheduleBatchedJobs();
+        return pending;
     }
+
+    // Без рабочих потоков: шум частями, потом раскладка, по одному шагу за пачку
+    static IEnumerator Parts(IslandShapeJob shapeJob, IslandJob job)
+    {
+        int cells = shapeJob.shape.Length;
+        for (int from = 0; from < cells; from += CellsPerPart)
+        {
+            shapeJob.start = from;
+            shapeJob.Schedule(math.min(CellsPerPart, cells - from), 1024).Complete();
+            yield return null;
+        }
+        job.Schedule().Complete();
+        yield return null;
+    }
+
+    // Поворот атолла — первое число последовательности раскладки (IslandJob.Execute берёт его так же)
+    static float AtollAngle(Random rnd) => rnd.NextFloat(0f, 2f * math.PI);
 
     // Strict: архипелаг по сиду один и тот же в редакторе (Burst) и в WebGL (без Burst)
     [BurstCompile(FloatMode = FloatMode.Strict)]
     partial struct IslandJob : IJob
     {
-        // Ширина кольца у края карты, где вода глубокая, и докуда от края острова редеют, в клетках
-        const int DeepRing = 22;
-        const int FadeTo = 60;
         // Острова меньше этого (клеток) всегда только из песка
         const int MinGrassIsland = 200;
         // Уступ в 1 воксель — через StepVoxels вокселей от воды (8 — рост персонажа): суша поднимается, дно уходит вниз.
@@ -85,7 +145,9 @@ public static partial class IslandLayout
         public int k, seaTop;
         public bool rustAtoll;
         public uint seed;
-        public float2 islandOffset, densityOffset, grassOffset;
+        public float2 grassOffset;
+        // Сколько суши в клетке (IslandShapeJob)
+        [ReadOnly] public NativeArray<float> shape;
 
         public NativeArray<float> outSurface;
         public NativeArray<int> outHeight;
@@ -111,14 +173,12 @@ public static partial class IslandLayout
             island[i] = id;
             stack.Add(i);
         }
-        int EdgeDistance(int x, int z) => math.min(math.min(x, z), math.min(sx - 1 - x, sz - 1 - z));
+        int EdgeDistance(int x, int z) => IslandLayout.EdgeDistance(x, z, sx, sz);
 
         public void Execute()
         {
             int n = sx * sz;
-            // Сколько суши: меньше 0 — вода, 0 — берег, внутри острова растёт.
             // Временные массивы — параметрами, а не полями: незаполненное поле-массив джобы не даёт её запустить
-            var shape = new NativeArray<float>(n, Allocator.Temp);
             var occupied = new NativeArray<bool>(n, Allocator.Temp);
             rnd = new Random(seed);
             if (rustAtoll)
@@ -180,24 +240,12 @@ public static partial class IslandLayout
             int n = sx * sz;
             var toWater = new NativeArray<float>(n, Allocator.Temp);
             var toLand = new NativeArray<float>(n, Allocator.Temp);
-            float2 atollAxis = new(math.cos(atollAngle), math.sin(atollAngle));
             for (int z = 0; z < sz; z++)
             {
                 for (int x = 0; x < sx; x++)
                 {
                     int i = Idx(x, z);
-                    var p = new float2(x, z);
-                    int edge = EdgeDistance(x, z);
-                    float s;
-                    if (rustAtoll)
-                        s = AtollDensity(p, atollAxis);
-                    else
-                    {
-                        float density = Fbm(p, 0.004f, 2, densityOffset) * 0.12f;
-                        s = Fbm(p, 0.011f, 4, islandOffset) - 0.1f + density;
-                        s -= math.saturate((FadeTo - edge) / (float)(FadeTo - DeepRing)) * 0.7f;
-                    }
-                    shape[i] = s;
+                    float s = shape[i];
                     toWater[i] = s < 0f ? 0f : float.MaxValue;
                     toLand[i] = s < 0f ? float.MaxValue : 0f;
                 }
@@ -500,17 +548,5 @@ public static partial class IslandLayout
             return landing;
         }
 
-        static float Fbm(float2 p, float scale, int octaves, float2 offset)
-        {
-            float sum = 0f, amplitude = 1f, norm = 0f, frequency = scale;
-            for (int o = 0; o < octaves; o++)
-            {
-                sum += noise.snoise(p * frequency + offset) * amplitude;
-                norm += amplitude;
-                amplitude *= 0.5f;
-                frequency *= 2f;
-            }
-            return sum / norm;
-        }
     }
 }

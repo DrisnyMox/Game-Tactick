@@ -23,7 +23,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
 {
     static readonly List<CharacterHealth> all = new();
     /// <summary>Все персонажи в сцене, живые и мёртвые: среди них бот ищет врагов</summary>
-    public static IReadOnlyList<CharacterHealth> All => all;
+    public static ListView<CharacterHealth> All => new(all);
 
     // Параметры аниматора ThirdPersonController и SurvivorShooter: перед подъёмом персонаж стоит на месте
     static readonly int SpeedId = Animator.StringToHash("Speed");

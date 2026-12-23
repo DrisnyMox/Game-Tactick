@@ -11,7 +11,7 @@ public class Pickup : MonoBehaviour
 {
     static readonly List<Pickup> all = new();
     /// <summary>Вся добыча на карте: к ней идут боты-рейдеры, над ней RaidDirector пишет подпись</summary>
-    public static IReadOnlyList<Pickup> All => all;
+    public static ListView<Pickup> All => new(all);
 
     [SerializeField] float radius = 1.4f;
 

@@ -15,7 +15,7 @@ public class ExtractionZone : MonoBehaviour
     static readonly int OuterColor = Shader.PropertyToID("_OuterColor");
     static readonly int ActivationProp = Shader.PropertyToID("_Activation");
     static readonly List<ExtractionZone> all = new();
-    public static IReadOnlyList<ExtractionZone> All => all;
+    public static ListView<ExtractionZone> All => new(all);
 
     [SerializeField] float radius = 4f;
     [SerializeField] float holdTime = 10f;

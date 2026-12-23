@@ -1,3 +1,4 @@
+using System.Collections;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
@@ -17,8 +18,53 @@ public static partial class ArenaDecorator
     public static JobHandle Schedule(NativeArray<byte> voxels, int3 dims, int cellVoxels, ArenaLayout layout,
         NativeArray<int> columnHeight, ArenaBiome biome, int seed, int wallHeight, JobHandle dependsOn)
     {
+        var random = NewRandom(seed);
+        var handle = Job(voxels, dims, cellVoxels, layout, columnHeight, biome, wallHeight, random).Schedule(dependsOn);
+        random.Dispose(handle);
+        return handle;
+    }
+
+    /// <summary>
+    /// Без рабочих потоков: те же постройки в главном потоке частями, по шагу за пачку. Случайные числа
+    /// продолжаются от части к части, поэтому карта та же, что у Schedule
+    /// </summary>
+    public static IEnumerator Parts(NativeArray<byte> voxels, int3 dims, int cellVoxels, ArenaLayout layout,
+        NativeArray<int> columnHeight, ArenaBiome biome, int seed, int wallHeight)
+    {
+        using var random = NewRandom(seed);
+        var job = Job(voxels, dims, cellVoxels, layout, columnHeight, biome, wallHeight, random);
+        int trees = layout.trees.Length;
+        for (int from = 0; from < trees; from += TreesPerPart)
+        {
+            job.firstTree = from;
+            job.endTree = math.min(from + TreesPerPart, trees);
+            job.last = false;
+            job.Run();
+            yield return null;
+        }
+        job.firstTree = job.endTree = trees;
+        job.last = true;
+        job.Run();
+        yield return null;
+    }
+
+    const int TreesPerPart = 64;
+
+    static NativeArray<DotNetRandom> NewRandom(int seed)
+    {
+        var random = new NativeArray<DotNetRandom>(1, Allocator.Persistent);
+        random[0] = new DotNetRandom(seed * 31 + 5);
+        return random;
+    }
+
+    static DecorateJob Job(NativeArray<byte> voxels, int3 dims, int cellVoxels, ArenaLayout layout,
+        NativeArray<int> columnHeight, ArenaBiome biome, int wallHeight, NativeArray<DotNetRandom> random)
+    {
         return new DecorateJob
         {
+            endTree = layout.trees.Length,
+            last = true,
+            random = random,
             voxels = voxels,
             dims = dims,
             cellVoxels = cellVoxels,
@@ -31,10 +77,9 @@ public static partial class ArenaDecorator
             resources = layout.resources.AsArray(),
             biome = biome,
             isBase = layout.isBase,
-            seed = seed,
             wallHeight = wallHeight,
             columnHeight = columnHeight,
-        }.Schedule(dependsOn);
+        };
     }
 
     // Постройки идут по порядку: их форма зависит от общей последовательности случайных чисел.
@@ -54,8 +99,12 @@ public static partial class ArenaDecorator
         [ReadOnly] public NativeArray<ResourcePoint> resources;
         public ArenaBiome biome;
         public bool isBase;
-        public int seed;
         public int wallHeight;
+        // Деревья этой части; last — после них камни, стены и постройки
+        public int firstTree, endTree;
+        public bool last;
+        // Одно число на всю карту: следующая часть продолжает с места прошлой
+        public NativeArray<DotNetRandom> random;
         // Поверхность рельефа столбцов в вокселях (до построек): от неё встают постройки острова
         [ReadOnly] public NativeArray<int> columnHeight;
 
@@ -64,12 +113,12 @@ public static partial class ArenaDecorator
             var writer = new Writer(voxels, dims, cellVoxels);
             // Постройки острова — вокселями под рост персонажа (8 вокселей), а не клетками раскладки
             var fine = new Writer(voxels, dims, 1);
-            var rnd = new DotNetRandom(seed * 31 + 5);
+            var rnd = random[0];
 
-            if (isBase)
+            if (isBase && firstTree == 0)
                 DecorateBase(ref fine, dims, ref rnd);
 
-            for (int k = 0; k < trees.Length; k++)
+            for (int k = firstTree; k < endTree; k++)
             {
                 var cell = trees[k];
                 var root = new int3(cell.x, height[cell.y * sizeX + cell.x], cell.y);
@@ -98,6 +147,10 @@ public static partial class ArenaDecorator
                         break;
                 }
             }
+
+            random[0] = rnd;
+            if (!last)
+                return;
 
             for (int k = 0; k < rocks.Length; k++)
             {

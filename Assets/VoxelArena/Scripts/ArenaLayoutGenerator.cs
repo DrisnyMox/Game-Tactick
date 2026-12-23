@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -25,9 +26,16 @@ public static partial class ArenaLayoutGenerator
         internal NativeArray<float4> noiseMaps;
         internal NativeArray<int> info;
         internal NativeArray<float2> axis;
+        // Карта суши острова; у арены и базы её нет
+        internal NativeArray<float> islandShape;
         internal JobHandle handle;
+        // Без рабочих потоков раскладку острова ведёт главный поток по частям
+        internal IEnumerator parts;
 
         public bool IsCompleted => handle.IsCompleted;
+
+        /// <summary>Считает следующую часть раскладки. false — частей не осталось: можно звать Finish</summary>
+        internal bool NextPart() => parts != null && parts.MoveNext();
 
         public ArenaLayout Finish()
         {
@@ -43,6 +51,7 @@ public static partial class ArenaLayoutGenerator
             layout.capturePointsReachable = info[InfoCaptures] != 0;
 
             noiseMaps.Dispose();
+            if (islandShape.IsCreated) islandShape.Dispose();
             info.Dispose();
             axis.Dispose();
             return layout;
@@ -56,12 +65,12 @@ public static partial class ArenaLayoutGenerator
     /// Запускает джобы раскладки и сразу возвращается. Память джоб — Persistent: раскладку можно ждать
     /// много кадров (экран загрузки), а TempJob живёт не больше четырёх
     /// </summary>
-    public static Pending Schedule(ArenaGenSettings settings, ArenaBiome biome, int sizeX, int sizeY, int sizeZ, int cellVoxels)
+    public static Pending Schedule(ArenaGenSettings settings, ArenaBiome biome, int sizeX, int sizeY, int sizeZ, int cellVoxels, bool parts = false)
     {
         if (settings.shape == ArenaShape.Base)
             return BaseLayout.Schedule(settings, sizeX, sizeY, sizeZ, cellVoxels);
         if (settings.shape is ArenaShape.Island or ArenaShape.RustAtoll)
-            return IslandLayout.Schedule(settings, sizeX, sizeY, sizeZ, cellVoxels);
+            return IslandLayout.Schedule(settings, sizeX, sizeY, sizeZ, cellVoxels, parts);
 
         var layout = new ArenaLayout(sizeX, sizeZ);
         int n = sizeX * sizeZ;

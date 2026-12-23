@@ -25,11 +25,18 @@ public partial class RaidDirector
     RaidCache cache;
     ShooterBot cacheGuard;
 
+    // Расстановка добычи и рейдеров — пачками FrameBudget: ящик или рейдер за пачку
+    IEnumerator populateRoutine;
+    FrameWork populateWork;
+
+    /// <summary>Добыча и рейдеры расставлены: экран загрузки можно закрыть</summary>
+    public bool Populated => state != State.Playing || (populateWork != null && populateRoutine == null);
+
     IEnumerator PopulateAfterNavigation(List<Vector3> crates, List<Vector3> exits, int landmarkCount)
     {
         // Экран загрузки уже ждёт навигацию. Проверяем путь к добыче до начала движения игрока и рейдеров.
         while (!navMesh.HasNavMesh)
-            yield return null;
+            yield return FrameBudget.Waiting;
         if (state != State.Playing)
             yield break;
 
@@ -53,10 +60,16 @@ public partial class RaidDirector
                 Debug.LogWarning("[Raid] Не нашлось проходного места для охраняемого ящика.", this);
         }
 
-        SpawnSupplyCrates(crates, ordinaryGearCrates);
+        var supplies = SpawnSupplyCrates(crates, ordinaryGearCrates);
+        while (supplies.MoveNext())
+            yield return supplies.Current;
         foreach (var raider in raiders)
-            if (raider != guard)
-                SendRaider(raider);
+        {
+            if (raider == guard)
+                continue;
+            yield return null;
+            SendRaider(raider);
+        }
     }
 
     bool TryFindCacheSite(List<Vector3> crates, List<Vector3> exits, int landmarkCount, out int index, out Vector3 guard)

@@ -14,25 +14,46 @@ using Debug = UnityEngine.Debug;
 // Чанки и узлы отрисовки: перестройка мешей и коллайдеров после правки вокселей
 public partial class VoxelArena
 {
+    // Чанк изменился неизвестно где: для ChangedVoxels — весь
     void MarkChunkDirty(int index)
     {
-        if (chunks[index].dirty)
+        int3 origin = ChunkCoord(index) * ChunkSize;
+        MarkChunkDirty(index, origin, origin + ChunkSize - 1);
+    }
+
+    void MarkChunkDirty(int index, int3 min, int3 max)
+    {
+        var chunk = chunks[index];
+        chunk.changedMin = math.min(chunk.changedMin, min);
+        chunk.changedMax = math.max(chunk.changedMax, max);
+        if (chunk.dirty)
             return;
 
-        chunks[index].dirty = true;
+        chunk.dirty = true;
         dirtyChunks.Add(index);
     }
+
+    /// <summary>
+    /// Коробка изменённых вокселей чанка (и соседних на воксель вокруг: у них меняются грани). Верна во время
+    /// ChunkMeshChanged, кроме полной генерации
+    /// </summary>
+    internal (int3 min, int3 max) ChangedVoxels(int chunk) => (chunks[chunk].changedMin, chunks[chunk].changedMax);
 
     // Грани и затенение зависят от соседей, поэтому захватываем на воксель шире
     void MarkVoxelRangeDirty(int3 min, int3 max)
     {
-        int3 from = math.max(min - 1, 0) / ChunkSize;
-        int3 to = math.min(max + 1, dims - 1) / ChunkSize;
+        min = math.max(min - 1, 0);
+        max = math.min(max + 1, dims - 1);
+        int3 from = min / ChunkSize;
+        int3 to = max / ChunkSize;
 
         for (int y = from.y; y <= to.y; y++)
             for (int z = from.z; z <= to.z; z++)
                 for (int x = from.x; x <= to.x; x++)
-                    MarkChunkDirty(ChunkIndex(new int3(x, y, z)));
+                {
+                    int3 origin = new int3(x, y, z) * ChunkSize;
+                    MarkChunkDirty(ChunkIndex(new int3(x, y, z)), math.max(min, origin), math.min(max, origin + ChunkSize - 1));
+                }
     }
 
     void CreateChunkObjects()
@@ -174,17 +195,92 @@ public partial class VoxelArena
         nodeParts.Dispose();
     }
 
+    /// <summary>Меши ещё не показывают все правки вокселей: перестройка идёт или ждёт</summary>
+    public bool MeshesPending => dirtyChunks.Count > 0 || meshQueue.Count > 0 || dirtyNodes.Count > 0;
+
+    /// <summary>Перестройка (MeshPack) начата и ещё не закончена: часть чанков новая, часть старая</summary>
+    public bool MeshRebuildActive { get; private set; }
+
+    // Пачка перестройки после правок (FrameBudget). Правки, накопившиеся к началу, — одна перестройка: сначала её чанки
+    // по ChunksPerPack (коллайдер чанка меняется сразу), потом склейка всех её узлов разом. Рисуют узлы, поэтому большая
+    // воронка появляется целиком, без щелей между готовыми и неготовыми чанками. Новые правки ждут следующей перестройки,
+    // иначе при долгой стрельбе до склейки не дошло бы. Правка в пару чанков (пуля) — вся одной пачкой, в том же кадре
+    bool MeshPack()
+    {
+        // Во время генерации чанки строит она
+        if (IsGenerating)
+            return false;
+        if (!MeshRebuildActive)
+        {
+            meshQueue.AddRange(dirtyChunks);
+            dirtyChunks.Clear();
+            MeshRebuildActive = meshQueue.Count > 0 || dirtyNodes.Count > 0;
+        }
+        if (!MeshRebuildActive)
+            return false;
+
+        rebuilding.Clear();
+        while (rebuilding.Count < ChunksPerPack && meshQueue.Count > 0)
+        {
+            TakeForRebuild(meshQueue[^1]);
+            meshQueue.RemoveAt(meshQueue.Count - 1);
+        }
+        bool built = rebuilding.Count > 0;
+        if (built)
+            RebuildNow();
+        // Меши чанков этой пачки и склейка вместе — только у маленькой перестройки: у большой склейка — своя пачка
+        if (meshQueue.Count > 0 || (built && dirtyNodes.Count > NodesWithChunks))
+            return true;
+        MeshRebuildActive = false;
+        if (dirtyNodes.Count == 0)
+            return built;
+        CombineNow();
+        return true;
+    }
+
+    // Пометка снимается сразу: чанк мог попасть в списки дважды, а два его меша в одной пачке построить нельзя
+    void TakeForRebuild(int index)
+    {
+        if (!chunks[index].dirty)
+            return;
+        chunks[index].dirty = false;
+        rebuilding.Add(index);
+    }
+
+    // Все правки сразу, в этом же вызове
     void RebuildDirtyChunks()
+    {
+        rebuilding.Clear();
+        foreach (int index in meshQueue)
+            TakeForRebuild(index);
+        foreach (int index in dirtyChunks)
+            TakeForRebuild(index);
+        meshQueue.Clear();
+        dirtyChunks.Clear();
+        RebuildNow();
+        CombineNow();
+        MeshRebuildActive = false;
+    }
+
+    void RebuildNow()
     {
         var steps = RebuildSteps(false);
         while (steps.MoveNext()) { }
     }
 
-    // Перестройка чанков из dirtyChunks. spread — ждать джобы, отпуская кадры, и отпускать кадр после каждой
-    // пачки (генерация под экраном загрузки); иначе всё в этом же вызове. Замеры при spread — с ожиданием кадров
+    void CombineNow()
+    {
+        var steps = CombineSteps(false);
+        while (steps.MoveNext()) { }
+    }
+
+    // Перестройка чанков из rebuilding: меши и коллайдеры. spread — ждать джобы, отпуская кадры, и отпускать кадр после
+    // каждой пачки (генерация под экраном загрузки); иначе всё в этом же вызове. Замеры при spread — с ожиданием кадров
     IEnumerator RebuildSteps(bool spread)
     {
-        int count = dirtyChunks.Count;
+        int count = rebuilding.Count;
+        // Без рабочих потоков (WebGL) меши пачки считает главный поток: пачка генерации меньше, чтобы кадр не вставал
+        batchChunks = spread && JobsUtility.JobWorkerCount == 0 ? MainThreadChunkBatch : ChunkBatch;
         // Много чанков (генерация) — во всех рабочих потоках; несколько (воронка, скол стены) — прямо
         // в главном: рабочие потоки бывают надолго заняты NavMesh, и ожидание их стоило бы десятки мс
         bool inWorkers = count > MainThreadChunkLimit;
@@ -194,7 +290,7 @@ public partial class VoxelArena
         timer.Restart();
         rebuildOrigins = new NativeArray<int3>(count, Allocator.Persistent);
         for (int k = 0; k < count; k++)
-            rebuildOrigins[k] = ChunkCoord(dirtyChunks[k]) * ChunkSize;
+            rebuildOrigins[k] = ChunkCoord(rebuilding[k]) * ChunkSize;
         rebuildFaces = new NativeArray<byte>(count, Allocator.Persistent);
         var faces = rebuildFaces;
         var facesJob = new ChunkFacesJob
@@ -205,13 +301,22 @@ public partial class VoxelArena
             chunkOrigins = rebuildOrigins,
             faces = faces,
         };
-        if (inWorkers)
+        if (spread && JobsUtility.JobWorkerCount == 0)
+        {
+            for (int from = 0; from < count; from += FacesPerPart)
+            {
+                facesJob.start = from;
+                facesJob.Run(math.min(FacesPerPart, count - from));
+                yield return null;
+            }
+        }
+        else if (inWorkers)
         {
             generationJobs = facesJob.Schedule(count, 16);
             JobHandle.ScheduleBatchedJobs();
             if (spread)
                 while (!generationJobs.IsCompleted)
-                    yield return null;
+                    yield return FrameBudget.Waiting;
             generationJobs.Complete();
         }
         else
@@ -233,7 +338,7 @@ public partial class VoxelArena
             timer.Restart();
             if (spread)
                 while (!batch.handle.IsCompleted)
-                    yield return null;
+                    yield return FrameBudget.Waiting;
             batch.handle.Complete();
             meshMs += timer.Elapsed.TotalMilliseconds;
 
@@ -262,31 +367,9 @@ public partial class VoxelArena
         rebuildFaces.Dispose();
         LastMeshMs = meshMs;
         LastApplyMs = applyMs;
-
-        // 3. Узлы склеиваются из готовых мешей чанков, пачками по CombineNodeBatch
-        if (IsGenerating)
-            GenerationStage = "Склейка узлов";
-        timer.Restart();
-        // Пачка склеивается за единицы мс: ждать её кадрами дольше, чем склеить. Кадр отпускается,
-        // только когда с прошлого кадра прошло CombineFrameBudgetMs, — экран загрузки не замирает
-        frameTimer.Restart();
-        int nodeCount = dirtyNodes.Count;
-        for (int from = 0; from < nodeCount; from += CombineNodeBatch)
-        {
-            int batchNodes = Math.Min(CombineNodeBatch, nodeCount - from);
-            CombineNodes(from, batchNodes, inWorkers);
-            if (spread && from + batchNodes < nodeCount && frameTimer.Elapsed.TotalMilliseconds > CombineFrameBudgetMs)
-            {
-                GenerationProgress = math.lerp(CombineFrom, 1f, (float)(from + batchNodes) / nodeCount);
-                yield return null;
-                frameTimer.Restart();
-            }
-        }
-        dirtyNodes.Clear();
-        LastCombineMs = timer.Elapsed.TotalMilliseconds;
         LastRebuiltChunks = count;
 
-        foreach (int index in dirtyChunks)
+        foreach (int index in rebuilding)
         {
             var chunk = chunks[index];
             chunk.dirty = false;
@@ -296,25 +379,50 @@ public partial class VoxelArena
                 chunk.hasLand ? chunk.shape : null,
                 chunk.hasWater ? chunk.waterShape : null,
                 chunk.root.transform.localToWorldMatrix);
+            chunk.changedMin = int.MaxValue;
+            chunk.changedMax = int.MinValue;
         }
 
-        dirtyChunks.Clear();
+        rebuilding.Clear();
     }
 
-    // Запускает GreedyMeshJob пачки dirtyChunks[start ..]. Чанку без граней суши не нужна форма суши,
+    // Склейка узлов из готовых мешей чанков, пачками по CombineNodeBatch. spread — отпускать кадр после каждой пачки
+    IEnumerator CombineSteps(bool spread)
+    {
+        timer.Restart();
+        double ms = 0;
+        int nodeCount = dirtyNodes.Count;
+        bool inWorkers = nodeCount > MainThreadNodeLimit;
+        for (int from = 0; from < nodeCount; from += CombineNodeBatch)
+        {
+            int batchNodes = Math.Min(CombineNodeBatch, nodeCount - from);
+            CombineNodes(from, batchNodes, inWorkers);
+            ms += timer.Elapsed.TotalMilliseconds;
+            if (spread)
+            {
+                GenerationProgress = math.lerp(CombineFrom, 1f, (float)(from + batchNodes) / nodeCount);
+                yield return null;
+            }
+            timer.Restart();
+        }
+        dirtyNodes.Clear();
+        LastCombineMs = ms;
+    }
+
+    // Запускает GreedyMeshJob пачки rebuilding[start ..]. Чанку без граней суши не нужна форма суши,
     // без граней воды — форма воды, без граней вообще — и меш отрисовки: задач для них нет
     void ScheduleBatch(MeshBatch batch, int start, NativeArray<byte> faces, bool inWorkers)
     {
         batch.start = start;
-        batch.count = Math.Min(ChunkBatch, faces.Length - start);
+        batch.count = Math.Min(batchChunks, faces.Length - start);
         // Persistent: при генерации по кадрам задачи пачки живут через кадр
         batch.tasks = new NativeList<ChunkMeshTask>(batch.count * 3, Allocator.Persistent);
         batch.meshes.Clear();
 
         for (int k = 0; k < batch.count; k++)
         {
-            var chunk = chunks[dirtyChunks[start + k]];
-            int3 origin = ChunkCoord(dirtyChunks[start + k]) * ChunkSize;
+            var chunk = chunks[rebuilding[start + k]];
+            int3 origin = ChunkCoord(rebuilding[start + k]) * ChunkSize;
             byte chunkFaces = faces[start + k];
 
             batch.colorTask[k] = batch.shapeTask[k] = batch.waterShapeTask[k] = -1;
@@ -373,7 +481,7 @@ public partial class VoxelArena
 
         for (int k = 0; k < batch.count; k++)
         {
-            int index = dirtyChunks[batch.start + k];
+            int index = rebuilding[batch.start + k];
             var chunk = chunks[index];
             bool hadLand = chunk.hasLand, hadWater = chunk.hasWater;
             batch.hadLand[k] = hadLand;
@@ -445,7 +553,7 @@ public partial class VoxelArena
 
         for (int k = 0; k < batch.count; k++)
         {
-            var chunk = chunks[dirtyChunks[batch.start + k]];
+            var chunk = chunks[rebuilding[batch.start + k]];
             // Без суши до и после коллайдер так и остаётся выключенным и без меша
             if (!chunk.hasLand && !batch.hadLand[k])
                 continue;
@@ -468,14 +576,21 @@ public partial class VoxelArena
         return batch.data[task].GetSubMesh(0).indexCount;
     }
 
+    // Чанков в пачке FrameBudget после правки вокселей. Пуля задевает 1–2 чанка, на углу чанков — до 8
+    const int ChunksPerPack = 4;
+    // До скольких узлов склеивается в той же пачке, что и чанки
+    const int NodesWithChunks = 2;
     // Узлов в одной пачке склейки
-    const int CombineNodeBatch = 128;
-    // При генерации по кадрам склейка отпускает кадр не чаще, чем раз в столько мс
-    const double CombineFrameBudgetMs = 33;
-    // Сколько чанков за раз строится в главном потоке, а не в рабочих
+    const int CombineNodeBatch = 32;
+    // Сколько чанков и узлов за раз строится в главном потоке, а не в рабочих
     const int MainThreadChunkLimit = 12;
-    // Чанков в одной пачке перестройки
+    const int MainThreadNodeLimit = 12;
+    // Чанков в одной пачке перестройки: в рабочих потоках и в главном при генерации
     const int ChunkBatch = 256;
+    const int MainThreadChunkBatch = 16;
+    // Без рабочих потоков: у скольких чанков за пачку генерации ищутся видимые грани
+    const int FacesPerPart = 1024;
+    int batchChunks = ChunkBatch;
     // Настройки подготовки коллайдеров чанков. Physics.BakeMesh и MeshCollider должны использовать
     // одни и те же, иначе коллайдер заново готовит данные при назначении меша
     const MeshColliderCookingOptions ColliderCooking =

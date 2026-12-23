@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -14,9 +16,10 @@ using UnityEngine.AI;
 /// столбцов с одинаковыми высотами склеены в одну широкую.
 /// Источники области - меши формы своих чанков и чанков на один вокруг: по ним Recast видит геометрию за краем
 /// области, и NavMesh доходит до шва без отступа на радиус агента.
-/// После генерации все области собираются разом (рабочие потоки заняты, но это загрузка), потом связки всех швов.
+/// Работу ведёт FrameBudget (Pack): одна пачка — запуск сборки одной области или связки одного шва.
+/// После генерации запускаются сборки всех областей, потом ставятся связки всех швов.
 /// Дальше изменённые области встают в очередь и собираются по одной: сборка области стоит единицы миллисекунд.
-/// Два NavMesh из одних источников: пехота (тип агента из настроек) и техника (свой тип с большим радиусом,
+/// С включённым vehicles — два NavMesh из одних источников: пехота (тип агента из настроек) и техника (свой тип с большим радиусом,
 /// создаётся в коде). У каждого свои связки.
 /// У каждого чанка два источника: суша (ходить можно) и вода (Not Walkable) -
 /// непроходимая поверхность воды закрывает и дно под ней.
@@ -32,6 +35,8 @@ public class ArenaNavMesh : MonoBehaviour
     [Tooltip("Сторона области NavMesh в чанках. Область меньше - пересборка дешевле, но больше швов и связок")]
     [SerializeField, Min(1)] int regionChunks = 2;
 
+    [Tooltip("Строить второй NavMesh для техники. Каждая область собирается тогда дважды, а в шутере техники нет")]
+    [SerializeField] bool vehicles;
     [Tooltip("Радиус агента техники, м (танк ~2 м шириной): технике — свой NavMesh, без узких мест")]
     [SerializeField] float vehicleRadius = 1.1f;
     [Tooltip("Высота агента техники, м")]
@@ -52,7 +57,7 @@ public class ArenaNavMesh : MonoBehaviour
         public int reach;
     }
 
-    // [0] — пехота, [1] — техника
+    // [0] — пехота, [1] — техника, если включена (vehicles)
     Layer[] layers;
     int vehicleAgentTypeID;
 
@@ -76,16 +81,30 @@ public class ArenaNavMesh : MonoBehaviour
 
     // Изменённые области: собираются по одной, следующая - когда закончилась предыдущая
     readonly Queue<int> regionQueue = new();
-    // Идущие сборки: после генерации их много сразу, потом одна. Область и тип агента каждой
-    readonly List<AsyncOperation> running = new();
-    readonly List<int> runningRegions = new();
-    // Сборка после генерации: все области разом, потом связки всех швов
-    bool fullBuild;
-    // Сборок в полной сборке (области × типы агентов): по ним считается FullBuildProgress
-    int fullBuildTotal;
+    /// <summary>Сборка одной области: источники у типов агентов общие</summary>
+    sealed class RegionBuild
+    {
+        public int region;
+        public Bounds bounds;
+        public readonly List<NavMeshBuildSource> sources = new();
+        // Сколько типов агентов ещё не собрано
+        public int left;
+    }
 
-    // Источники одной сборки. Каждая сборка получает свой список: сборки после генерации идут одновременно
-    readonly List<List<NavMeshBuildSource>> sourceLists = new();
+    // Идущие сборки: после генерации их много сразу, потом одна область
+    readonly List<(AsyncOperation operation, RegionBuild build)> running = new();
+    // Законченные сборки: их списки источников берут следующие
+    readonly Stack<RegionBuild> freeBuilds = new();
+    // Швы, которым нужны новые связки: шов * число типов агентов + тип. Набор — чтобы шов не вставал в очередь дважды
+    readonly Queue<int> seamQueue = new();
+    readonly HashSet<int> seamQueued = new();
+    FrameWork work;
+
+    // Сборка после генерации: все области, потом связки всех швов
+    bool fullBuild;
+    // Следующая область полной сборки, сборок в ней (области × типы агентов) и швов: по ним считается FullBuildProgress
+    int fullNextRegion, fullStarted, fullBuildTotal, fullSeams;
+    double fullSeamsMs;
 
     /// <summary>Связка на шве: где стоит, повёрнута ли вдоль X, перепад высот и ширина. По ним сверяются старые
     /// связки шва с новыми: одинаковые остаются на месте, вызовов навигации у них нет</summary>
@@ -104,11 +123,12 @@ public class ArenaNavMesh : MonoBehaviour
     // Связки швов по типу агента: ключ - шов (область * 2 + 0 левый шов / 1 задний)
     Dictionary<int, List<SeamLink>>[] seamLinks;
     readonly List<SeamLink> desiredLinks = new();
-    // Склейка связок на шве. openRuns - открытые полосы: (высота пола у первого конца, перепад до второго) -> начало
-    // полосы вдоль шва; seamPairs - такие пары на текущем месте шва; closedRuns - полосы, которые на нём кончились
-    readonly Dictionary<(int y, int rise), int> openRuns = new();
-    readonly List<(int y, int rise)> seamPairs = new();
-    readonly List<(int y, int rise)> closedRuns = new();
+    // Полосы одного шва от SeamLinksJob
+    NativeList<SeamLinksJob.Run> seamRuns;
+    // Кадр, в котором уже проверено, какие сборки закончились: до следующего кадра новых не будет
+    int collectedFrame = -1;
+    // Правка ближе стольких вокселей к краю области меняет NavMesh и соседней
+    int regionBorder;
 
     static readonly Unity.Profiling.ProfilerMarker StartMarker = new("ArenaNavMesh.StartUpdate");
     static readonly Unity.Profiling.ProfilerMarker LinksMarker = new("ArenaNavMesh.UpdateSeams");
@@ -117,14 +137,17 @@ public class ArenaNavMesh : MonoBehaviour
     readonly Stopwatch fullTimer = new();
     readonly Stopwatch seamTimer = new();
     int startFrame;
+    // Доля полной сборки на связки швов
+    const float SeamsShare = 0.1f;
 
     /// <summary>NavMesh собран для всех типов агентов</summary>
     public bool HasNavMesh { get; private set; }
-    public bool IsBusy => running.Count > 0 || regionQueue.Count > 0;
+    /// <summary>Растёт, когда NavMesh где-то изменился: пути, посчитанные раньше, могли устареть</summary>
+    public int Version { get; private set; }
+    public bool IsBusy => running.Count > 0 || regionQueue.Count > 0 || seamQueue.Count > 0;
 
     /// <summary>
-    /// Готовность сборки всей арены после генерации, от 0 до 1: доля собранных областей с долей идущих.
-    /// Связки швов ставятся в последнем кадре, уже при 1
+    /// Готовность сборки всей арены после генерации, от 0 до 1: собранные области с долей идущих, потом связки швов
     /// </summary>
     public float FullBuildProgress
     {
@@ -134,10 +157,11 @@ public class ArenaNavMesh : MonoBehaviour
                 return 1f;
             if (!fullBuild || !fullTimer.IsRunning)
                 return 0f;
-            float done = fullBuildTotal - running.Count;
-            foreach (var operation in running)
+            float done = fullStarted - running.Count;
+            foreach (var (operation, _) in running)
                 done += operation.progress;
-            return done / fullBuildTotal;
+            float seams = fullSeams > 0 ? 1f - (float)seamQueue.Count / fullSeams : 0f;
+            return done / fullBuildTotal * (1f - SeamsShare) + seams * SeamsShare;
         }
     }
     /// <summary>Последняя сборка одной области (оба типа агента)</summary>
@@ -157,16 +181,23 @@ public class ArenaNavMesh : MonoBehaviour
     void Awake()
     {
         arena = GetComponent<VoxelArena>();
+        work = new FrameWork("ArenaNavMesh.Pack", Pack);
+        seamRuns = new NativeList<SeamLinksJob.Run>(64, Allocator.Persistent);
         arena.ChunkMeshChanged += Chunk_MeshChanged;
         arena.GenerationStarted += Arena_GenerationStarted;
         arena.Generated += Arena_Generated;
     }
+
+    void OnEnable() => FrameBudget.Add(work, false);
+
+    void OnDisable() => FrameBudget.Remove(work);
 
     void OnDestroy()
     {
         arena.ChunkMeshChanged -= Chunk_MeshChanged;
         arena.GenerationStarted -= Arena_GenerationStarted;
         arena.Generated -= Arena_Generated;
+        seamRuns.Dispose();
 
         if (layers == null)
             return;
@@ -189,15 +220,27 @@ public class ArenaNavMesh : MonoBehaviour
         var infantry = NavMesh.GetSettingsByID(agentTypeID);
         Configure(ref infantry);
 
-        // Тип агента техники создаётся в коде — в настройках проекта его заводить не нужно
-        var vehicle = NavMesh.CreateSettings();
-        vehicle.agentRadius = vehicleRadius;
-        vehicle.agentHeight = vehicleHeight;
-        vehicle.agentSlope = infantry.agentSlope;
-        Configure(ref vehicle);
-        vehicleAgentTypeID = vehicle.agentTypeID;
+        if (vehicles)
+        {
+            // Тип агента техники создаётся в коде — в настройках проекта его заводить не нужно
+            var vehicle = NavMesh.CreateSettings();
+            vehicle.agentRadius = vehicleRadius;
+            vehicle.agentHeight = vehicleHeight;
+            vehicle.agentSlope = infantry.agentSlope;
+            Configure(ref vehicle);
+            vehicleAgentTypeID = vehicle.agentTypeID;
+            layers = new[] { CreateLayer(infantry, false), CreateLayer(vehicle, true) };
+        }
+        else
+        {
+            layers = new[] { CreateLayer(infantry, false) };
+        }
 
-        layers = new[] { CreateLayer(infantry, false), CreateLayer(vehicle, true) };
+        // Плитка читает кайму вокруг себя: радиус агента и ещё 3 клетки NavMesh. Воксель сверху — запас
+        float radius = 0f;
+        foreach (var layer in layers)
+            radius = Mathf.Max(radius, layer.settings.agentRadius);
+        regionBorder = Mathf.CeilToInt(radius / arena.VoxelSize) + Mathf.CeilToInt(3f / navCellsPerVoxel) + 1;
 
         var dims = arena.Dims;
         chunksX = dims.x / VoxelArena.ChunkSize;
@@ -264,11 +307,11 @@ public class ArenaNavMesh : MonoBehaviour
         if (fullBuild || !HasNavMesh)
             return;
 
-        // Чанк - источник своей области и соседних, у которых он в кольце на чанк вокруг
-        int cx = chunk % chunksX;
-        int cz = chunk / chunksX % chunksZ;
-        for (int rz = Mathf.Max(0, (cz - 1) / regionChunks); rz <= Mathf.Min(regionsZ - 1, (cz + 1) / regionChunks); rz++)
-            for (int rx = Mathf.Max(0, (cx - 1) / regionChunks); rx <= Mathf.Min(regionsX - 1, (cx + 1) / regionChunks); rx++)
+        // Области, до которых достаёт правка: своя, а соседняя — только если правка у самого её края
+        var (min, max) = arena.ChangedVoxels(chunk);
+        int side = regionChunks * VoxelArena.ChunkSize;
+        for (int rz = Mathf.Max(0, min.z - regionBorder) / side; rz <= Mathf.Min(regionsZ - 1, (max.z + regionBorder) / side); rz++)
+            for (int rx = Mathf.Max(0, min.x - regionBorder) / side; rx <= Mathf.Min(regionsX - 1, (max.x + regionBorder) / side); rx++)
                 Enqueue(rz * regionsX + rx);
     }
 
@@ -281,11 +324,11 @@ public class ArenaNavMesh : MonoBehaviour
     }
 
     // Генерация пошла: NavMesh старой карты больше не годится, очередь её областей не нужна. Пока генерация идёт,
-    // Update ничего не собирает: связки швов читают воксели, которые сейчас пишут джобы генерации
+    // Pack ничего не собирает: связки швов читают воксели, которые сейчас пишут джобы генерации
     void Arena_GenerationStarted()
     {
         HasNavMesh = false;
-        regionQueue.Clear();
+        ClearQueues();
         if (regions == null)
             return;
         foreach (var region in regions)
@@ -302,85 +345,140 @@ public class ArenaNavMesh : MonoBehaviour
         fullBuild = true;
         // Полная сборка прошлой карты могла не закончиться: её сборки доходят, а эта начнётся заново
         fullTimer.Reset();
-        regionQueue.Clear();
+        ClearQueues();
         foreach (var region in regions)
             region.queued = false;
     }
 
-    void Update()
+    void ClearQueues()
+    {
+        regionQueue.Clear();
+        seamQueue.Clear();
+        seamQueued.Clear();
+    }
+
+    // Одна пачка FrameBudget. false — делать нечего или сборки ещё идут
+    bool Pack()
     {
         if (layers == null || arena.IsGenerating)
-            return;
+            return false;
 
-        for (int i = running.Count - 1; i >= 0; i--)
+        if (collectedFrame != Time.frameCount)
         {
-            if (!running[i].isDone)
-                continue;
-            running.RemoveAt(i);
-            int region = runningRegions[i];
-            runningRegions.RemoveAt(i);
-            // Область пересобрана целиком (все типы агентов) - её швы заново
-            if (!fullBuild && !runningRegions.Contains(region))
-            {
-                LastBuildMs = timer.Elapsed.TotalMilliseconds;
-                LastBuildFrames = Time.frameCount - startFrame;
-                UpdateRegionSeams(region);
-            }
+            collectedFrame = Time.frameCount;
+            CollectFinished();
         }
-        if (running.Count > 0)
-            return;
-
+        if (seamQueue.Count > 0)
+        {
+            int item = seamQueue.Dequeue();
+            seamQueued.Remove(item);
+            seamTimer.Restart();
+            using (LinksMarker.Auto())
+                UpdateSeam(item % layers.Length, item / layers.Length);
+            double ms = seamTimer.Elapsed.TotalMilliseconds;
+            LastSeamsMs += ms;
+            fullSeamsMs += ms;
+            // Пути, посчитанные до новых связок, могли идти в обход
+            if (seamQueue.Count == 0)
+                Version++;
+            return true;
+        }
         if (fullBuild)
-        {
-            // Все области собраны: связки всех швов, NavMesh готов
-            if (fullTimer.IsRunning)
-            {
-                var seamsTimer = Stopwatch.StartNew();
-                for (int r = 0; r < regions.Length; r++)
-                    UpdateSeams(r * 2, r * 2 + 1);
-                fullBuild = false;
-                HasNavMesh = true;
-                fullTimer.Stop();
-                FullBuildMs = fullTimer.Elapsed.TotalMilliseconds;
-                UnityEngine.Debug.Log($"[Arena] NavMesh: областей {regions.Length} по {regionChunks}×{regionChunks} чанка, " +
-                                      $"сборка всех {FullBuildMs:0} мс, из них связки швов {seamsTimer.Elapsed.TotalMilliseconds:0} мс, " +
-                                      $"связок {LinkCount}");
-                return;
-            }
-            fullTimer.Restart();
-            fullBuildTotal = regions.Length * layers.Length;
-            for (int r = 0; r < regions.Length; r++)
-                StartRegion(r);
-            return;
-        }
+            return FullBuildPack();
+        // Воронка строится по чанкам несколько кадров: область, начатая раньше, собралась бы дважды
+        if (running.Count > 0 || regionQueue.Count == 0 || arena.MeshRebuildActive)
+            return false;
 
-        if (regionQueue.Count == 0)
-            return;
         int next = regionQueue.Dequeue();
         regions[next].queued = false;
         timer.Restart();
         startFrame = Time.frameCount;
         StartRegion(next);
+        return true;
     }
 
-    // Сборка области для всех типов агентов. Коробка - столбцы чанков области по всей высоте, чуть внутрь от краёв:
+    void CollectFinished()
+    {
+        for (int i = running.Count - 1; i >= 0; i--)
+        {
+            var (operation, build) = running[i];
+            if (!operation.isDone)
+                continue;
+            running.RemoveAt(i);
+            if (--build.left > 0)
+                continue;
+            freeBuilds.Push(build);
+            // Область пересобрана целиком (все типы агентов) - её швы заново. Полная сборка ставит все швы сама
+            if (fullBuild)
+                continue;
+            Version++;
+            LastBuildMs = timer.Elapsed.TotalMilliseconds;
+            LastBuildFrames = Time.frameCount - startFrame;
+            LastSeamsMs = 0;
+            QueueRegionSeams(build.region);
+        }
+    }
+
+    // Пачка полной сборки: запуск следующей области, потом очередь всех швов, потом NavMesh готов
+    bool FullBuildPack()
+    {
+        if (!fullTimer.IsRunning)
+        {
+            // Сборки прошлой карты доходят
+            if (running.Count > 0)
+                return false;
+            fullTimer.Restart();
+            fullBuildTotal = regions.Length * layers.Length;
+            fullNextRegion = fullStarted = fullSeams = 0;
+        }
+        if (fullNextRegion < regions.Length)
+        {
+            StartRegion(fullNextRegion++);
+            return true;
+        }
+        if (running.Count > 0)
+            return false;
+        if (fullSeams == 0)
+        {
+            for (int seam = 0; seam < regions.Length * 2; seam++)
+                QueueSeam(seam);
+            fullSeams = seamQueue.Count;
+            fullSeamsMs = 0;
+            return true;
+        }
+
+        fullBuild = false;
+        HasNavMesh = true;
+        Version++;
+        fullTimer.Stop();
+        FullBuildMs = fullTimer.Elapsed.TotalMilliseconds;
+        UnityEngine.Debug.Log($"[Arena] NavMesh: областей {regions.Length} по {regionChunks}×{regionChunks} чанка, " +
+                              $"сборка всех {FullBuildMs:0} мс, из них связки швов {fullSeamsMs:0} мс, связок {LinkCount}");
+        return true;
+    }
+
+    // Сборка области для всех типов агентов в одной пачке: между пачками выстрел мог бы опустошить меш из источников.
+    // Коробка - столбцы чанков области по всей высоте, чуть внутрь от краёв:
     // коробка, коснувшаяся соседней плитки, собрала бы и её
     void StartRegion(int index)
     {
         using var marker = StartMarker.Auto();
 
+        var build = freeBuilds.Count > 0 ? freeBuilds.Pop() : new RegionBuild();
+        build.region = index;
+        build.left = layers.Length;
         int rx = index % regionsX, rz = index / regionsX;
         int x0 = rx * regionChunks, z0 = rz * regionChunks;
         int x1 = Mathf.Min(chunksX, x0 + regionChunks), z1 = Mathf.Min(chunksZ, z0 + regionChunks);
         float chunkWorld = VoxelArena.ChunkSize * arena.VoxelSize;
         const float gap = 0.01f;
-        var bounds = new Bounds();
-        bounds.SetMinMax(new Vector3(x0 * chunkWorld + gap, -4f, z0 * chunkWorld + gap),
+        build.bounds.SetMinMax(new Vector3(x0 * chunkWorld + gap, -4f, z0 * chunkWorld + gap),
                          new Vector3(x1 * chunkWorld - gap, chunksY * chunkWorld + 4f, z1 * chunkWorld - gap));
 
         // Источники: чанки области и на один вокруг, в одном порядке от сборки к сборке (UpdateNavMeshDataAsync
         // сверяет источники по порядку)
-        var sources = TakeSourceList();
+        var sources = build.sources;
+        sources.Clear();
         for (int cy = 0; cy < chunksY; cy++)
             for (int cz = Mathf.Max(0, z0 - 1); cz < Mathf.Min(chunksZ, z1 + 1); cz++)
                 for (int cx = Mathf.Max(0, x0 - 1); cx < Mathf.Min(chunksX, x1 + 1); cx++)
@@ -394,21 +492,9 @@ public class ArenaNavMesh : MonoBehaviour
                 }
 
         for (int l = 0; l < layers.Length; l++)
-        {
-            running.Add(NavMeshBuilder.UpdateNavMeshDataAsync(regions[index].data[l], layers[l].settings, sources, bounds));
-            runningRegions.Add(index);
-        }
-    }
-
-    // Список источников для новой сборки: списки идущих сборок не трогаются
-    List<NavMeshBuildSource> TakeSourceList()
-    {
-        int busy = running.Count / layers.Length;
-        while (sourceLists.Count <= busy)
-            sourceLists.Add(new List<NavMeshBuildSource>());
-        var list = sourceLists[busy];
-        list.Clear();
-        return list;
+            running.Add((NavMeshBuilder.UpdateNavMeshDataAsync(regions[index].data[l], layers[l].settings, sources, build.bounds), build));
+        if (fullBuild)
+            fullStarted += layers.Length;
     }
 
     static NavMeshBuildSource Source(Mesh mesh, Matrix4x4 localToWorld, int area) => new()
@@ -420,27 +506,26 @@ public class ArenaNavMesh : MonoBehaviour
     };
 
     // Четыре шва области: свои левый и задний, правый и передний - это левый и задний соседей
-    void UpdateRegionSeams(int region)
+    void QueueRegionSeams(int region)
     {
         int rx = region % regionsX, rz = region / regionsX;
-        UpdateSeams(region * 2, region * 2 + 1);
+        QueueSeam(region * 2);
+        QueueSeam(region * 2 + 1);
         if (rx + 1 < regionsX)
-            UpdateSeams((region + 1) * 2, -1);
+            QueueSeam((region + 1) * 2);
         if (rz + 1 < regionsZ)
-            UpdateSeams((region + regionsX) * 2 + 1, -1);
+            QueueSeam((region + regionsX) * 2 + 1);
     }
 
-    void UpdateSeams(int seamA, int seamB)
+    // Связки шва для каждого типа агента — своя пачка
+    void QueueSeam(int seam)
     {
-        using var marker = LinksMarker.Auto();
-        seamTimer.Restart();
         for (int l = 0; l < layers.Length; l++)
         {
-            UpdateSeam(l, seamA);
-            if (seamB >= 0)
-                UpdateSeam(l, seamB);
+            int item = seam * layers.Length + l;
+            if (seamQueued.Add(item))
+                seamQueue.Enqueue(item);
         }
-        LastSeamsMs = seamTimer.Elapsed.TotalMilliseconds;
     }
 
     // Связки шва заново по вокселям: одинаковые со старыми остаются, лишние снимаются, новые ставятся
@@ -504,125 +589,47 @@ public class ArenaNavMesh : MonoBehaviour
         }
     }
 
-    // Нужные связки шва в desiredLinks. Шов слева области (left) лежит между столбцами x = X - 1 и X, задний - между
-    // z = Z - 1 и Z. Пол столбца - твёрдый воксель (не воздух и не вода), над которым clearance вокселей воздуха
-    // (на проходимом мелководье - воздуха или воды).
-    // От пары полов у самого шва (по ту сторону на той же высоте или на шаг агента выше/ниже) путь идёт по полам
-    // столбцов поперёк шва, на каждом столбце не выше шага, до столбцов в reach от шва с обеих сторон: там концы связки.
-    // Соседние вдоль шва места с одинаковыми высотами концов - одна полоса, одна связка
+    // Нужные связки шва в desiredLinks: полосы по вокселям считает SeamLinksJob
     void ComputeSeam(Layer layer, bool left, int rx, int rz)
     {
-        var voxels = arena.Voxels;
         var dims = arena.Dims;
-        // Мелководье архипелага проходимо, NavMesh лежит на дне под водой: над полом вода не мешает, как воздух
-        bool wadeable = arena.Layout.wadeableWater;
-        int clearance = layer.clearance;
-        int reach = layer.reach;
         int boundary = (left ? rx : rz) * regionChunks * VoxelArena.ChunkSize;
         int start = (left ? rz : rx) * regionChunks * VoxelArena.ChunkSize;
-        int end = Mathf.Min(start + regionChunks * VoxelArena.ChunkSize, left ? dims.z : dims.x);
-        int climb = Mathf.Max(1, Mathf.FloorToInt(stepHeightInVoxels));
         // Концы связки за краем арены не встанут
-        if (boundary - 1 - reach < 0 || boundary + reach >= (left ? dims.x : dims.z))
+        if (boundary - 1 - layer.reach < 0 || boundary + layer.reach >= (left ? dims.x : dims.z))
             return;
 
-        openRuns.Clear();
-        for (int along = start; along <= end; along++)
+        new SeamLinksJob
         {
-            // Пары высот концов на этом месте шва
-            seamPairs.Clear();
-            if (along < end)
-            {
-                for (int y = 0; y < dims.y - 1; y++)
-                {
-                    if (!IsFloor(along, -1, y))
-                        continue;
-                    int after = Step(along, 0, y);
-                    if (after < 0)
-                        continue;
-                    int from = Follow(along, -1, -1, y);
-                    int to = Follow(along, 0, 1, after);
-                    if (from >= 0 && to >= 0 && !seamPairs.Contains((from, to - from)))
-                        seamPairs.Add((from, to - from));
-                }
-            }
+            voxels = arena.Voxels,
+            dims = dims,
+            left = left,
+            // Мелководье архипелага проходимо, NavMesh лежит на дне под водой: над полом вода не мешает, как воздух
+            wadeable = arena.Layout.wadeableWater,
+            boundary = boundary,
+            start = start,
+            end = Mathf.Min(start + regionChunks * VoxelArena.ChunkSize, left ? dims.z : dims.x),
+            clearance = layer.clearance,
+            reach = layer.reach,
+            climb = Mathf.Max(1, Mathf.FloorToInt(stepHeightInVoxels)),
+            runs = seamRuns,
+        }.Run();
 
-            // Полосы, которые здесь не продолжаются, закрываются; новые пары открывают полосы
-            closedRuns.Clear();
-            foreach (var run in openRuns.Keys)
-                if (!seamPairs.Contains(run))
-                    closedRuns.Add(run);
-            foreach (var run in closedRuns)
-            {
-                AddRun(run.y, run.rise, openRuns[run], along, left, boundary);
-                openRuns.Remove(run);
-            }
-            foreach (var pair in seamPairs)
-                openRuns.TryAdd(pair, along);
-        }
-
-        // Пол на соседнем столбце (offset от шва) у высоты y: та же высота, потом ступенька вверх и вниз до climb. -1 - нет
-        int Step(int along, int offset, int y)
-        {
-            for (int step = 0; step <= climb * 2; step++)
-            {
-                int rise = step == 0 ? 0 : (step % 2 == 1 ? (step + 1) / 2 : -step / 2);
-                if (IsFloor(along, offset, y + rise))
-                    return y + rise;
-            }
-            return -1;
-        }
-
-        // От пола y на столбце offset шагами по direction до столбца в reach от шва: высота пола там или -1
-        int Follow(int along, int offset, int direction, int y)
-        {
-            for (int i = 1; i <= reach && y >= 0; i++)
-                y = Step(along, offset + direction * i, y);
-            return y;
-        }
-
-        // offset - столбец поперёк шва: -1 - первый до шва, 0 - первый после
-        bool IsFloor(int along, int offset, int y)
-        {
-            var column = left ? (x: boundary + offset, z: along) : (x: along, z: boundary + offset);
-            return IsFloorAt(column, y);
-        }
-
-        bool IsFloorAt((int x, int z) column, int y)
-        {
-            if (y < 0 || y >= dims.y)
-                return false;
-            if (!Solid(voxels[Index(column.x, y, column.z)]))
-                return false;
-            for (int k = 1; k <= clearance && y + k < dims.y; k++)
-            {
-                byte above = voxels[Index(column.x, y + k, column.z)];
-                if (above != VoxelBlocks.Air && !(wadeable && above == VoxelBlocks.Water))
-                    return false;
-            }
-            return true;
-        }
-
-        int Index(int x, int y, int z) => (y * dims.z + z) * dims.x + x;
-    }
-
-    static bool Solid(byte block) => block != VoxelBlocks.Air && block != VoxelBlocks.Water;
-
-    // Полоса мест [from, to) вдоль шва с полом конца до шва на высоте y и конца после шва на y + rise: связка
-    // посередине полосы, на шве, на высоте верхней грани пола первого конца
-    void AddRun(int y, int rise, int from, int to, bool left, int boundary)
-    {
+        // Связка посередине полосы, на шве, на высоте верхней грани пола первого конца
         float size = arena.VoxelSize;
-        float middle = (from + to) * 0.5f * size;
-        var local = left
-            ? new Vector3(boundary * size, (y + 1) * size, middle)
-            : new Vector3(middle, (y + 1) * size, boundary * size);
-        desiredLinks.Add(new SeamLink
+        foreach (var run in seamRuns)
         {
-            position = transform.position + local,
-            crossX = left,
-            rise = rise * size,
-            width = (to - from) * size,
-        });
+            float middle = (run.from + run.to) * 0.5f * size;
+            var local = left
+                ? new Vector3(boundary * size, (run.y + 1) * size, middle)
+                : new Vector3(middle, (run.y + 1) * size, boundary * size);
+            desiredLinks.Add(new SeamLink
+            {
+                position = transform.position + local,
+                crossX = left,
+                rise = run.rise * size,
+                width = (run.to - run.from) * size,
+            });
+        }
     }
 }

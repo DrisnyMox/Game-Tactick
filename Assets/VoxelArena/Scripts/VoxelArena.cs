@@ -163,6 +163,8 @@ public partial class VoxelArena : MonoBehaviour
         public int triangles;
         public int shapeTriangles;
         public bool dirty;
+        // Коробка вокселей, изменённых с прошлой перестройки (ChangedVoxels)
+        public int3 changedMin = int.MaxValue, changedMax = int.MinValue;
     }
 
     class Node
@@ -215,7 +217,11 @@ public partial class VoxelArena : MonoBehaviour
     Texture2D paletteTexture;
 
     Chunk[] chunks;
+    // Изменённые чанки ждут следующей перестройки. meshQueue — чанки идущей перестройки (MeshPack), rebuilding — те,
+    // что строятся прямо сейчас. Чанк, построенный вне очереди (обвал), остаётся в списке без пометки dirty: он пропускается
     readonly List<int> dirtyChunks = new();
+    readonly List<int> meshQueue = new();
+    readonly List<int> rebuilding = new();
     int3 nodeCounts;
     Node[] nodes;
     readonly List<Node> dirtyNodes = new();
@@ -228,21 +234,25 @@ public partial class VoxelArena : MonoBehaviour
 
     readonly Stopwatch timer = new();
     readonly Stopwatch generateTimer = new();
-    // Время с последнего отпущенного кадра при склейке узлов по кадрам
-    readonly Stopwatch frameTimer = new();
 
     // Генерация по кадрам: её джобы и их память. Если арену уничтожат посреди генерации (выход из Play Mode
     // на экране загрузки), OnDestroy дожидается джоб и освобождает память
     ArenaLayoutGenerator.Pending pendingLayout;
+    IEnumerator decorateParts;
     JobHandle generationJobs;
     NativeArray<int> genWaterTop;
     NativeArray<byte> genFlags;
     NativeArray<int3> rebuildOrigins;
     NativeArray<byte> rebuildFaces;
     bool generated;
+    // Генерация по кадрам: её шаги ведёт таблица FrameBudget
+    IEnumerator generationRoutine;
+    FrameWork meshWork, generateWork;
 
     void Awake()
     {
+        meshWork = new FrameWork("VoxelArena.MeshPack", MeshPack);
+        generateWork = new FrameWork("VoxelArena.GeneratePack", () => FrameBudget.RoutinePack(ref generationRoutine));
         dims = new int3(RoundToChunk(sizeX), RoundToChunk(sizeY), RoundToChunk(sizeZ));
         chunkCounts = dims / ChunkSize;
 
@@ -295,11 +305,17 @@ public partial class VoxelArena : MonoBehaviour
         }
     }
 
-    void LateUpdate()
+    void OnEnable()
     {
-        // Все правки за кадр перестраиваются одной пачкой. Во время генерации чанки перестраивает она
-        if (dirtyChunks.Count > 0 && !IsGenerating)
-            RebuildDirtyChunks();
+        // Дыру от выстрела игрок должен увидеть сразу: пачка мешей идёт до отрисовки
+        FrameBudget.Add(meshWork, true);
+        FrameBudget.Add(generateWork, false);
+    }
+
+    void OnDisable()
+    {
+        FrameBudget.Remove(meshWork);
+        FrameBudget.Remove(generateWork);
     }
 
     void OnDestroy()

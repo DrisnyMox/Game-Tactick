@@ -146,7 +146,6 @@ public partial class VoxelArena
 
     void DetachUnsupported(List<VoxelFragment> struckPieces)
     {
-        foreach (int index in support.dirty) MarkChunkDirty(index);
         int firstFragment = fragments.Count;
         int start = 0;
         for (int i = 0; i < support.ends.Length; i++)
@@ -155,9 +154,17 @@ public partial class VoxelArena
             SpawnFragment(support.detached.AsArray().GetSubArray(start, end - start), VoxelToWorld(support.origins[i]), Quaternion.identity);
             start = end;
         }
-        // Пока джобы строят подвижные тела, убираем их объём из статических коллайдеров.
+        // Пока джобы строят подвижные тела, убираем их объём из статических коллайдеров: иначе PhysX вытолкнет тело
+        // из земли. Сразу строятся только эти чанки, остальная воронка и склейка узлов — пачками (MeshPack).
         JobHandle.ScheduleBatchedJobs();
-        RebuildDirtyChunks();
+        rebuilding.Clear();
+        foreach (int index in support.dirty)
+        {
+            // Где именно в чанке стояло отделившееся тело, поиск опоры не сообщает: изменённым считается весь
+            MarkChunkDirty(index);
+            TakeForRebuild(index);
+        }
+        RebuildNow();
         for (int i = firstFragment; i < fragments.Count; i++)
         {
             fragments[i].FinishRebuild();
