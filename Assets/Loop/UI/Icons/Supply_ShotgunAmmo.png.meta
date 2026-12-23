@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 25fe9c2250bc076458121b59e5c02c26
+guid: 6fcd9e619dd59354ca0a10c27c615c51
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -7412420476416197521
-    second: Supply_Ammo_0
+      213: 6748826608990348729
+    second: Supply_ShotgunAmmo_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -37,7 +37,7 @@ TextureImporter:
   maxTextureSize: 2048
   textureSettings:
     serializedVersion: 2
-    filterMode: 1
+    filterMode: 2
     aniso: 1
     mipBias: 0
     wrapU: 1
@@ -48,7 +48,7 @@ TextureImporter:
   compressionQuality: 50
   spriteMode: 1
   spriteExtrude: 1
-  spriteMeshType: 1
+  spriteMeshType: 0
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
   spritePixelsToUnits: 100
@@ -77,7 +77,7 @@ TextureImporter:
     maxTextureSize: 256
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -115,7 +115,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Supply_Ammo_0
+      name: Supply_ShotgunAmmo_0
       rect:
         serializedVersion: 2
         x: 0
@@ -130,8 +130,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: f6c716179dac12990800000000000000
-      internalID: -7412420476416197521
+      spriteID: 9b5e2974b06a8ad50800000000000000
+      internalID: 6748826608990348729
       vertices: []
       indices: 
       edges: []

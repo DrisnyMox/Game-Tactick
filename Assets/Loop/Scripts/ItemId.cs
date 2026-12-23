@@ -7,12 +7,11 @@ public enum ItemId
     Scrap,
     // Электроника старого мира из руин
     Tech,
-    Ammo,
+    RifleAmmo = 4, // Прежний общий запас в Profile.v1
     Medkit,
-    Armor,
-    BigMagazine,
-    ArmorBlueprint,
-    BigMagazineBlueprint,
-    // Снаряжение, но в конце списка: номера предметов лежат в сохранениях
-    Grenade,
+    // Индексы 6–9 заняты в старых сохранениях. Новые предметы добавляем после гранаты.
+    Grenade = 10,
+    HeavyAmmo,
+    ShotgunAmmo,
+    LauncherAmmo,
 }

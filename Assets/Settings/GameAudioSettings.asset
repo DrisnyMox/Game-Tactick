@@ -243,3 +243,25 @@ MonoBehaviour:
   flipWhooshSpatialBlend: 0.85
   flipWhooshMinDistance: 4
   flipWhooshMaxDistance: 28
+  medkitVolume: 0.72
+  botMedkitVolume: 0.62
+  medkitPitchVariation: 0.035
+  playerMedkitSpatialBlend: 0.65
+  medkitMinDistance: 3
+  medkitMaxDistance: 24
+  grenadeActionVolume: 0.78
+  botGrenadeActionVolume: 0.55
+  playerGrenadeActionSpatialBlend: 0.65
+  grenadeActionMinDistance: 3
+  grenadeActionMaxDistance: 26
+  grenadeExplosionVolume: 1
+  grenadeExplosionPitchVariation: 0.06
+  grenadeExplosionMinDistance: 12
+  grenadeExplosionMaxDistance: 260
+  extractionBeaconVolume: 0.45
+  extractionEventVolume: 0.9
+  extractionCompleteVolume: 1
+  botExtractionVolume: 0.68
+  extractionBeaconMinDistance: 4
+  extractionBeaconMaxDistance: 30
+  extractionEventMaxDistance: 45

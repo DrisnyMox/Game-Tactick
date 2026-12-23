@@ -14,6 +14,7 @@ public partial class RaidDirector
     [SerializeField] AudioClip cacheRewardSound;
     [SerializeField] AudioClip cacheRareRewardSound;
     [SerializeField] Sprite[] lootGearIcons;
+    [SerializeField] Sprite[] lootSupplyIcons;
 
     const float CacheFromLanding = 42f;
     const float CacheFromExit = 20f;
@@ -34,12 +35,13 @@ public partial class RaidDirector
 
         CharacterHealth guard = null;
         int ordinaryGearCrates = gearCrates;
-        if (gearCrates > 0 && crates.Count > blueprintCrates && raiders.Count > 0)
+        if (gearCrates > 0 && crates.Count > 0 && raiders.Count > 0)
         {
             if (TryFindCacheSite(crates, exits, landmarkCount, out int index, out var guardPosition))
             {
                 var position = crates[index];
-                cache = RaidCache.Spawn(position, crateMaterial, beamMaterial, RollCrateSupplies(), RollCrateGear(valuable: true));
+                var reward = RollCrateGear(valuable: true);
+                cache = RaidCache.Spawn(position, crateMaterial, beamMaterial, RollCrateSupplies(reward), reward);
                 crates.RemoveAt(index);
                 ordinaryGearCrates--;
                 guard = raiders[0];
@@ -118,10 +120,20 @@ public partial class RaidDirector
     static bool HasCompletePath(Vector3 from, Vector3 to, NavMeshQueryFilter filter, NavMeshPath path) =>
         NavMesh.CalculatePath(from, to, filter, path) && path.status == NavMeshPathStatus.PathComplete;
 
-    static ItemCounts RollCrateSupplies()
+    static ItemCounts RollCrateSupplies(GearPiece gear)
     {
         var items = new ItemCounts();
-        items[ItemId.Ammo] = 30;
+        // К найденному оружию всегда есть совместимая пачка.
+        var ammo = gear != null && Gear.IsWeapon(gear.kind)
+            ? Items.AmmoFor(gear.kind)
+            : UnityEngine.Random.Range(0, 100) switch
+            {
+                < 50 => ItemId.RifleAmmo,
+                < 75 => ItemId.ShotgunAmmo,
+                < 90 => ItemId.HeavyAmmo,
+                _ => ItemId.LauncherAmmo,
+            };
+        items[ammo] = Items.PackSize(ammo);
         items[ItemId.Medkit] = UnityEngine.Random.value < 0.5f ? 1 : 0;
         return items;
     }

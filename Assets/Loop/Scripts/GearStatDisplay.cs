@@ -8,7 +8,7 @@ internal static class GearStatDisplay
     {
         GearBuffKind.MaxHealth, GearBuffKind.Armor, GearBuffKind.BulletResistance, GearBuffKind.BlastResistance,
         GearBuffKind.MoveSpeed, GearBuffKind.Dodge, GearBuffKind.JumpHeight, GearBuffKind.Healing, GearBuffKind.GrenadePower,
-        GearBuffKind.Reload, GearBuffKind.AimTime, GearBuffKind.Recoil, GearBuffKind.PackCapacity, GearBuffKind.SprintNoise,
+        GearBuffKind.MagazineCapacity, GearBuffKind.Reload, GearBuffKind.AimTime, GearBuffKind.Recoil, GearBuffKind.PackCapacity, GearBuffKind.SprintNoise,
         GearBuffKind.Luck, GearBuffKind.SaveGear, GearBuffKind.DoubleMaterials, GearBuffKind.CriticalChance,
         GearBuffKind.RecoilRecovery, GearBuffKind.ShotInterval, GearBuffKind.ShotNoise, GearBuffKind.KnockTime,
         GearBuffKind.KnockbackPower, GearBuffKind.KnockbackResistance,
@@ -22,6 +22,7 @@ internal static class GearStatDisplay
         GearBuffKind.JumpHeight => "Прыжок",
         GearBuffKind.Healing => "Лечение",
         GearBuffKind.AimTime => "Прицеливание",
+        GearBuffKind.MagazineCapacity => "Магазин",
         GearBuffKind.PackCapacity => "Рюкзак",
         GearBuffKind.Luck => "Удача",
         GearBuffKind.SaveGear => "Сохранение вещи",

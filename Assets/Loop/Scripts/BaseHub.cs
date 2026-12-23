@@ -23,6 +23,7 @@ public class BaseHub : MonoBehaviour
     [SerializeField] WorkbenchScreen workbench;
     [SerializeField] RaidMapScreen raidMap;
 
+    TraderWindow trader;
     BaseStation near;
     BaseStation open;
     Vector2 scroll;
@@ -93,6 +94,11 @@ public class BaseHub : MonoBehaviour
                 return;
             }
             open = near;
+            if (open.Kind == BaseStation.StationKind.Trader)
+            {
+                trader ??= new TraderWindow(transform, workbench, Close);
+                trader.Open();
+            }
             scroll = Vector2.zero;
             LoopGui.SetModal(true, player);
         }
@@ -100,6 +106,8 @@ public class BaseHub : MonoBehaviour
 
     void Close()
     {
+        if (open.Kind == BaseStation.StationKind.Trader)
+            trader.Close();
         open = null;
         LoopGui.SetModal(false, player);
     }
@@ -166,7 +174,8 @@ public class BaseHub : MonoBehaviour
     {
         // OnGUI рисуется поверх Canvas. Под другими модальными окнами подсказки базы скрыты.
         var result = Profile.LastRaid;
-        if (SettingsMenu.IsOpen || LoopGui.ModalOpen && open == null && result == null)
+        if (SettingsMenu.IsOpen || (open && open.Kind == BaseStation.StationKind.Trader) ||
+            (LoopGui.ModalOpen && open == null && result == null))
             return;
         int font = LoopGui.FontSize;
         MakeStyles(font);
@@ -195,21 +204,13 @@ public class BaseHub : MonoBehaviour
             return;
         }
 
-        float w = Mathf.Min(Screen.width - 40, font * 34), h = Mathf.Min(Screen.height - 80, font * 26);
+        float w = Mathf.Min(Screen.width - 40, font * 39), h = Mathf.Min(Screen.height - 80, font * 28);
         var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
         LoopGui.Panel(rect, 0.9f);
         GUILayout.BeginArea(new Rect(rect.x + font, rect.y + font * 0.6f, w - font * 2, h - font * 1.2f));
         GUILayout.Label(open.Title, title);
         scroll = GUILayout.BeginScrollView(scroll);
-        switch (open.Kind)
-        {
-            case BaseStation.StationKind.Stash:
-                DrawStash();
-                break;
-            case BaseStation.StationKind.Trader:
-                DrawTrader();
-                break;
-        }
+        DrawStash();
         GUILayout.EndScrollView();
         if (GUILayout.Button("Закрыть  [E]", button))
             Close();
@@ -240,8 +241,6 @@ public class BaseHub : MonoBehaviour
             body += $"\nСнаряжение потеряно: {string.Join(", ", result.lostGear)}. В пустые слоты надет базовый набор.";
         if (result.savedGear.Length > 0)
             body += $"\nСнаряжение сохранено: {string.Join(", ", result.savedGear)}.";
-        if (result.unlocked.Length > 0)
-            body += $"\n\n<color=#66b3ff>Открыты рецепты: {string.Join(", ", result.unlocked)}</color>";
         float h = Mathf.Max(font * 12, font * 6 + text.CalcHeight(new GUIContent(body), w - font * 2));
         var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
         LoopGui.Panel(rect, 0.9f);
@@ -259,13 +258,14 @@ public class BaseHub : MonoBehaviour
         var profile = Profile.Current;
         GUILayout.Label("В вылазку уходит всё, что в рюкзаке. Материалы в рюкзак не берутся: их добывают на вылазке.", text);
         GUILayout.Space(8);
-        for (int i = 0; i < Items.Count; i++)
+        foreach (var id in Items.All)
         {
-            var id = (ItemId)i;
             int stored = profile.stash[id], carried = profile.carried[id];
-            if (stored == 0 && carried == 0 || Items.IsBlueprint(id))
+            if (stored == 0 && carried == 0)
                 continue;
             GUILayout.BeginHorizontal();
+            if (Items.IsGear(id))
+                DrawSupplyIcon(id, text.fontSize * 1.6f);
             GUILayout.Label($"{Items.Name(id)}:  склад {stored}" + (Items.IsGear(id) ? $",  рюкзак {carried}" : ""), text, GUILayout.ExpandWidth(true));
             if (Items.IsGear(id))
             {
@@ -281,13 +281,6 @@ public class BaseHub : MonoBehaviour
         }
 
         GUILayout.Space(12);
-        var opened = new System.Text.StringBuilder();
-        foreach (var recipe in Recipe.All)
-            if (recipe.blueprint != null && Profile.HasBlueprint(recipe.blueprint.Value))
-                opened.Append(opened.Length > 0 ? ", " : "").Append(Items.Name(recipe.result));
-        GUILayout.Label("Открытые чертежи: " + (opened.Length > 0 ? opened.ToString() : "нет"), text);
-
-        GUILayout.Space(12);
         bool armed = Time.unscaledTime < resetArmedUntil;
         if (GUILayout.Button(armed ? "Точно стереть весь прогресс? Нажми ещё раз" : "Начать заново (стереть прогресс)", small))
         {
@@ -301,54 +294,13 @@ public class BaseHub : MonoBehaviour
         }
     }
 
-    void DrawTrader()
+    void DrawSupplyIcon(ItemId id, float side)
     {
-        var profile = Profile.Current;
-        GUILayout.Label("<b>Продать со склада</b>", text);
-        bool any = false;
-        for (int i = 0; i < Items.Count; i++)
-        {
-            var id = (ItemId)i;
-            int stored = profile.stash[id], price = Items.SellPrice(id);
-            if (stored == 0 || price == 0)
-                continue;
-            any = true;
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"{Items.Name(id)} {stored}  —  {price} кр. за штуку", text, GUILayout.ExpandWidth(true));
-            if (GUILayout.Button("Продать 1", small, GUILayout.Width(text.fontSize * 7)))
-                Sell(id, 1);
-            if (GUILayout.Button($"Все за {stored * price}", small, GUILayout.Width(text.fontSize * 7)))
-                Sell(id, stored);
-            GUILayout.EndHorizontal();
-        }
-        if (!any)
-            GUILayout.Label("На складе нечего продать.", text);
-
-        GUILayout.Space(12);
-        GUILayout.Label("<b>Купить на склад</b>", text);
-        foreach (var (item, amount, price) in Trader.Offers)
-        {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"{Items.Name(item)} ×{amount}", text, GUILayout.ExpandWidth(true));
-            GUI.enabled = profile.credits >= price;
-            if (GUILayout.Button($"{price} кр.", small, GUILayout.Width(text.fontSize * 7)))
-            {
-                profile.credits -= price;
-                profile.stash[item] += amount;
-                Profile.Save();
-            }
-            GUI.enabled = true;
-            GUILayout.EndHorizontal();
-        }
+        var sprite = workbench.SupplyIcon(id);
+        var texture = sprite.texture;
+        var uv = sprite.textureRect;
+        var box = GUILayoutUtility.GetRect(side, side, GUILayout.ExpandWidth(false));
+        GUI.DrawTextureWithTexCoords(box, texture, new Rect(uv.x / texture.width, uv.y / texture.height,
+            uv.width / texture.width, uv.height / texture.height));
     }
-
-    static void Sell(ItemId id, int count)
-    {
-        var profile = Profile.Current;
-        count = Mathf.Min(count, profile.stash[id]);
-        profile.stash[id] -= count;
-        profile.credits += count * Items.SellPrice(id);
-        Profile.Save();
-    }
-
 }

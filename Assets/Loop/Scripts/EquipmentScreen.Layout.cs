@@ -27,7 +27,7 @@ public partial class EquipmentScreen
     Text title, slotCount, slotTitle, sortCaption, riskHint, hint;
     RectTransform column, listBar, loadoutBar, itemSummary, comparisonRect, glow, radar;
     Button bonusButton, sortButton, riskButton, compareButton;
-    EquipmentGlyph zoomGlyph, riskGlyph;
+    EquipmentGlyph zoomGlyph, riskGlyph, riskArrow;
     Image detailQualityFrame;
     Selectable listEntry;
 
@@ -82,7 +82,7 @@ public partial class EquipmentScreen
         riskButton = MakeButton("Risk", window, "", ShowRisk);
         var riskRect = (RectTransform)riskButton.transform;
         riskGlyph = Glyph(riskRect, EquipmentGlyph.Kind.Warning, Amber, new Vector2(39, 0), 37, 0f);
-        Glyph(riskRect, EquipmentGlyph.Kind.Next, Muted, new Vector2(-26, 0), 23, 1f);
+        riskArrow = Glyph(riskRect, EquipmentGlyph.Kind.Next, Muted, new Vector2(-26, 0), 23, 1f);
         riskSummary.rectTransform.SetParent(riskRect, false);
         Format(riskSummary, 24, Amber, TextAnchor.MiddleLeft, true);
         riskHint = LabelUI("Risk hint", riskRect, "", 21, Muted);
@@ -230,11 +230,12 @@ public partial class EquipmentScreen
         slotCount.text = $"{total} / {slots.Length}";
         bool free = IsPreparing && raidPage == RaidPage.Free;
         riskButton.interactable = !free;
-        riskSummary.text = free ? "Бесплатный набор" : "Без эвакуации";
+        riskArrow.enabled = !free;
+        riskSummary.text = free ? "Личные вещи" : "Без эвакуации";
         riskGlyph.color = riskSummary.color = risk == 0 || free ? Good : Amber;
         riskGlyph.Symbol = risk == 0 || free ? EquipmentGlyph.Kind.Check : EquipmentGlyph.Kind.Warning;
         string noun = risk == 1 ? "вещь" : risk <= 4 ? "вещи" : "вещей";
-        riskHint.text = free ? "Своё остаётся на базе" : risk == 0 ? "Снаряжение не потеряешь"
+        riskHint.text = free ? "Останутся на базе" : risk == 0 ? "Снаряжение не потеряешь"
             : SavePercent() == 0 ? $"Потеряешь {risk} {noun}" : $"Можешь потерять {risk} {noun}";
     }
 
@@ -351,7 +352,12 @@ public partial class EquipmentScreen
     Button MakeButton(string name, RectTransform parent, string caption, UnityEngine.Events.UnityAction action,
         int size = 23, bool primary = false)
     {
-        var button = PrepButton(name, parent, TopLeft, Vector2.zero, Vector2.zero, caption, action, primary);
+        var rect = PrepRect(name, parent, TopLeft, Vector2.zero, Vector2.zero);
+        var image = rect.gameObject.AddComponent<Image>();
+        var button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(action);
+        PrepText("Caption", rect, TopLeft, Vector2.zero, Vector2.zero, caption, size, Ink);
         StyleButton(button, caption, size, primary);
         return button;
     }
@@ -364,9 +370,9 @@ public partial class EquipmentScreen
         image.type = Image.Type.Sliced;
         var colors = ColorBlock.defaultColorBlock;
         colors.normalColor = primary ? Aqua : Surface;
-        colors.highlightedColor = primary ? Color.Lerp(Aqua, Color.white, 0.3f) : PrepSelected;
+        colors.highlightedColor = primary ? Color.Lerp(Aqua, Color.white, 0.3f) : new Color32(50, 88, 92, 255);
         colors.selectedColor = primary ? new Color32(161, 250, 234, 255) : new Color32(45, 82, 91, 255);
-        colors.pressedColor = primary ? PrepAccent : Panel;
+        colors.pressedColor = primary ? new Color32(126, 224, 202, 255) : Panel;
         colors.disabledColor = Panel;
         colors.fadeDuration = 0.075f;
         button.colors = colors;

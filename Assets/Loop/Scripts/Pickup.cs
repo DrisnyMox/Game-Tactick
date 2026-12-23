@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Добыча на земле: выпавший рюкзак, ящик у точки захвата, чертёж. Любой живой персонаж, подошедший ближе radius,
+/// Добыча на земле: выпавший рюкзак или ящик у точки захвата. Любой живой персонаж, подошедший ближе radius,
 /// забирает из неё в свой рюкзак всё, что влезет; пустая добыча исчезает.
 /// Объект с кубиком собирает Spawn (RaidDirector), у кубика нет коллайдера: персонажи не спотыкаются
 /// о него, пули проходят насквозь.
@@ -24,7 +24,7 @@ public class Pickup : MonoBehaviour
     public ItemCounts Contents => contents;
     public IReadOnlyList<GearPiece> GearLoot => gearLoot;
     public string DisplayLabel => gearLoot.Count > 0 ? gearLabel : Label;
-    /// <summary>Подпись над добычей: «рюкзак Raider 2», «ящик», «чертёж»</summary>
+    /// <summary>Подпись над добычей: «рюкзак Raider 2», «ящик»</summary>
     public string Label { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -87,11 +87,11 @@ public class Pickup : MonoBehaviour
 
     void TakeBy(Backpack backpack)
     {
-        for (int i = 0; i < Items.Count; i++)
+        foreach (var id in Items.All)
         {
-            int count = contents.counts[i];
+            int count = contents[id];
             if (count > 0)
-                contents.counts[i] -= backpack.Add((ItemId)i, count);
+                contents[id] -= backpack.Add(id, count);
         }
         foreach (var piece in gearLoot)
             backpack.AddGear(piece);

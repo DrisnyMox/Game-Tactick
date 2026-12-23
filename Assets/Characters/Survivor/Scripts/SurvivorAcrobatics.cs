@@ -345,20 +345,15 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
 
     void OnEnable()
     {
-        if (thirdPerson == null)
-            return;
         thirdPerson.ExternalJumpBlocker = ShouldBlockNormalJump;
         thirdPerson.NormalJumpTriggered += HandleNormalJumpTriggered;
     }
 
     void OnDisable()
     {
-        if (thirdPerson != null)
-        {
-            if (thirdPerson.ExternalJumpBlocker == ShouldBlockNormalJump)
-                thirdPerson.ExternalJumpBlocker = null;
-            thirdPerson.NormalJumpTriggered -= HandleNormalJumpTriggered;
-        }
+        if (thirdPerson.ExternalJumpBlocker == ShouldBlockNormalJump)
+            thirdPerson.ExternalJumpBlocker = null;
+        thirdPerson.NormalJumpTriggered -= HandleNormalJumpTriggered;
         if (IsFlipping)
             CancelFlip();
         wasJumpHeld = false;
@@ -926,7 +921,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         float aimDamp = shooter.Aiming ? 0.25f : 1f;
 
         Vector3 pelvisRight = (rightThigh.position - leftThigh.position).normalized;
-        Vector3 torsoUp = ((chest != null ? chest.position : spine.position) - hips.position).normalized;
+        Vector3 torsoUp = (chest.position - hips.position).normalized;
         Vector3 pelvisFwd = Vector3.Cross(pelvisRight, torsoUp).normalized;
 
         float nHipsRoll = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 1.3f);
@@ -938,35 +933,28 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
                       * hips.rotation;
 
         pelvisRight = (rightThigh.position - leftThigh.position).normalized;
-        torsoUp = ((chest != null ? chest.position : spine.position) - hips.position).normalized;
+        torsoUp = (chest.position - hips.position).normalized;
         pelvisFwd = Vector3.Cross(pelvisRight, torsoUp).normalized;
 
-        if (spine != null)
-        {
-            float sPitch = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 9.1f) * 5.0f * env * aimDamp;
-            float sYaw = (variation.torsoYawBias * 0.55f + SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 13.7f) * 4.5f) * env * aimDamp;
-            float sRoll = (variation.torsoRollBias * 0.55f + SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 17.3f) * 4.0f) * env * aimDamp;
-            spine.rotation = Quaternion.AngleAxis(sRoll, pelvisFwd)
-                           * Quaternion.AngleAxis(sYaw, torsoUp)
-                           * Quaternion.AngleAxis(sPitch, pelvisRight)
-                           * spine.rotation;
-        }
-        if (chest != null)
-        {
-            float cPitch = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 21.9f) * 4.0f * env * aimDamp;
-            float cYaw = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 25.4f) * 4.0f * env * aimDamp;
-            chest.rotation = Quaternion.AngleAxis(cYaw, torsoUp)
-                           * Quaternion.AngleAxis(cPitch, pelvisRight)
-                           * chest.rotation;
-        }
-        if (head != null)
-        {
-            float hPitch = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 31.1f) * 5.5f * env * aimDamp;
-            float hYaw = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 35.8f) * 6.0f * env * aimDamp;
-            head.rotation = Quaternion.AngleAxis(hYaw, torsoUp)
-                          * Quaternion.AngleAxis(hPitch, pelvisRight)
-                          * head.rotation;
-        }
+        float sPitch = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 9.1f) * 5.0f * env * aimDamp;
+        float sYaw = (variation.torsoYawBias * 0.55f + SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 13.7f) * 4.5f) * env * aimDamp;
+        float sRoll = (variation.torsoRollBias * 0.55f + SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 17.3f) * 4.0f) * env * aimDamp;
+        spine.rotation = Quaternion.AngleAxis(sRoll, pelvisFwd)
+                       * Quaternion.AngleAxis(sYaw, torsoUp)
+                       * Quaternion.AngleAxis(sPitch, pelvisRight)
+                       * spine.rotation;
+
+        float cPitch = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 21.9f) * 4.0f * env * aimDamp;
+        float cYaw = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 25.4f) * 4.0f * env * aimDamp;
+        chest.rotation = Quaternion.AngleAxis(cYaw, torsoUp)
+                       * Quaternion.AngleAxis(cPitch, pelvisRight)
+                       * chest.rotation;
+
+        float hPitch = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 31.1f) * 5.5f * env * aimDamp;
+        float hYaw = SignedPerlin(variation.seedTorso, t, variation.noiseFreq, 35.8f) * 6.0f * env * aimDamp;
+        head.rotation = Quaternion.AngleAxis(hYaw, torsoUp)
+                      * Quaternion.AngleAxis(hPitch, pelvisRight)
+                      * head.rotation;
 
         // Динамические «ножницы» (перехлёст + устойчивый сдвиг) меняют взаимное положение ног как между прыжками, так и в полёте.
         float crossWave = Mathf.Sin(((t - 0.10f) / 0.72f) * (2f * Mathf.PI) + variation.crossPhaseRad);
@@ -1067,7 +1055,7 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         earlyLanded = false;
         FlipSide = 0;
         variation.blend = 0f;
-        if (animator != null && animator.enabled)
+        if (animator.enabled)
         {
             animator.SetFloat(SideFlipSpeedId, CurrentSpeedScale);
             animator.SetBool(SideFlippingId, false);

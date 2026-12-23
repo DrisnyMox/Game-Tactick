@@ -4,11 +4,10 @@ using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 // Вертикальный срез: база → вылазка → эвакуация → база.
 //  1. на префаб PlayerSurvivor вешает Backpack (рюкзак есть у всех персонажей);
-//  2. материалы в Assets/Loop/Materials: луч и кольцо эвакуации, мешок, ящик, чертёж, остров базы;
+//  2. материалы в Assets/Loop/Materials: луч и кольцо эвакуации, мешок, ящик, остров базы;
 //  3. сцена Raid — копия SampleScene (если её ещё нет): без союзников, ArenaPlayerSpawn заменён на RaidDirector,
 //     враги стали рейдерами (ShooterBot.raider) с именами Raider 1..5, карта — остров (ArenaShape.Island, биом Tropic);
 //  4. сцена Base — копия SampleScene без арены, ботов, экрана загрузки и ленты убийств: игрок с камерой, свет,
@@ -38,7 +37,8 @@ public static class SetupLoop
 
         SetupPrefab();
         var materials = SetupMaterials();
-        SetupRaid(materials);
+        var extractionAssets = ExtractionSetup.EnsureAssets(log);
+        SetupRaid(materials, extractionAssets);
         SetupBase(materials);
         SetupBuildSettings();
         return log.ToString();
@@ -68,11 +68,8 @@ public static class SetupLoop
         }
         var m = new Dictionary<string, Material>
         {
-            ["Beam"] = Transparent("ExtractionBeam", new Color(0.35f, 1f, 0.45f, 0.35f)),
-            ["Ring"] = Transparent("ExtractionRing", new Color(0.45f, 1f, 0.55f, 0.55f)),
             ["Bag"] = Lit("LootBag", new Color(0.32f, 0.36f, 0.22f), 0.2f, null),
             ["Crate"] = Lit("LootCrate", new Color(0.55f, 0.36f, 0.18f), 0.15f, null),
-            ["Blueprint"] = Lit("LootBlueprint", new Color(0.25f, 0.55f, 1f), 0.5f, new Color(0.15f, 0.4f, 1f) * 1.5f),
             ["Sand"] = Lit("BaseSand", new Color(0.86f, 0.78f, 0.56f), 0.05f, null),
             ["Sea"] = Lit("BaseSea", new Color(0.12f, 0.45f, 0.55f), 0.9f, null),
             ["Ocean"] = Lit("RaidOcean", new Color(0.2f, 0.7f, 0.76f), 0.9f, null),
@@ -102,26 +99,6 @@ public static class SetupLoop
         return material;
     }
 
-    // Полупрозрачный Unlit без теней и записи глубины: луч видно издалека сквозь деревья
-    static Material Transparent(string name, Color color)
-    {
-        var material = LoadOrCreate(name, "Universal Render Pipeline/Unlit");
-        material.SetColor("_BaseColor", color);
-        material.SetFloat("_Surface", 1f);
-        material.SetFloat("_Blend", 0f);
-        material.SetFloat("_Cull", (float)CullMode.Off);
-        material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-        material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-        material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
-        material.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
-        material.SetFloat("_ZWrite", 0f);
-        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        material.SetOverrideTag("RenderType", "Transparent");
-        material.renderQueue = (int)RenderQueue.Transparent;
-        EditorUtility.SetDirty(material);
-        return material;
-    }
-
     static Material LoadOrCreate(string name, string shader)
     {
         string path = $"{MaterialDir}/{name}.mat";
@@ -136,7 +113,7 @@ public static class SetupLoop
 
     // ---------- 3. Вылазка ----------
 
-    static void SetupRaid(Dictionary<string, Material> materials)
+    static void SetupRaid(Dictionary<string, Material> materials, ExtractionSetup.Assets extractionAssets)
     {
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(RaidPath) == null)
         {
@@ -158,11 +135,9 @@ public static class SetupLoop
             director = arena.gameObject.AddComponent<RaidDirector>();
         var so = new SerializedObject(director);
         so.FindProperty("player").objectReferenceValue = player.GetComponent<CharacterHealth>();
-        so.FindProperty("beamMaterial").objectReferenceValue = materials["Beam"];
-        so.FindProperty("ringMaterial").objectReferenceValue = materials["Ring"];
+        ExtractionSetup.ApplyToDirector(so, extractionAssets);
         so.FindProperty("bagMaterial").objectReferenceValue = materials["Bag"];
         so.FindProperty("crateMaterial").objectReferenceValue = materials["Crate"];
-        so.FindProperty("blueprintMaterial").objectReferenceValue = materials["Blueprint"];
         so.FindProperty("oceanMaterial").objectReferenceValue = materials["Ocean"];
         SetCacheFeedback(so);
         so.ApplyModifiedPropertiesWithoutUndo();
@@ -207,6 +182,12 @@ public static class SetupLoop
         director.FindProperty("cacheOpenSound").objectReferenceValue = RequiredAsset<AudioClip>("Assets/Audio/Generated/RaidCacheOpen.wav");
         director.FindProperty("cacheRewardSound").objectReferenceValue = RequiredAsset<AudioClip>("Assets/Audio/Generated/RaidCacheReward.wav");
         director.FindProperty("cacheRareRewardSound").objectReferenceValue = RequiredAsset<AudioClip>("Assets/Audio/Generated/RaidCacheRareReward.wav");
+        var supplies = director.FindProperty("lootSupplyIcons");
+        supplies.arraySize = Items.Count;
+        foreach (var id in Items.All)
+            if (Items.IsGear(id))
+                supplies.GetArrayElementAtIndex((int)id).objectReferenceValue =
+                    RequiredAsset<Sprite>($"Assets/Loop/UI/Icons/Supply_{id}.png");
         var icons = director.FindProperty("lootGearIcons");
         icons.arraySize = Gear.All.Length * Gear.QualityCount;
         foreach (var kind in Gear.All)

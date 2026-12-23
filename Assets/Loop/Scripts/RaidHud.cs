@@ -28,6 +28,7 @@ public sealed class RaidHud
     const float PickupLabelDistance = 30f;
 
     static readonly Color ExtractColor = new(0.45f, 1f, 0.55f);
+    static readonly Color ExtractActiveColor = new(0.42f, 1f, 0.92f);
     static readonly Color PickupColor = new(1f, 0.85f, 0.4f);
     static readonly Color PocketColor = new(0.55f, 0.85f, 1f);
 
@@ -37,8 +38,11 @@ public sealed class RaidHud
     readonly List<Toast> toasts = new();
     readonly List<(string text, float time)> notices = new();
     Rect? inventoryBounds;
+    GUIStyle summaryBody, summaryButton;
+    GUIContent summaryText;
     // Игрок шумел (выстрел или бег): HUD показывает «шум» до этого времени
     float noisyUntil;
+    float extractionFlashStart = float.NegativeInfinity;
 
     public RaidHud(CharacterHealth player, Backpack backpack, int pocketMaterials)
     {
@@ -77,6 +81,8 @@ public sealed class RaidHud
 
     public void ShowNoise() => noisyUntil = Time.time + NoiseShowTime;
 
+    public void NotifyExtractionCompleted() => extractionFlashStart = Time.time;
+
     /// <summary>HUD во время вылазки</summary>
     public void Draw(RaidCache cache, Rect? openInventoryBounds)
     {
@@ -97,15 +103,56 @@ public sealed class RaidHud
     {
         foreach (var zone in ExtractionZone.All)
         {
-            DrawPointMarker(cam, font, zone.transform.position, "ЭВАКУАЦИЯ", ExtractColor);
-
             float held = zone.HeldBy(player);
-            if (held >= 0f)
+            if (held < 0f)
             {
-                var center = LoopGui.Label(font * 2, TextAnchor.MiddleCenter);
-                int left = Mathf.CeilToInt(zone.HoldTime - held);
-                LoopGui.Shadowed(new Rect(0, Screen.height * 0.25f, Screen.width, font * 3), $"Эвакуация через {left}", center, ExtractColor);
+                DrawPointMarker(cam, font, zone.transform.position, "ЭВАКУАЦИЯ", ExtractColor);
+                continue;
             }
+
+            float progress = Mathf.Clamp01(held / zone.HoldTime);
+            int left = Mathf.CeilToInt(zone.HoldTime - held);
+            var tint = Color.Lerp(ExtractColor, ExtractActiveColor, progress);
+            float pulse = left <= 3 ? 0.5f + 0.5f * Mathf.Sin(Time.time * 12f) : 0f;
+            tint = Color.Lerp(tint, Color.white, pulse * 0.28f);
+
+            float panelWidth = Mathf.Min(Screen.width - 24f, font * 22f);
+            float panelHeight = font * 3.75f;
+            var panel = new Rect((Screen.width - panelWidth) * 0.5f, Screen.height * 0.055f, panelWidth, panelHeight);
+            if (inventoryBounds is { } inventory && inventory.Overlaps(panel))
+            {
+                panel.width = Mathf.Min(panelWidth, inventory.xMin - 24f);
+                panel.x = inventory.xMin - 12f - panel.width;
+            }
+
+            LoopGui.Panel(panel, 0.86f);
+            var oldColor = GUI.color;
+            GUI.color = new Color(tint.r, tint.g, tint.b, 0.72f);
+            GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 2f), Texture2D.whiteTexture);
+            GUI.color = oldColor;
+
+            var titleStyle = LoopGui.Label(Mathf.RoundToInt(font * 1.15f), TextAnchor.MiddleCenter);
+            LoopGui.Shadowed(new Rect(panel.x, panel.y + font * 0.25f, panel.width, font * 1.50f),
+                $"ЭВАКУАЦИЯ ЧЕРЕЗ {left} С", titleStyle, tint);
+
+            var subStyle = LoopGui.Label(Mathf.RoundToInt(font * 0.76f), TextAnchor.MiddleCenter);
+            LoopGui.Shadowed(new Rect(panel.x, panel.y + font * 1.72f, panel.width, font * 1.10f),
+                "Оставайтесь внутри периметра", subStyle, new Color(0.84f, 0.96f, 0.92f));
+
+            float barMargin = 12f;
+            float barWidth = Mathf.Max(0f, panel.width - barMargin * 2f);
+            var barBg = new Rect(panel.x + barMargin, panel.yMax - font * 0.55f, barWidth, 4f);
+            GUI.color = new Color(0.16f, 0.28f, 0.26f, 0.9f);
+            GUI.DrawTexture(barBg, Texture2D.whiteTexture);
+            GUI.color = tint;
+            GUI.DrawTexture(new Rect(barBg.x, barBg.y, barBg.width * progress, barBg.height), Texture2D.whiteTexture);
+            if (progress > 0.01f)
+            {
+                GUI.color = new Color(1f, 1f, 1f, 0.9f);
+                GUI.DrawTexture(new Rect(barBg.x + barBg.width * progress - 2f, barBg.y - 1f, 3f, barBg.height + 2f),
+                    Texture2D.whiteTexture);
+            }
+            GUI.color = oldColor;
         }
     }
 
@@ -193,10 +240,10 @@ public sealed class RaidHud
         float line = font * 1.1f;
         // Над строкой здоровья (её рисует SurvivorShooter внизу слева)
         float y = Screen.height - 20 - font * 2.2f;
-        for (int i = Items.Count - 1; i >= 0; i--)
+        for (int i = Items.All.Length - 1; i >= 0; i--)
         {
-            var id = (ItemId)i;
-            if (items[id] <= 0 || id == ItemId.Ammo)
+            var id = Items.All[i];
+            if (items[id] <= 0 || id == backpack.AmmoType)
                 continue;
             string text = id == ItemId.Medkit ? $"{Items.Name(id)} {items[id]}  [H]"
                 : id == ItemId.Grenade ? $"{Items.Name(id)} {items[id]}  [G]"
@@ -263,14 +310,8 @@ public sealed class RaidHud
         }
     }
 
-    /// <summary>Итог вылазки из Profile.LastRaid; true — нажата кнопка «На базу»</summary>
-    public bool DrawSummary()
+    static string DescribeResult(Profile.RaidResult result)
     {
-        int font = LoopGui.FontSize;
-        var result = Profile.LastRaid;
-        float w = Mathf.Min(Screen.width - 40, font * 26);
-        var body = LoopGui.Label(font, TextAnchor.UpperCenter);
-        body.wordWrap = true;
         string text = result.extracted ? "Вынесено: " + result.DescribeExtracted() : "Потеряно: " + result.DescribeLost();
         if (!result.kept.IsEmpty)
             text += "\nЗащищённый карман сохранил: " + result.kept.Describe();
@@ -278,17 +319,39 @@ public sealed class RaidHud
             text += "\nСнаряжение потеряно: " + string.Join(", ", result.lostGear);
         if (result.savedGear.Length > 0)
             text += "\nСнаряжение сохранено: " + string.Join(", ", result.savedGear);
-        if (result.unlocked.Length > 0)
-            text += "\n\nОткрыты рецепты: " + string.Join(", ", result.unlocked);
-        float h = Mathf.Max(font * 13, font * 7 + body.CalcHeight(new GUIContent(text), w - font * 2));
-        var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
-        LoopGui.Panel(rect, 0.85f);
-        var title = LoopGui.Label(font * 2, TextAnchor.UpperCenter);
-        LoopGui.Shadowed(new Rect(rect.x, rect.y + font, w, font * 3), result.extracted ? "Эвакуация удалась" : "Эвакуация не удалась",
-            title, result.extracted ? ExtractColor : new Color(1f, 0.45f, 0.4f));
-        LoopGui.Shadowed(new Rect(rect.x + font, rect.y + font * 4, w - font * 2, h - font * 7), text, body, Color.white);
-        body.wordWrap = false;
+        return text;
+    }
 
-        return GUI.Button(new Rect(rect.x + (w - font * 10) * 0.5f, rect.yMax - font * 2.8f, font * 10, font * 2), "На базу  [Enter]");
+    /// <summary>Итог вылазки из Profile.LastRaid; true — нажата кнопка «На базу»</summary>
+    public bool DrawSummary()
+    {
+        float flashAge = Time.time - extractionFlashStart;
+        if (flashAge >= 0f && flashAge < 0.85f)
+        {
+            float alpha = (1f - flashAge / 0.85f) * 0.34f;
+            var old = GUI.color;
+            GUI.color = new Color(0.32f, 1f, 0.82f, alpha);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        int font = LoopGui.FontSize;
+        var result = Profile.LastRaid;
+        // LoopGui.Label переиспользует один стиль. Заголовок не должен менять размер уже измеренного текста.
+        summaryBody ??= new GUIStyle(GUI.skin.label) { richText = false, wordWrap = true, alignment = TextAnchor.MiddleCenter };
+        summaryButton ??= new GUIStyle(GUI.skin.button);
+        summaryText ??= new GUIContent(DescribeResult(result));
+        summaryBody.fontSize = summaryButton.fontSize = font;
+        float w = Mathf.Min(Screen.width - 40, font * 30);
+        float h = Mathf.Max(font * 11, font * 7 + summaryBody.CalcHeight(summaryText, w - font * 2));
+        var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+        LoopGui.Panel(rect, 0.9f);
+        var title = LoopGui.Label(Mathf.RoundToInt(font * 1.5f), TextAnchor.MiddleCenter);
+        LoopGui.Shadowed(new Rect(rect.x, rect.y + font * 0.5f, w, font * 2.5f), result.extracted ? "Эвакуация удалась" : "Эвакуация не удалась",
+            title, result.extracted ? ExtractColor : new Color(1f, 0.45f, 0.4f));
+        LoopGui.Shadowed(new Rect(rect.x + font, rect.y + font * 3.5f, w - font * 2, h - font * 7), summaryText.text, summaryBody, Color.white);
+
+        return GUI.Button(new Rect(rect.x + (w - font * 10) * 0.5f, rect.yMax - font * 2.8f, font * 10, font * 2),
+            "На базу  [Enter]", summaryButton);
     }
 }

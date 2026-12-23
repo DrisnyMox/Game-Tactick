@@ -35,9 +35,7 @@ public class FootstepBank
 
     static AudioClip PickNonRepeating(AudioClip[] clips, ref int lastPlusOne, ref int prevPlusOne)
     {
-        int count = clips?.Length ?? 0;
-        if (count == 0)
-            return null;
+        int count = clips.Length;
         if (count == 1)
         {
             lastPlusOne = 1;

@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Карточка рецепта в списке окна верстака (WorkbenchScreen): иконка, имя, строка под ним (слот и опыт части или
-/// сколько получится), отметка «можно сделать», «не хватает» или «нужен чертёж». Нажатие выбирает рецепт.
+/// сколько получится), отметка «можно сделать» или «не хватает». Нажатие выбирает рецепт.
 /// Шаблон собирает Tools/Unity/SetupWorkbench.cs, копии делает окно.
 /// </summary>
 public class WorkbenchCardView : MonoBehaviour
@@ -17,12 +17,10 @@ public class WorkbenchCardView : MonoBehaviour
 
     public UnityEngine.UI.Button Button => button;
 
-    public void Show(Sprite pieceIcon, string itemName, string info, string status, Color statusColor, bool dim)
+    public void Show(Sprite pieceIcon, string itemName, string info, string status, Color statusColor)
     {
         icon.sprite = pieceIcon;
-        icon.color = dim ? new Color(1f, 1f, 1f, 0.35f) : Color.white;
         nameLabel.text = itemName;
-        nameLabel.color = dim ? new Color(0.62f, 0.67f, 0.7f) : Color.white;
         infoLabel.text = info;
         statusLabel.text = status;
         statusLabel.color = statusColor;

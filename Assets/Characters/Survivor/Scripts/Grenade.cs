@@ -2,17 +2,20 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Брошенная граната: летит и отскакивает как тело, через fuseTime взрывается.
+/// Брошенная граната: летит с дымным шлейфом, пульсирующим маячком и искрами запала, отскакивает с пылью,
+/// через fuseTime взрывается (вспышка ядра, ударная волна, объёмный огненный шар, дым, рикошетящие искры и тряска камеры).
 /// Взрыв выбивает воксели выше порога разрушения, отбрасывает обломки, а персонажей в blastRadius ранит и отбрасывает
 /// (CharacterHealth.OnBlast): уничтоженный падает рэгдоллом, уцелевший тоже, а потом встаёт.
 /// Взрыв шумит (Noise), рейдеры идут проверить. Свои гранаты союзников не задевают, бросившего — задевают.
-/// Бросает GrenadeThrower, префаб собирает Tools/Unity/SetupGrenade.cs.
+/// Бросает GrenadeThrower, префаб и ассеты собирает Tools/Unity/SetupGrenade.cs.
 /// Снаряд гранатомёта (SunLauncherShell, Tools/Unity/SetupSunLauncher.cs) — тот же компонент со взрывом от удара
 /// (explodeOnImpact): его пускает SurvivorShooter из дула ствола с ShooterWeapon.Projectile.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class Grenade : MonoBehaviour
 {
+    static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
     [Tooltip("Через сколько секунд после броска взрыв (у снаряда со взрывом от удара — если он ни во что не попал)")]
     [SerializeField] float fuseTime = 3f;
     [Tooltip("Снаряд гранатомёта: взрыв от первого удара обо что угодно, без отскока и стука")]
@@ -42,19 +45,39 @@ public class Grenade : MonoBehaviour
     [Tooltip("Торможение вращения после первого удара (angularDamping): шар без него катится почти без потерь")]
     [SerializeField] float groundAngularDamping = 3f;
 
-    [Header("Эффект")]
+    [Header("Эффект полёта и запала")]
     [Tooltip("Модель гранаты: прячется при взрыве")]
     [SerializeField] Renderer body;
-    [Tooltip("Огонь и пыль взрыва: запускаются при взрыве")]
+    [Tooltip("Искры и тонкий дымок горящего запала во время таймера")]
+    [SerializeField] ParticleSystem fuseSparks;
+    [Tooltip("Пульсирующий огонёк запала на гранате")]
+    [SerializeField] Renderer fuseBeacon;
+    [Tooltip("Подсветка огонёчка запала")]
+    [SerializeField] Light fuseLight;
+    [Tooltip("Тонкий аэродинамический шлейф за летящей ручной гранатой")]
+    [SerializeField] TrailRenderer throwTrail;
+    [Tooltip("Всплеск пыли при первом жёстком ударе о поверхность")]
+    [SerializeField] ParticleSystem bounceDust;
+
+    [Header("Эффект взрыва")]
+    [Tooltip("Все системы частиц взрыва (вспышка ядра, волна, огненный шар, пыль, дым, искры)")]
     [SerializeField] ParticleSystem[] explosionParticles;
     [Tooltip("Вспышка: включается при взрыве и гаснет за flashTime")]
     [SerializeField] Light flash;
     [Tooltip("Время в секундах, за которое вспышка гаснет после взрыва")]
-    [SerializeField] float flashTime = 0.35f;
-    [Tooltip("Звук гранаты: взрыв (clip) и стук при ударах (PlayOneShot)")]
+    [SerializeField] float flashTime = 0.38f;
+    [Tooltip("Множитель силы тряски камеры при взрыве")]
+    [Range(0f, 2f)] [SerializeField] float blastShakeScale = 1f;
+    [Tooltip("Глобальные настройки звука боя")]
+    [SerializeField] GameAudioSettings audioSettings;
+    [Tooltip("Источник основного звука взрыва (Play)")]
     [SerializeField] AudioSource explosionAudio;
+    [Tooltip("Варианты звука взрыва (случайный без повтора)")]
+    [SerializeField] AudioClip[] explosionClips;
+    [Tooltip("Отдельный источник для стука при отскоках (не прерывает взрыв)")]
+    [SerializeField] AudioSource impactAudio;
     [Tooltip("Сколько секунд объект живёт после взрыва: пока горят частицы и звучит звук")]
-    [SerializeField] float afterlife = 3f;
+    [SerializeField] float afterlife = 3.5f;
 
     [Header("Звук удара")]
     [Tooltip("Удар о песок, землю, траву")]
@@ -75,6 +98,7 @@ public class Grenade : MonoBehaviour
 
     Rigidbody body3d;
     TrailRenderer flightTrail;
+    MaterialPropertyBlock beaconBlock;
     float nextImpactSound;
     CharacterHealth thrower;
     float blastScale = 1f;
@@ -83,7 +107,10 @@ public class Grenade : MonoBehaviour
     float explodeTime;
     float explodedAt = -1f;
     float flashIntensity;
+    float fuseLightBaseIntensity;
     bool landed;
+    bool launched;
+    static int lastExplosionClip = -1;
 
     public float BlastRadius => blastRadius * blastScale;
 
@@ -97,6 +124,15 @@ public class Grenade : MonoBehaviour
     // Тело обломка и его ближайшая к взрыву точка
     static readonly Dictionary<Rigidbody, Vector3> FragmentBodies = new();
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        System.Array.Clear(Nearby, 0, Nearby.Length);
+        Arenas.Clear();
+        FragmentBodies.Clear();
+        lastExplosionClip = -1;
+    }
+
     void Awake()
     {
         body3d = GetComponent<Rigidbody>();
@@ -104,11 +140,21 @@ public class Grenade : MonoBehaviour
             flightTrail = GetComponentInChildren<TrailRenderer>();
         flashIntensity = flash.intensity;
         flash.enabled = false;
+        if (fuseLight != null)
+        {
+            fuseLightBaseIntensity = fuseLight.intensity;
+            fuseLight.enabled = false;
+        }
+        if (fuseBeacon != null)
+            fuseBeacon.enabled = false;
+        if (throwTrail != null)
+            throwTrail.emitting = false;
     }
 
     /// <summary>Граната вылетает со скоростью velocity. Коллайдеры бросившего она пролетает насквозь</summary>
     public void Launch(CharacterHealth owner, Vector3 velocity, Collider[] ownerColliders)
     {
+        launched = true;
         thrower = owner;
         var bonuses = owner.Bonuses;
         blastScale = ScaleFor(bonuses);
@@ -126,9 +172,22 @@ public class Grenade : MonoBehaviour
             flightTrail.emitting = true;
             flightTrail.AddPosition(flightTrail.transform.position);
         }
-        // Снаряд летит не кувыркаясь, гранату бросок закручивает
         if (!explodeOnImpact)
-            body3d.angularVelocity = Random.insideUnitSphere * 10f;
+        {
+            body3d.angularVelocity = Random.insideUnitSphere * 11f;
+            if (throwTrail != null)
+            {
+                throwTrail.Clear();
+                throwTrail.emitting = true;
+                throwTrail.AddPosition(throwTrail.transform.position);
+            }
+            if (fuseSparks != null)
+                fuseSparks.Play();
+            if (fuseBeacon != null)
+                fuseBeacon.enabled = true;
+            if (fuseLight != null)
+                fuseLight.enabled = true;
+        }
         explodeTime = Time.time + fuseTime;
     }
 
@@ -147,6 +206,13 @@ public class Grenade : MonoBehaviour
         if (landed || collision.rigidbody != null)
             return;
         landed = true;
+        float impactSpeed = collision.relativeVelocity.magnitude;
+        if (bounceDust != null && impactSpeed > 2.2f && collision.contactCount > 0)
+        {
+            var contact = collision.GetContact(0);
+            bounceDust.transform.SetPositionAndRotation(contact.point + contact.normal * 0.03f, Quaternion.LookRotation(contact.normal));
+            bounceDust.Emit(Mathf.Clamp(Mathf.RoundToInt(impactSpeed * 0.9f), 5, 10));
+        }
         body3d.linearVelocity *= firstImpactKeep;
         body3d.angularVelocity *= firstImpactKeep;
         body3d.linearDamping = groundDamping;
@@ -173,22 +239,54 @@ public class Grenade : MonoBehaviour
         }
         var clips = surface == HitSurface.Soft ? softImpactClips : surface == HitSurface.Wood ? woodImpactClips : hardImpactClips;
         float volume = impactVolume * Mathf.InverseLerp(quietImpactSpeed, loudImpactSpeed, speed);
-        explosionAudio.PlayOneShot(clips[Random.Range(0, clips.Length)], volume);
+        var source = impactAudio != null ? impactAudio : explosionAudio;
+        source.PlayOneShot(clips[Random.Range(0, clips.Length)], volume);
     }
 
     void Update()
     {
         if (explodedAt < 0f)
         {
+            if (launched && !explodeOnImpact)
+                UpdateFuseVisuals();
             if (Time.time >= explodeTime)
                 Explode();
             return;
         }
-        float t = (Time.time - explodedAt) / flashTime;
-        flash.intensity = flashIntensity * Mathf.Clamp01(1f - t);
-        flash.enabled = t < 1f;
+        float u = Mathf.Clamp01((Time.time - explodedAt) / Mathf.Max(0.02f, flashTime));
+        float curve = (1f - u) * (1f - u) * (1f - 0.35f * u);
+        flash.intensity = flashIntensity * curve;
+        flash.enabled = u < 1f;
         if (Time.time - explodedAt >= afterlife)
             Destroy(gameObject);
+    }
+
+    void UpdateFuseVisuals()
+    {
+        if (throwTrail != null && throwTrail.emitting && landed && body3d.linearVelocity.sqrMagnitude < 4f)
+            throwTrail.emitting = false;
+
+        if (fuseBeacon == null && fuseLight == null)
+            return;
+
+        float remaining = Mathf.Max(0f, explodeTime - Time.time);
+        float urgency = 1f - Mathf.Clamp01(remaining / Mathf.Max(0.1f, fuseTime));
+        // В последнюю секунду мигание ускоряется, предупреждая игроков о неминуемом взрыве
+        float freq = Mathf.Lerp(2.4f, 11.5f, urgency * urgency);
+        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * freq * Mathf.PI * 2f);
+        float intensity = Mathf.Lerp(0.35f, 1.35f, pulse) * Mathf.Lerp(1f, 1.75f, urgency);
+
+        if (fuseBeacon != null)
+        {
+            beaconBlock ??= new MaterialPropertyBlock();
+            Color core = Color.Lerp(new Color(2.4f, 0.95f, 0.18f, 1f), new Color(4.2f, 0.72f, 0.14f, 1f), urgency) * intensity;
+            beaconBlock.SetColor(BaseColorId, core);
+            fuseBeacon.SetPropertyBlock(beaconBlock);
+            float scale = Mathf.Lerp(0.055f, 0.088f, pulse) * Mathf.Lerp(1f, 1.20f, urgency);
+            fuseBeacon.transform.localScale = Vector3.one * scale;
+        }
+        if (fuseLight != null)
+            fuseLight.intensity = fuseLightBaseIntensity * intensity;
     }
 
     void Explode()
@@ -205,10 +303,36 @@ public class Grenade : MonoBehaviour
             flightTrail.AddPosition(flightTrail.transform.position);
             flightTrail.emitting = false;
         }
+        if (throwTrail != null)
+        {
+            throwTrail.AddPosition(throwTrail.transform.position);
+            throwTrail.emitting = false;
+        }
+        if (fuseSparks != null)
+            fuseSparks.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+        if (fuseBeacon != null)
+            fuseBeacon.enabled = false;
+        if (fuseLight != null)
+            fuseLight.enabled = false;
+
+        // При баффах экипировки на радиус взрыва визуальный масштаб волны и пламени растёт соразмерно
+        float fxScale = Mathf.Lerp(1f, blastScale, 0.7f);
         foreach (var particles in explosionParticles)
+        {
+            if (particles == null)
+                continue;
+            if (!Mathf.Approximately(fxScale, 1f))
+            {
+                var main = particles.main;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                particles.transform.localScale *= fxScale;
+            }
             particles.Play();
+        }
         flash.enabled = true;
-        explosionAudio.Play();
+        flash.intensity = flashIntensity;
+        PlayExplosionSound();
+        BlastCameraShake.Trigger(center, 26f * Mathf.Max(1f, blastScale), blastShakeScale * Mathf.Clamp(blastScale, 0.85f, 1.5f));
 
         ApplyVoxelBlast(center);
 
@@ -218,6 +342,22 @@ public class Grenade : MonoBehaviour
                 character.OnBlast(center, BlastRadius, damage * damageScale, knockSpeed * blastScale * knockScale, knockLift, thrower);
 
         Noise.Make(center, Noise.BlastRadius, thrower);
+    }
+
+    void PlayExplosionSound()
+    {
+        if (explosionClips != null && explosionClips.Length > 0)
+        {
+            int count = explosionClips.Length;
+            int idx = count == 1 ? 0 : Random.Range(0, lastExplosionClip >= 0 ? count - 1 : count);
+            if (count > 1 && lastExplosionClip >= 0 && idx >= lastExplosionClip)
+                idx++;
+            lastExplosionClip = idx;
+            explosionAudio.clip = explosionClips[idx];
+        }
+        if (audioSettings != null)
+            audioSettings.ConfigureGrenadeExplosionSource(explosionAudio, explodeOnImpact ? 0.82f : 1f);
+        explosionAudio.Play();
     }
 
     void ApplyVoxelBlast(Vector3 center)

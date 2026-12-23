@@ -8,7 +8,7 @@ using UnityEngine;
 // Temp/WorkbenchShots/<номер>_<шаг>.png и через кадр делает следующий шаг. Шаги: открыть окно (на склад кладутся
 // материалы, кочевники — на уровень 2), выбрать тунику, сделать её (карточка результата, кочевники — уровень 3), закрыть
 // результат, вынести зелёные и синие штаны кочевника (Crafting.Learn: опыт, затем уровень 7), выбрать и сделать тканевый
-// нагрудник (базовый набор, белое), выбрать патроны, сделать их, выбрать бронежилет (нужен чертёж), закрыть окно. Последний запуск
+// нагрудник (базовый набор, белое), выбрать патроны, сделать их, выбрать гранаты, закрыть окно. Последний запуск
 // возвращает профиль, каким он был до первого шага (ключ Profile.v1 копируется в PlayerPrefs и обратно).
 // Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
 // Запускать с паузой в секунду между шагами: окно и карточка результата проявляются.
@@ -20,7 +20,7 @@ public static class ProbeWorkbench
     const string Backup = "ProbeWorkbench.backup";
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
-    static readonly string[] Steps = { "start", "open", "tunic", "make_tunic", "dismiss", "learn", "basic", "make_basic", "ammo", "make_ammo", "armor", "closed" };
+    static readonly string[] Steps = { "start", "open", "tunic", "make_tunic", "dismiss", "learn", "basic", "make_basic", "ammo", "make_ammo", "grenade", "closed" };
 
     public static string Main()
     {
@@ -34,7 +34,7 @@ public static class ProbeWorkbench
 
         var profile = Profile.Current;
         string state = $"{step} {Steps[step]}: окно {LoopGui.ModalOpen}, базовый набор уровень {Crafting.Level(GearSet.Basic)}, кочевники уровень {Crafting.Level(GearSet.Nomads)} (опыт {Crafting.Xp(GearSet.Nomads)}), " +
-                       $"частей {profile.gear.Count}, патронов на складе {profile.stash[ItemId.Ammo]}, " +
+                       $"частей {profile.gear.Count}, патронов на складе {profile.stash[ItemId.RifleAmmo]}, " +
                        $"дерево {profile.stash[ItemId.Wood]}, металлолом {profile.stash[ItemId.Scrap]}";
         if (profile.gear.Count > 0)
         {
@@ -102,14 +102,14 @@ public static class ProbeWorkbench
                 break;
             case "ammo":
                 Call(screen, "HideResult");
-                Select(screen, e => e.supply != null && e.supply.result == ItemId.Ammo);
+                Select(screen, e => e.supply != null && e.supply.result == ItemId.RifleAmmo);
                 break;
             case "make_ammo":
                 Call(screen, "Make");
                 break;
-            case "armor":
+            case "grenade":
                 Call(screen, "HideResult");
-                Select(screen, e => e.supply != null && e.supply.result == ItemId.Armor);
+                Select(screen, e => e.supply != null && e.supply.result == ItemId.Grenade);
                 break;
             case "closed":
                 Call(screen, "Close");

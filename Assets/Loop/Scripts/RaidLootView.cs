@@ -8,6 +8,7 @@ public sealed partial class RaidLootView : MonoBehaviour
     Backpack backpack;
     int pocketMaterials;
     Sprite[] icons;
+    Sprite[] supplyIcons;
     GearPiece pendingPiece;
     bool pendingCache;
     int pendingCount;
@@ -15,7 +16,7 @@ public sealed partial class RaidLootView : MonoBehaviour
     float revealDuration;
     bool revealPlaying;
     int shownGearCount = -1;
-    readonly int[] shownItems = new int[Items.Count];
+    readonly int[] shownItems = new int[Items.All.Length];
 
     public bool InventoryOpen => inventory.activeSelf;
 
@@ -33,12 +34,15 @@ public sealed partial class RaidLootView : MonoBehaviour
     }
 
     public static RaidLootView Create(Scene scene, Backpack backpack, int pocketMaterials,
-        Sprite[] icons, Texture2D glow)
+        Sprite[] icons, Sprite[] supplyIcons, Texture2D glow)
     {
         if (!glow || icons == null || icons.Length != Gear.All.Length * Gear.QualityCount ||
             Array.Exists(icons, icon => !icon))
             throw new InvalidOperationException("В RaidDirector нужно назначить свечение и все иконки снаряжения.");
 
+        foreach (var id in Items.All)
+            if (Items.IsGear(id) && (supplyIcons == null || supplyIcons.Length <= (int)id || !supplyIcons[(int)id]))
+                throw new InvalidOperationException($"В RaidDirector отсутствует иконка {id}.");
         var root = new GameObject("Raid Loot Canvas", typeof(RectTransform), typeof(Canvas),
             typeof(UnityEngine.UI.CanvasScaler));
         SceneManager.MoveGameObjectToScene(root, scene);
@@ -46,6 +50,7 @@ public sealed partial class RaidLootView : MonoBehaviour
         view.backpack = backpack;
         view.pocketMaterials = pocketMaterials;
         view.icons = icons;
+        view.supplyIcons = supplyIcons;
         Array.Fill(view.shownItems, -1);
         view.Build(glow);
         return view;
@@ -179,9 +184,9 @@ public sealed partial class RaidLootView : MonoBehaviour
 
         bool itemsChanged = false;
         var items = backpack.Contents;
-        for (int i = 0; i < Items.Count; i++)
+        for (int i = 0; i < shownItems.Length; i++)
         {
-            int count = items.counts[i];
+            int count = items[Items.All[i]];
             if (shownItems[i] == count)
                 continue;
             shownItems[i] = count;
@@ -196,10 +201,15 @@ public sealed partial class RaidLootView : MonoBehaviour
             int count = shownItems[i];
             if (count == 0)
                 continue;
-            var item = (ItemId)i;
+            var item = Items.All[i];
             var row = itemRows[shown++];
             row.Rect.gameObject.SetActive(true);
-            row.Title.text = Items.Name(item);
+            bool supply = Items.IsGear(item);
+            row.Icon.enabled = supply;
+            row.Icon.sprite = supply ? supplyIcons[(int)item] : null;
+            row.Title.rectTransform.offsetMin = new Vector2(supply ? 45 : 10, row.Title.rectTransform.offsetMin.y);
+            row.Title.text = Items.ShortName(item);
+            row.Title.color = item == backpack.AmmoType ? Accent : Ink;
             row.Count.text = count.ToString();
             row.Trim.color = Items.Tint(item);
         }

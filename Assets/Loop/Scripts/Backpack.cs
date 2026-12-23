@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Рюкзак персонажа на вылазке: материалы, снаряжение, чертежи.
-/// Материалы весят по Items.Weight, их общий вес не больше capacity; снаряжение и чертежи места не занимают.
+/// Рюкзак персонажа на вылазке: материалы, снаряжение и припасы.
+/// Материалы весят по Items.Weight, их общий вес не больше capacity; снаряжение и припасы места не занимают.
 /// Выбитый пулей воксель (VoxelArenaShootable) даёт материал по своему блоку: каждые Items.VoxelsPerUnit
 /// вокселей — одна штука.
 /// Персонаж уничтожен — рюкзак выпадает: событие Dropped с содержимым (на вылазке RaidDirector кладёт
@@ -46,8 +46,8 @@ public class Backpack : MonoBehaviour, IAmmoReserve
         get
         {
             int weight = 0;
-            for (int i = 0; i < Items.Count; i++)
-                weight += contents.counts[i] * Items.Weight((ItemId)i);
+            foreach (var id in Items.All)
+                weight += contents[id] * Items.Weight(id);
             return weight;
         }
     }
@@ -64,7 +64,8 @@ public class Backpack : MonoBehaviour, IAmmoReserve
         }
     }
 
-    public int Reserve => contents[ItemId.Ammo];
+    public ItemId AmmoType { get; private set; } = ItemId.RifleAmmo;
+    public int Reserve => contents[AmmoType];
     public float MedkitHealAmount => medkitHeal * health.Bonuses.HealingScale;
     public float MedkitCooldown => medkitCooldown;
     public float NextMedkitTime => nextMedkit;
@@ -86,7 +87,7 @@ public class Backpack : MonoBehaviour, IAmmoReserve
         health.Died -= Health_Died;
     }
 
-    public int TakeAmmo(int count) => Remove(ItemId.Ammo, count);
+    public int TakeAmmo(int count) => Remove(AmmoType, count);
 
     /// <summary>Положить до count штук; материалы — сколько влезет. Возвращает, сколько легло</summary>
     public int Add(ItemId id, int count) => AddFitting(id, FittingCount(id, count));
@@ -119,10 +120,18 @@ public class Backpack : MonoBehaviour, IAmmoReserve
         return count;
     }
 
-    /// <summary>Заменить содержимое (снаряжение с базы в начале вылазки, пустой рюкзак нового рейдера)</summary>
-    public void Load(ItemCounts items)
+    /// <summary>Снарядить участника вылазки и выбрать запас для его оружия.</summary>
+    public void Load(ItemCounts items, GearKind weapon)
     {
+        AmmoType = Items.AmmoFor(weapon);
         contents.CopyFrom(items);
+        gearLoot.Clear();
+        Array.Clear(mined, 0, mined.Length);
+    }
+
+    public void Clear()
+    {
+        contents.Clear();
         gearLoot.Clear();
         Array.Clear(mined, 0, mined.Length);
     }

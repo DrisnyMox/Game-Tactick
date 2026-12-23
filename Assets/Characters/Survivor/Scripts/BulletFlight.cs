@@ -222,7 +222,7 @@ public sealed class BulletFlight : MonoBehaviour
         float startBand = physicalBand;
         float endBand = physicalBand;
         var cam = Camera.main;
-        if (cam != null && !cam.orthographic)
+        if (!cam.orthographic)
         {
             float minPixels = pellet ? 13f : 11f;
             float startMinBand = Mathf.Min(physicalBand * 8f, minPixels * PixelWorldSize(cam, tailPoint));

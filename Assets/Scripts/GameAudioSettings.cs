@@ -115,6 +115,34 @@ public class GameAudioSettings : ScriptableObject
     [Min(1f)] [SerializeField] float medkitMinDistance = 3f;
     [Min(5f)] [SerializeField] float medkitMaxDistance = 24f;
 
+    [Header("Граната")]
+    [Tooltip("Громкость выдёргивания чеки и взмаха броска у игрока")]
+    [Range(0f, 1.3f)] [SerializeField] float grenadeActionVolume = 0.78f;
+    [Tooltip("Громкость выдёргивания чеки и взмаха броска у ботов")]
+    [Range(0f, 1.3f)] [SerializeField] float botGrenadeActionVolume = 0.55f;
+    [Range(0f, 1f)] [SerializeField] float playerGrenadeActionSpatialBlend = 0.65f;
+    [Min(1f)] [SerializeField] float grenadeActionMinDistance = 3f;
+    [Min(5f)] [SerializeField] float grenadeActionMaxDistance = 26f;
+    [Tooltip("Громкость взрыва гранаты")]
+    [Range(0f, 1.3f)] [SerializeField] float grenadeExplosionVolume = 1f;
+    [Tooltip("Случайное отклонение высоты тона (±) между взрывами")]
+    [Range(0f, 0.15f)] [SerializeField] float grenadeExplosionPitchVariation = 0.06f;
+    [Min(1f)] [SerializeField] float grenadeExplosionMinDistance = 12f;
+    [Min(20f)] [SerializeField] float grenadeExplosionMaxDistance = 260f;
+
+    [Header("Точка эвакуации")]
+    [Tooltip("Громкость фонового потока маяка в 3D")]
+    [Range(0f, 1.3f)] [SerializeField] float extractionBeaconVolume = 0.45f;
+    [Tooltip("Громкость звуков входа, разгона вихря и отмены у игрока")]
+    [Range(0f, 1.3f)] [SerializeField] float extractionEventVolume = 0.90f;
+    [Tooltip("Громкость финального выброса успешной эвакуации игрока")]
+    [Range(0f, 1.3f)] [SerializeField] float extractionCompleteVolume = 1.00f;
+    [Tooltip("Громкость звуков эвакуации рейдеров рядом в 3D")]
+    [Range(0f, 1.3f)] [SerializeField] float botExtractionVolume = 0.68f;
+    [Min(1f)] [SerializeField] float extractionBeaconMinDistance = 4f;
+    [Min(5f)] [SerializeField] float extractionBeaconMaxDistance = 30f;
+    [Min(8f)] [SerializeField] float extractionEventMaxDistance = 45f;
+
     public float BlockImpactVolume => blockImpactVolume;
     public float BodyImpactVolume => bodyImpactVolume;
     public float BotImpactVolume => botImpactVolume;
@@ -125,6 +153,9 @@ public class GameAudioSettings : ScriptableObject
     public float SprintVolumeScale => sprintVolumeScale;
     public float LandingVolumeScale => landingVolumeScale;
     public float BotFootstepVolume => botFootstepVolume;
+    public float ExtractionBeaconVolume => extractionBeaconVolume;
+    public float ExtractionEventVolume => extractionEventVolume;
+    public float BotExtractionVolume => botExtractionVolume;
 
     internal FootstepBank BankFor(FootstepSurface surface) => surface switch
     {
@@ -283,6 +314,69 @@ public class GameAudioSettings : ScriptableObject
         source.priority = playerCharacter ? 56 : 144;
         source.pitch = 1f + Random.Range(-medkitPitchVariation, medkitPitchVariation);
         float baseVol = playerCharacter ? medkitVolume : botMedkitVolume;
+        source.volume = Mathf.Clamp01(baseVol * stageScale);
+    }
+
+    /// <summary>Настраивает 3D-параметры для чеки и взмаха при броске гранаты.</summary>
+    internal void ConfigureGrenadeActionSource(AudioSource source, bool playerCharacter, float stageScale = 1f)
+    {
+        source.spatialBlend = playerCharacter ? playerGrenadeActionSpatialBlend : 1f;
+        source.spread = playerCharacter ? 20f : 0f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.maxDistance = grenadeActionMaxDistance;
+        source.minDistance = grenadeActionMinDistance;
+        source.priority = playerCharacter ? 60 : 148;
+        source.pitch = 1f + Random.Range(-0.045f, 0.045f);
+        float baseVol = playerCharacter ? grenadeActionVolume : botGrenadeActionVolume;
+        source.volume = Mathf.Clamp01(baseVol * stageScale);
+    }
+
+    /// <summary>Настраивает параметры 3D-звука взрыва гранаты или снаряда гранатомёта.</summary>
+    internal void ConfigureGrenadeExplosionSource(AudioSource source, float powerScale = 1f)
+    {
+        source.spatialBlend = 1f;
+        source.spread = 15f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.maxDistance = grenadeExplosionMaxDistance;
+        source.minDistance = grenadeExplosionMinDistance * Mathf.Lerp(0.75f, 1f, powerScale);
+        source.priority = 32;
+        source.pitch = (1f + Random.Range(-grenadeExplosionPitchVariation, grenadeExplosionPitchVariation))
+                     * Mathf.Lerp(1.12f, 1f, powerScale);
+        source.volume = Mathf.Clamp01(grenadeExplosionVolume * Mathf.Lerp(0.84f, 1f, powerScale));
+    }
+
+    /// <summary>Настраивает 3D-параметры фонового радиомаяка точки эвакуации.</summary>
+    internal void ConfigureExtractionBeaconSource(AudioSource source)
+    {
+        source.loop = true;
+        source.spatialBlend = 1f;
+        source.spread = 24f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.maxDistance = extractionBeaconMaxDistance;
+        source.minDistance = extractionBeaconMinDistance;
+        source.priority = 112;
+        source.pitch = 1f;
+        source.volume = Mathf.Clamp01(extractionBeaconVolume);
+    }
+
+    /// <summary>Настраивает звук событий точки эвакуации (вход, импульс отсчёта, отмена, завершение).</summary>
+    internal void ConfigureExtractionEventSource(AudioSource source, bool isPlayer, float stageScale = 1f, float pitch = 1f, bool climax = false)
+    {
+        // Для игрока сигналы эвакуации звучат с лёгким UI-фокусом (или чисто в 2D на кульминации), чтобы читаться среди боя.
+        source.spatialBlend = isPlayer ? (climax ? 0f : 0.25f) : 1f;
+        source.spread = isPlayer ? 36f : 0f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.maxDistance = extractionEventMaxDistance;
+        source.minDistance = extractionBeaconMinDistance + 2f;
+        source.priority = isPlayer ? (climax ? 24 : 44) : 136;
+        source.pitch = Mathf.Clamp(pitch, 0.7f, 1.5f);
+        float baseVol = isPlayer
+            ? (climax ? extractionCompleteVolume : extractionEventVolume)
+            : botExtractionVolume;
         source.volume = Mathf.Clamp01(baseVol * stageScale);
     }
 }

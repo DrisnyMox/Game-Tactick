@@ -63,7 +63,7 @@
                 },
                 {
                     "name": "Grenade",
-                    "type": "Button",
+                    "type": "PassThrough",
                     "id": "d4a7c2e9-6b1f-4e38-9a52-3c8e1f7b6d44",
                     "expectedControlType": "Button",
                     "processors": "",

@@ -7,14 +7,14 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// Вылазка: сцена Raid. Каждая вылазка — новая карта (случайный сид арены).
 ///
-/// Начало: снаряжение из Profile.Carried ложится в рюкзак игрока (бронежилет — больше здоровья, большой магазин —
-/// больше патронов в магазине), перезарядка берёт патроны из рюкзака. Надетое снаряжение (Profile.TakeRaidLoadout)
+/// Припасы из профиля попадают в рюкзак. Первый магазин и перезарядка расходуют его патроны.
+/// Надетое снаряжение (Profile.TakeRaidLoadout)
 /// видно на игроке, надетый ствол — в руках; эвакуировался — возвращается на базу надетым, уничтожен — потеряно,
 /// кроме базового набора.
 /// После генерации карты: игрок встаёт на базу один, рейдеры — по карте не ближе minRaiderDistance от него.
 /// Остров (IslandLayout): база один — причал высадки, лучи эвакуации — на трёх дальних причалах, ящики — в руинах
 /// и остовах, за краем карты океан, глубже мелководья игрока не пускает. Арена RTS: лучи — база два и две
-/// дальние точки захвата, ящики — у остальных точек. В двух ящиках чертежи.
+/// дальние точки захвата, ящики — у остальных точек.
 ///
 /// Во время вылазки: выпавший рюкзак становится мешком (Pickup) на месте; уничтоженный или эвакуированный
 /// рейдер через raiderRespawnDelay выходит на карту новым, с аптечкой, двумя гранатами и стволом: ScrapRifle
@@ -39,28 +39,24 @@ public partial class RaidDirector : MonoBehaviour
     [Header("Материалы")]
     [SerializeField] Material beamMaterial;
     [SerializeField] Material ringMaterial;
+    [SerializeField] ExtractionVfxConfig extractionVfx;
     [SerializeField] Material bagMaterial;
     [SerializeField] Material crateMaterial;
-    [SerializeField] Material blueprintMaterial;
     [Tooltip("Океан за краем карты острова")]
     [SerializeField] Material oceanMaterial;
     [Header("Правила")]
-    [SerializeField] float armorHealth = 150f;
-    [Tooltip("Большой магазин: во сколько раз больше патронов в магазине любого ствола")]
-    [SerializeField] float bigMagazineScale = 1.5f;
     [Tooltip("Доля рейдеров, которые выходят на карту с карабином кочевника, остальные — с ScrapRifle")]
     [Range(0f, 1f)] [SerializeField] float raiderCarbineShare = 0.3f;
     [SerializeField] float raiderRespawnDelay = 60f;
     [Tooltip("Ближе этого к игроку рейдеры на карту не выходят, м")]
     [SerializeField] float minRaiderDistance = 50f;
-    [SerializeField] int blueprintCrates = 2;
     [Tooltip("Общее число ящиков со снаряжением, включая ценный ящик")]
     [Min(0)] [SerializeField] int gearCrates = 2;
     [Tooltip("Остров: сколько ящиков лежит просто на песке, кроме ящиков в руинах и остовах")]
     [SerializeField] int sandCrates = 6;
     [Tooltip("Ящики на песке не ближе этого друг к другу, к другим ящикам и к высадке, м")]
     [SerializeField] float sandCrateSpacing = 25f;
-    [Tooltip("Защищённый карман: сколько штук самого дорогого материала остаётся, если игрока уничтожат (чертёж — всегда один)")]
+    [Tooltip("Защищённый карман: сколько штук самого дорогого материала остаётся, если игрока уничтожат")]
     [SerializeField] int pocketMaterials = 5;
     [Tooltip("Насколько выше поверхности ставить персонажа, м")]
     [SerializeField] float lift = 0.1f;
@@ -110,7 +106,7 @@ public partial class RaidDirector : MonoBehaviour
     /// <summary>Идёт активная фаза вылазки</summary>
     public bool IsPlaying => state == State.Playing;
     /// <summary>Открыто окно рюкзака и лута</summary>
-    public bool InventoryOpen => lootView != null && lootView.InventoryOpen;
+    public bool InventoryOpen => lootView.InventoryOpen;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -155,7 +151,7 @@ public partial class RaidDirector : MonoBehaviour
         playerThirdPerson = player.GetComponent<StarterAssets.ThirdPersonController>();
         playerController = player.GetComponent<CharacterController>();
         hud = new RaidHud(player, playerBackpack, pocketMaterials);
-        lootView = RaidLootView.Create(gameObject.scene, playerBackpack, pocketMaterials, lootGearIcons, lootCardGlow);
+        lootView = RaidLootView.Create(gameObject.scene, playerBackpack, pocketMaterials, lootGearIcons, lootSupplyIcons, lootCardGlow);
         playerBackpack.Gained += PlayerBackpack_Gained;
         playerBackpack.GearGained += PlayerBackpack_GearGained;
         Noise.Made += Noise_Made;
@@ -166,12 +162,9 @@ public partial class RaidDirector : MonoBehaviour
         raidNumber = Profile.Current.raids;
         Gear.Dress(player.GetComponent<WornGear>(), dressed);
         var bonuses = GearBonuses.FromLoadout(dressed);
-        ApplyLoadoutBonuses(player, playerShooter, playerBackpack, bonuses,
-            carried[ItemId.Armor] > 0 ? armorHealth : player.BaseMaxHealth);
+        ApplyLoadoutBonuses(player, playerShooter, playerBackpack, bonuses);
         sprintNoiseScale = bonuses.SprintNoiseScale;
-        playerBackpack.Load(carried);
-        if (carried[ItemId.BigMagazine] > 0)
-            playerShooter.MagazineScale = bigMagazineScale;
+        playerBackpack.Load(carried, dressed.Find(piece => Gear.IsWeapon(piece.kind)).kind);
         playerShooter.Reserve = playerBackpack;
         player.GetComponent<GrenadeThrower>().Supply = playerBackpack;
         if (playerMedkit != null)
@@ -195,11 +188,11 @@ public partial class RaidDirector : MonoBehaviour
     }
 
     static void ApplyLoadoutBonuses(CharacterHealth character, SurvivorShooter shooter, Backpack backpack,
-        GearBonuses bonuses, float baseHealth)
+        GearBonuses bonuses)
     {
         shooter.Bonuses = bonuses;
         character.KnockTimeScale = bonuses.KnockTimeScale;
-        character.SetMaxHealth(baseHealth * bonuses.MaxHealthScale);
+        character.SetMaxHealth(character.BaseMaxHealth * bonuses.MaxHealthScale);
         backpack.CapacityScale = bonuses.PackCapacityScale;
     }
 
@@ -276,7 +269,7 @@ public partial class RaidDirector : MonoBehaviour
                 exits.Add(point);
         }
         for (int i = 0; i < exits.Count; i++)
-            ExtractionZone.Spawn(exits[i], $"Extraction {i + 1}", beamMaterial, ringMaterial);
+            ExtractionZone.Spawn(exits[i], $"Extraction {i + 1}", beamMaterial, ringMaterial, extractionVfx);
         // Ящик сбоку от рудного бугра, а не на нём
         if (!island)
             foreach (var point in exitCandidates)
@@ -290,22 +283,12 @@ public partial class RaidDirector : MonoBehaviour
 
     void SpawnSupplyCrates(List<Vector3> crates, int gearCratesLeft)
     {
-        // После перемешивания сначала идут чертежи, затем ящики с припасами и цветным снаряжением.
         Shuffle(crates);
         for (int i = 0; i < crates.Count; i++)
         {
-            bool blueprint = i < blueprintCrates;
-            var items = blueprint ? new ItemCounts() : RollCrateSupplies();
-            GearPiece[] gear = null;
-            if (blueprint)
-                items[i % 2 == 0 ? ItemId.ArmorBlueprint : ItemId.BigMagazineBlueprint] = 1;
-            else if (gearCratesLeft > 0)
-            {
-                gear = new[] { RollCrateGear() };
-                gearCratesLeft--;
-            }
-            Pickup.Spawn(crates[i], items, blueprint ? "чертёж" : "ящик",
-                blueprint ? blueprintMaterial : crateMaterial, blueprint ? 0.6f : 0.8f, gear);
+            var gear = i < gearCratesLeft ? new[] { RollCrateGear() } : null;
+            var items = RollCrateSupplies(gear?[0]);
+            Pickup.Spawn(crates[i], items, "ящик", crateMaterial, 0.8f, gear);
         }
     }
 
@@ -405,10 +388,12 @@ public partial class RaidDirector : MonoBehaviour
         kit[ItemId.Medkit] = 1;
         kit[ItemId.Grenade] = RaiderGrenades;
         var backpack = raider.GetComponent<Backpack>();
-        backpack.Load(kit);
         // Карабин выпадает с тем же цветом, который виден у рейдера в руках.
         bool hasCarbine = UnityEngine.Random.value < raiderCarbineShare;
         var weapon = hasCarbine ? GearKind.NomadCarbine : GearKind.ScrapRifle;
+        var ammo = Items.AmmoFor(weapon);
+        kit[ammo] = Items.PackSize(ammo) / 2;
+        backpack.Load(kit, weapon);
         var quality = hasCarbine ? RollLootQuality() : GearQuality.Gray;
         var bonuses = new GearBonuses();
         if (hasCarbine)
@@ -419,7 +404,7 @@ public partial class RaidDirector : MonoBehaviour
         }
         var shooter = raider.GetComponent<SurvivorShooter>();
         shooter.SetWeapon(Gear.Model(weapon), Gear.QualityColor(quality));
-        ApplyLoadoutBonuses(raider, shooter, backpack, bonuses, raider.BaseMaxHealth);
+        ApplyLoadoutBonuses(raider, shooter, backpack, bonuses);
         raider.Revive(position + Vector3.up * lift, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
         raider.GetComponent<ShooterBot>().BeginRaid();
     }
@@ -484,8 +469,8 @@ public partial class RaidDirector : MonoBehaviour
         if (backpack.Owner == player)
         {
             playerKept = ProtectedPocket.Of(items, pocketMaterials);
-            for (int i = 0; i < Items.Count; i++)
-                items[(ItemId)i] -= playerKept[(ItemId)i];
+            foreach (var id in Items.All)
+                items[id] -= playerKept[id];
             playerDrop = items;
             playerDroppedGearCount = gear.Count;
         }
@@ -538,13 +523,14 @@ public partial class RaidDirector : MonoBehaviour
                 return;
             state = State.Extracted;
             endTime = Time.time;
+            hud.NotifyExtractionCompleted();
             TryCloseBackpack();
             lootView.gameObject.SetActive(false);
             // Патроны из магазина тоже уходят с вылазки
-            playerBackpack.Add(ItemId.Ammo, playerShooter.Ammo);
+            playerBackpack.Add(playerBackpack.AmmoType, playerShooter.Ammo);
             playerShooter.SetLoaded(0);
             Profile.Extract(raidNumber, playerBackpack.Contents, raidGear, issuedWeapon, playerBackpack.GearLoot);
-            playerBackpack.Load(new ItemCounts());
+            playerBackpack.Clear();
             LoopGui.SetModal(true, player.gameObject);
             return;
         }
@@ -576,7 +562,7 @@ public partial class RaidDirector : MonoBehaviour
         // Отладка: P кладёт патроны и гранаты в рюкзак. Только в редакторе и в development-сборке
         if (Debug.isDebugBuild && state == State.Playing && !LoopGui.ModalOpen && !SettingsMenu.IsOpen && keyboard?.pKey.wasPressedThisFrame == true)
         {
-            playerBackpack.Add(ItemId.Ammo, DebugAmmo);
+            playerBackpack.Add(playerBackpack.AmmoType, DebugAmmo);
             playerBackpack.Add(ItemId.Grenade, DebugGrenades);
             hud.Notify($"отладка: +{DebugAmmo} патронов, +{DebugGrenades} гранат");
         }
@@ -622,7 +608,7 @@ public partial class RaidDirector : MonoBehaviour
 
     internal bool TryCloseBackpack()
     {
-        if (!lootView || !lootView.InventoryOpen)
+        if (!lootView.InventoryOpen)
             return false;
         lootView.SetInventoryOpen(false);
         return true;

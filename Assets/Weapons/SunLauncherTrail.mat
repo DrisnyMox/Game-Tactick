@@ -39,12 +39,14 @@ Material:
     - _CoreHeadDist: 20
     - _CoreLength: 5
     - _EnableExternalAlpha: 0
+    - _EndBandWidth: 0.07
     - _HeadDist: 20
     - _MuzzleStyle: 3
     - _PathLength: 20
     - _PixelScale: 1
     - _ShotSeed: 0
     - _SmokeOpacity: 0.25
+    - _StartBandWidth: 0.07
     - _TailDist: 0
     - _TracerHead: 0
     - _WakeAlpha: 1

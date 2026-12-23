@@ -67,9 +67,15 @@ public class WorkbenchScreen : MonoBehaviour
     [Tooltip("Припасы по порядку ItemId")]
     [SerializeField] Sprite[] supplyIcons;
 
+    public Sprite SupplyIcon(ItemId id)
+    {
+        if (supplyIcons == null || (int)id >= supplyIcons.Length || !supplyIcons[(int)id])
+            throw new System.InvalidOperationException($"На верстаке отсутствует иконка {id}.");
+        return supplyIcons[(int)id];
+    }
+
     static readonly Color Accent = new Color32(0x3C, 0xCF, 0xC4, 0xFF);
     static readonly Color Risk = new(1f, 0.55f, 0.45f);
-    static readonly Color Locked = new(0.55f, 0.68f, 0.85f);
     static readonly Color Muted = new Color32(0x8F, 0xA0, 0xA8, 0xFF);
     const float FadeTime = 0.18f;
     const float ResultTime = 0.3f;
@@ -213,9 +219,7 @@ public class WorkbenchScreen : MonoBehaviour
         Refresh();
     }
 
-    static bool Unlocked(Entry e) => e.supply == null || Profile.IsUnlocked(e.supply);
-
-    static bool CanMake(Entry e) => Unlocked(e) && Crafting.HasCost(e.gear != null ? e.gear.cost : e.supply.cost);
+    static bool CanMake(Entry e) => Crafting.HasCost(e.gear != null ? e.gear.cost : e.supply.cost);
 
     Sprite Icon(GearKind kind, GearQuality quality) => gearIcons[(int)kind * Gear.QualityCount + (int)quality];
 
@@ -242,7 +246,7 @@ public class WorkbenchScreen : MonoBehaviour
         {
             var recipe = entry.supply;
             Crafting.Craft(recipe);
-            ShowResult(supplyIcons[(int)recipe.result], Items.Name(recipe.result),
+            ShowResult(SupplyIcon(recipe.result), Items.Name(recipe.result),
                 recipe.amount > 1 ? $"×{recipe.amount}" : "ГОТОВО", Color.white,
                 $"На складе теперь: {Profile.Current.stash[recipe.result]}", Items.Tint(recipe.result), "");
         }
@@ -321,24 +325,23 @@ public class WorkbenchScreen : MonoBehaviour
 
         foreach (var entry in entries)
         {
-            bool unlocked = Unlocked(entry);
             bool can = CanMake(entry);
-            string status = !unlocked ? "НУЖЕН ЧЕРТЁЖ" : can ? "МОЖНО" : "НЕ ХВАТАЕТ";
-            var statusColor = !unlocked ? Locked : can ? Accent : Risk;
+            string status = can ? "МОЖНО" : "НЕ ХВАТАЕТ";
+            var statusColor = can ? Accent : Risk;
             if (entry.gear != null)
             {
                 var kind = entry.gear.result;
                 int owned = profile.gear.FindAll(p => p.kind == kind).Count;
                 entry.card.Show(Icon(kind, Crafting.Usual(Crafting.Level(Gear.Set(kind)))), Gear.Name(kind),
                     $"{Gear.SlotName(Gear.Slot(kind))}  ·  " + (owned == 0 ? "у тебя нет" : $"у тебя {owned}"),
-                    status, statusColor, false);
+                    status, statusColor);
             }
             else
             {
                 var recipe = entry.supply;
-                entry.card.Show(supplyIcons[(int)recipe.result], Items.Name(recipe.result),
+                entry.card.Show(SupplyIcon(recipe.result), Items.Name(recipe.result),
                     (recipe.amount > 1 ? $"×{recipe.amount}  ·  " : "") + $"на складе {profile.stash[recipe.result]}",
-                    status, statusColor, !unlocked);
+                    status, statusColor);
             }
             entry.card.SetSelected(entry == selected);
         }
@@ -362,7 +365,6 @@ public class WorkbenchScreen : MonoBehaviour
                 costViews[i].gameObject.SetActive(false);
         }
 
-        bool unlocked = Unlocked(entry);
         bool can = CanMake(entry);
         makeButton.interactable = can;
         qualitySection.SetActive(entry.gear != null);
@@ -374,9 +376,10 @@ public class WorkbenchScreen : MonoBehaviour
             var set = Gear.Set(kind);
             int level = Crafting.Level(set);
             detailIcon.sprite = Icon(kind, Crafting.Usual(level));
-            detailIcon.color = Color.white;
             detailName.text = Gear.Name(kind);
             detailInfo.text = $"{Gear.SlotName(Gear.Slot(kind))}  ·  {Gear.SetName(set)}";
+            if (Gear.IsWeapon(kind))
+                detailInfo.text += "  ·  " + Items.Name(Items.AmmoFor(kind));
             detailAbout.text = Gear.About(kind);
             for (int i = 0; i < qualitySegments.Length; i++)
             {
@@ -393,16 +396,14 @@ public class WorkbenchScreen : MonoBehaviour
         else
         {
             var recipe = entry.supply;
-            detailIcon.sprite = supplyIcons[(int)recipe.result];
-            detailIcon.color = unlocked ? Color.white : new Color(1f, 1f, 1f, 0.35f);
+            detailIcon.sprite = SupplyIcon(recipe.result);
             detailName.text = Items.Name(recipe.result);
             detailInfo.text = "Припасы  ·  ложатся на склад";
             detailAbout.text = recipe.about;
             supplyYield.text = $"{Items.Name(recipe.result)}{(recipe.amount > 1 ? $"  ×{recipe.amount}" : "")}";
-            reasonLabel.text = !unlocked ? $"Нужен {Items.Name(recipe.blueprint.Value).ToLower()} — найди его на вылазке"
-                : can ? "Опыта комплекту припасы не дают" : "Не хватает материалов: их добывают на вылазке";
+            reasonLabel.text = can ? "Опыта комплекту припасы не дают" : "Не хватает материалов: их добывают на вылазке";
         }
-        reasonLabel.color = can ? Muted : unlocked ? Risk : Locked;
+        reasonLabel.color = can ? Muted : Risk;
     }
 
     // Заливка полосы — правый край по доле: у скруглённой плашки заливка Image искажает углы

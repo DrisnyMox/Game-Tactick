@@ -2320,10 +2320,10 @@ MonoBehaviour:
   weaponPrefab: {fileID: 4757919266640439653, guid: 636f9c16e1ede994a92216c7e5e64c5c, type: 3}
   arsenal:
   - {fileID: 4757919266640439653, guid: 636f9c16e1ede994a92216c7e5e64c5c, type: 3}
-  - {fileID: 4757919266640439653, guid: 0d0c1a1ad0f666a4d8ca3665a938065a, type: 3}
-  - {fileID: 4757919266640439653, guid: 4feeb408ce3d0f14a8c7dfb755370a3a, type: 3}
   - {fileID: 4757919266640439653, guid: 2ee2e5d620d940beb708e83d8465c86b, type: 3}
+  - {fileID: 4757919266640439653, guid: 0d0c1a1ad0f666a4d8ca3665a938065a, type: 3}
   - {fileID: 4757919266640439653, guid: 95f76cb103d314b4188266546b1ab748, type: 3}
+  - {fileID: 4757919266640439653, guid: c2810980a360e8f4ab9b1cd8547596e1, type: 3}
   weaponLocalPosition: {x: -0.06751459, y: 0.019626407, z: 0.0343138}
   weaponLocalEuler: {x: 336.56113, y: 286.00766, z: 349.4005}
   hitLayers:
@@ -2543,6 +2543,19 @@ MonoBehaviour:
   throwLift: 4
   cooldown: 1
   forwardOffset: 0.5
+  moveSpeedScale: 0.9
+  playbackSpeed: 1
+  propPrefab: {fileID: 1486553173550215126, guid: eba929f9d4783cf4db51f3e39c08a427, type: 3}
+  sparkMaterial: {fileID: 2100000, guid: 397d6103eb8b30b43b654e258cd9841c, type: 2}
+  aimArcMaterial: {fileID: 2100000, guid: ec0b4f5b115c35b4ea51e8cbc78e2e3a, type: 2}
+  aimRingMaterial: {fileID: 2100000, guid: 89af1d4ebfed6e54395165a3abfb9eac, type: 2}
+  audioSettings: {fileID: 11400000, guid: e4b406619912fb04b9a3944daa1cecd9, type: 2}
+  pinClips:
+  - {fileID: 8300000, guid: b728ec272c6ca784d8cb8502cdf762e1, type: 3}
+  - {fileID: 8300000, guid: f2bf237440c7fa542bab1f50ab358d5b, type: 3}
+  throwClips:
+  - {fileID: 8300000, guid: f32ad86b0f314ad4f947187c88fe0d7b, type: 3}
+  - {fileID: 8300000, guid: 423fdc3dfdf8b6343b975b412d3c1a9d, type: 3}
 --- !u!114 &6942817503182940123
 MonoBehaviour:
   m_ObjectHideFlags: 0

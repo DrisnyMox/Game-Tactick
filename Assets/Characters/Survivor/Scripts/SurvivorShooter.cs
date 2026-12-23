@@ -153,13 +153,12 @@ public class SurvivorShooter : MonoBehaviour
     WornGear wornGear;
     SurvivorAcrobatics acrobatics;
     SurvivorMedkit medkit;
+    GrenadeThrower grenadeThrower;
     Quaternion chestLocalSpace = Quaternion.identity;
     Transform cam;
     Transform eye;
     ShooterWeapon weapon;
     ShooterWeapon[] weapons;
-    // Большой магазин: размер магазина ствола умножается на это
-    float magazineScale = 1f;
     Transform spine, chest, head, leftShoulder, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand;
     Quaternion weaponLocalRotation;
     Collider[] ownColliders;
@@ -175,6 +174,7 @@ public class SurvivorShooter : MonoBehaviour
     bool wasAiming;
     float aimYaw;
     float aimWeight;
+    float cameraAimWeight;
     Vector2 aimMove;
     int ammo;
     double nextShotTime;
@@ -207,18 +207,8 @@ public class SurvivorShooter : MonoBehaviour
     /// и в бою на арене
     /// </summary>
     public IAmmoReserve Reserve { get; set; }
-    /// <summary>Сколько патронов в магазине ствола в руках (с большим магазином — больше)</summary>
-    public int MagazineSize => Mathf.RoundToInt(weapon.MagazineSize * magazineScale);
-    /// <summary>Во сколько раз больше магазин любого ствола (большой магазин). Новый размер — магазин полный</summary>
-    public float MagazineScale
-    {
-        get => magazineScale;
-        set
-        {
-            magazineScale = value;
-            Refill();
-        }
-    }
+    /// <summary>Вместимость магазина ствола в руках с учётом его бонуса.</summary>
+    public int MagazineSize => bonuses.MagazineSize(weapon.MagazineSize);
     /// <summary>Ствол в руках</summary>
     public ShooterWeapon Weapon => weapon;
     public GearBonuses Bonuses
@@ -228,6 +218,8 @@ public class SurvivorShooter : MonoBehaviour
         {
             reloadSoundNeedsPreparation |= bonuses.ReloadScale != value.ReloadScale;
             bonuses = value;
+            // Изменение вместимости само по себе не должно добавлять патроны.
+            ammo = Mathf.Min(ammo, MagazineSize);
             controller.JumpHeight = defaultJumpHeight * bonuses.JumpHeightScale;
         }
     }
@@ -276,6 +268,7 @@ public class SurvivorShooter : MonoBehaviour
         wornGear = GetComponent<WornGear>();
         acrobatics = GetComponent<SurvivorAcrobatics>();
         medkit = GetComponent<SurvivorMedkit>();
+        grenadeThrower = GetComponent<GrenadeThrower>();
         hud = new ShooterHud(this, health);
         ownColliders = GetComponentsInChildren<Collider>(true);
         eye = controller.CinemachineCameraTarget.transform;
@@ -373,7 +366,8 @@ public class SurvivorShooter : MonoBehaviour
         spreadBloom = Mathf.Max(0f, spreadBloom - weapon.SpreadRecovery * Time.deltaTime);
 
         bool medkitActive = medkit != null && medkit.IsUsing;
-        if (medkitActive && Reloading)
+        bool grenadeActive = grenadeThrower != null && grenadeThrower.IsActive;
+        if ((medkitActive || grenadeActive) && Reloading)
             EndReload();
 
         if (Reloading && Time.time >= reloadEndTime)
@@ -385,7 +379,7 @@ public class SurvivorShooter : MonoBehaviour
         if (ReloadInput)
         {
             ReloadInput = false;
-            if (!medkitActive && !Reloading && ammo < MagazineSize && HasReserve)
+            if (!medkitActive && !grenadeActive && !Reloading && ammo < MagazineSize && HasReserve)
                 StartReload();
         }
 
@@ -395,15 +389,19 @@ public class SurvivorShooter : MonoBehaviour
         bool verticalFlipInverted = flipping && (acrobatics.IsBackFlip || acrobatics.IsFrontFlip)
             && acrobatics.IsAirborneFlip && acrobatics.FlipProgress > 0.16f && acrobatics.FlipProgress < 0.80f;
         bool medkitHolstered = medkit != null && medkit.HolsterBlend > 0.20f;
-        bool wantsShot = !medkitActive && !medkitHolstered && (weapon.SemiAutomatic && !botControlled ? Time.time <= firePressUntil : fireHeld);
-        aiming = !medkitActive && !medkitHolstered && (AimInput || fireHeld || wantsShot) && !Reloading;
+        bool grenadeHolstered = grenadeThrower != null && grenadeThrower.HolsterBlend > 0.20f;
+        bool wantsShot = !medkitActive && !medkitHolstered && !grenadeActive && !grenadeHolstered &&
+                         (weapon.SemiAutomatic && !botControlled ? Time.time <= firePressUntil : fireHeld);
+        aiming = !medkitActive && !medkitHolstered && !grenadeActive && !grenadeHolstered &&
+                 (AimInput || fireHeld || wantsShot) && !Reloading;
         float aimTarget = aiming && !verticalFlipInverted ? 1f : 0f;
         float aimSpeed = verticalFlipInverted ? aimBlendSpeed * 2.5f : (fireHeld || wantsShot ? aimBlendSpeed * 2f : aimBlendSpeed);
         if (aiming && !verticalFlipInverted)
             aimSpeed *= Bonuses.AimSpeedScale;
         aimWeight = Mathf.MoveTowards(aimWeight, aimTarget, aimSpeed * Time.deltaTime);
 
-        float moveScale = Bonuses.MoveSpeedScale * (medkit != null ? medkit.MoveSpeedScale : 1f);
+        float moveScale = Bonuses.MoveSpeedScale * (medkit != null ? medkit.MoveSpeedScale : 1f) *
+                          (grenadeThrower != null ? grenadeThrower.MoveSpeedScale : 1f);
         controller.MoveSpeed = (aiming ? weapon.AimMoveSpeed : defaultMoveSpeed * weapon.MoveSpeedScale) * moveScale;
         controller.SprintSpeed = defaultSprintSpeed * weapon.MoveSpeedScale * moveScale;
 
@@ -422,8 +420,9 @@ public class SurvivorShooter : MonoBehaviour
         }
         wasAiming = aiming;
 
-        aimMove = Vector2.MoveTowards(aimMove, aiming ? MoveInFacing() : Vector2.zero, 6f * Time.deltaTime);
-        animator.SetBool(AimingId, aiming && !verticalFlipInverted);
+        bool strafePose = aiming || grenadeActive;
+        aimMove = Vector2.MoveTowards(aimMove, strafePose ? MoveInFacing() : Vector2.zero, 6f * Time.deltaTime);
+        animator.SetBool(AimingId, strafePose && !verticalFlipInverted);
         animator.SetFloat(AimXId, aimMove.x);
         animator.SetFloat(AimYId, aimMove.y);
 
@@ -448,15 +447,18 @@ public class SurvivorShooter : MonoBehaviour
         animator.SetLayerWeight(rifleTorsoLayer, Reloading ? 1f : Mathf.Lerp(1f, Mathf.Lerp(0f, 0.35f, aimWeight), flipTorsoBlend));
         if (!botControlled)
         {
-            float targetDistance = Mathf.Lerp(defaultCameraDistance, aimCameraDistance, aimWeight);
+            float camGoal = (aiming || (!medkitActive && grenadeActive && AimInput)) && !verticalFlipInverted ? 1f : 0f;
+            cameraAimWeight = Mathf.MoveTowards(cameraAimWeight, camGoal, aimSpeed * Time.deltaTime);
+            float cameraAim = Mathf.Max(cameraAimWeight, grenadeThrower != null ? grenadeThrower.AimCameraBlend : 0f);
+            float targetDistance = Mathf.Lerp(defaultCameraDistance, aimCameraDistance, cameraAim);
             if (flipCameraBlend > 0f)
             {
                 float flipDistance = Mathf.Max(targetDistance, Mathf.Lerp(aimCameraDistance, defaultCameraDistance, 0.78f));
                 targetDistance = Mathf.Lerp(targetDistance, flipDistance, flipCameraBlend);
             }
             followCamera.CameraDistance = targetDistance;
-            followCamera.ShoulderOffset = Vector3.Lerp(defaultShoulderOffset, aimShoulderOffset, aimWeight);
-            followCamera.CameraSide = Mathf.Lerp(defaultCameraSide, aimCameraSide, aimWeight);
+            followCamera.ShoulderOffset = Vector3.Lerp(defaultShoulderOffset, aimShoulderOffset, cameraAim);
+            followCamera.CameraSide = Mathf.Lerp(defaultCameraSide, aimCameraSide, cameraAim);
         }
     }
 
@@ -598,7 +600,7 @@ public class SurvivorShooter : MonoBehaviour
         ResetWeaponMotion();
     }
 
-    bool ShouldBlockSprint() => aiming || ((AimInput || FireInput) && !Reloading);
+    bool ShouldBlockSprint() => aiming || ((AimInput || FireInput) && !Reloading) || (grenadeThrower != null && grenadeThrower.IsHolding);
 
     void ResetWeaponMotion()
     {
@@ -669,16 +671,20 @@ public class SurvivorShooter : MonoBehaviour
 
         float medkitArmBlend = medkit != null ? medkit.ArmBlend : 0f;
         float medkitHolsterBlend = medkit != null ? medkit.HolsterBlend : 0f;
-        var rightMedkitRot = rightHand.rotation;
-        var leftMedkitRot = leftHand.rotation;
+        float grenadeArmBlend = grenadeThrower != null ? grenadeThrower.ArmBlend : 0f;
+        float grenadeHolsterBlend = grenadeThrower != null ? grenadeThrower.HolsterBlend : 0f;
+        float actionArmBlend = Mathf.Max(medkitArmBlend, grenadeArmBlend);
+        float actionHolsterBlend = Mathf.Max(medkitHolsterBlend, grenadeHolsterBlend);
+        var rightClipRot = rightHand.rotation;
+        var leftClipRot = leftHand.rotation;
 
         bool heavyRun = !flipping && weapon.HipCarry && controller.IsSprinting && input.move.sqrMagnitude > 0.01f;
         heavyRunWeight = Mathf.MoveTowards(heavyRunWeight, heavyRun ? 1f : 0f, 6f * Time.deltaTime);
-        groundLoad = Mathf.MoveTowards(groundLoad, !flipping && weapon.HipCarry && controller.Grounded && medkitHolsterBlend < 0.5f ? 1f : 0f, 9f * Time.deltaTime);
+        groundLoad = Mathf.MoveTowards(groundLoad, !flipping && weapon.HipCarry && controller.Grounded && actionHolsterBlend < 0.5f ? 1f : 0f, 9f * Time.deltaTime);
         if (groundLoad > 0f)
             ApplyLoadedStep();
 
-        float hipCounterWeight = weapon.HipCarry ? (1f - flipTorsoBlend) * (1f - medkitArmBlend) : 0f;
+        float hipCounterWeight = weapon.HipCarry ? (1f - flipTorsoBlend) * (1f - actionArmBlend) : 0f;
         if (hipCounterWeight > 0.001f)
         {
             // Корпус служит противовесом стволу (во время сальто плавно отпускается, не сковывая присед и прогиб).
@@ -755,21 +761,21 @@ public class SurvivorShooter : MonoBehaviour
             weapon.transform.position -= weapon.Muzzle.forward * (weapon.BarrelKickTravel * kick);
         }
         weapon.transform.GetPositionAndRotation(out var handWeaponPos, out var handWeaponRot);
-        if (medkitHolsterBlend > 0.001f)
-            SlingWeaponOnBack(handWeaponPos, handWeaponRot, medkitHolsterBlend);
+        if (actionHolsterBlend > 0.001f)
+            SlingWeaponOnBack(handWeaponPos, handWeaponRot, actionHolsterBlend);
 
         weapon.transform.GetPositionAndRotation(out var weaponPosition, out var weaponRotation);
-        float ikBlend = 1f - medkitArmBlend;
+        float ikBlend = 1f - actionArmBlend;
         if (ikBlend > 0.001f)
         {
             TwoBoneIK.Solve(rightUpperArm, rightLowerArm, rightHand, weapon.RightHandGrip.position, ikBlend);
             var rightGripRotation = weapon.RightHandGrip.rotation;
             SwivelElbow(rightUpperArm, rightHand, (weapon.BareShoulderElbowAngle * bareAim + armKick.Offset.x) * ikBlend);
-            rightHand.rotation = Quaternion.Slerp(rightMedkitRot, rightGripRotation, ikBlend);
+            rightHand.rotation = Quaternion.Slerp(rightClipRot, rightGripRotation, ikBlend);
         }
         weapon.transform.SetPositionAndRotation(weaponPosition, weaponRotation);
 
-        // Во время перезарядки или применения аптечки левая рука работает по анимации клипа
+        // Во время перезарядки, аптечки или броска гранаты левая рука работает по анимации клипа
         float gripWeight = (Reloading ? 0f : 1f) * ikBlend;
         if (gripWeight > 0.001f)
         {
@@ -781,7 +787,7 @@ public class SurvivorShooter : MonoBehaviour
             SwivelElbow(leftUpperArm, leftHand, armKick.Offset.y * gripWeight);
             // Поворот кисти из анимации подходит под цевьё Invector, а не под эту винтовку.
             // Точка leftHandIK хранит и поворот кисти: ладонь снизу, пальцы обхватывают цевьё
-            leftHand.rotation = Quaternion.Slerp(leftMedkitRot, weapon.LeftHandGrip.rotation, gripWeight);
+            leftHand.rotation = Quaternion.Slerp(leftClipRot, weapon.LeftHandGrip.rotation, gripWeight);
         }
         weapon.PlayPendingShotVisuals();
     }
@@ -803,8 +809,10 @@ public class SurvivorShooter : MonoBehaviour
         Vector3 backAnchor = chest.position - torsoFwd * 0.165f + torsoUp * 0.05f + torsoRight * 0.01f;
         Vector3 slingPos = backAnchor - slingRot * localMidOffset;
 
+        // Обводим оружие сбоку вокруг правого плеча по дуге, чтобы ствол не прорезал грудь и шею на полпути
+        Vector3 sideSwing = (torsoRight * 0.28f - torsoFwd * 0.04f) * Mathf.Sin(blend * Mathf.PI);
         weapon.transform.SetPositionAndRotation(
-            Vector3.Lerp(handPos, slingPos, blend),
+            Vector3.Lerp(handPos, slingPos, blend) + sideSwing,
             Quaternion.Slerp(handRot, slingRot, blend));
     }
 
@@ -846,14 +854,22 @@ public class SurvivorShooter : MonoBehaviour
         leftShoulder.rotation = Quaternion.RotateTowards(Quaternion.identity, rotation, turn) * leftShoulder.rotation;
     }
 
+    /// <summary>Параметры оружия из арсенала без переключения ствола или перезарядки.</summary>
+    public ShooterWeapon WeaponFor(string model)
+    {
+        foreach (var candidate in weapons)
+            if (candidate.name == model)
+                return candidate;
+        throw new System.ArgumentException($"{name}: нет ствола {model} в arsenal (Tools/Unity/SetupNomadCarbine.cs)");
+    }
+
     /// <summary>
     /// Взять в руки ствол с этим именем префаба из arsenal (имя ствола в снаряжении — Gear.Model) в цвете качества.
     /// Магазин нового ствола полный, перезарядка прервана
     /// </summary>
     public void SetWeapon(string model, Color qualityColor)
     {
-        var next = System.Array.Find(weapons, w => w.name == model)
-                   ?? throw new System.ArgumentException($"{name}: нет ствола {model} в arsenal (Tools/Unity/SetupNomadCarbine.cs)");
+        var next = WeaponFor(model);
         if (weapon != null && weapon != next)
             weapon.gameObject.SetActive(false);
         if (weapon != next)

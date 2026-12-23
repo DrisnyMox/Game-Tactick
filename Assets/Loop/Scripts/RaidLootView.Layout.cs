@@ -8,7 +8,9 @@ public sealed partial class RaidLootView
     static readonly Color Ink = new Color32(237, 248, 242, 255);
     static readonly Color Muted = new Color32(181, 206, 204, 255);
     static readonly Color Accent = new Color32(126, 224, 202, 255);
-    const float GearRowHeight = 85f;
+    // Пять бонусов оранжевого оружия занимают три строки. В списке видны четыре карточки.
+    const float GearRowHeight = 95f;
+    const float GearViewportHeight = 4 * GearRowHeight;
 
     sealed class GearRow
     {
@@ -21,7 +23,7 @@ public sealed partial class RaidLootView
     sealed class ItemRow
     {
         public RectTransform Rect;
-        public UnityEngine.UI.Image Trim;
+        public UnityEngine.UI.Image Trim, Icon;
         public UnityEngine.UI.Text Title, Count;
     }
 
@@ -74,7 +76,7 @@ public sealed partial class RaidLootView
 
     void BuildInventory(RectTransform root)
     {
-        var page = Block("Backpack", root, new Rect(0, 0, 548, 726), Panel).rectTransform;
+        var page = Block("Backpack", root, new Rect(0, 0, 548, 802), Panel).rectTransform;
         page.anchorMin = page.anchorMax = page.pivot = Vector2.one;
         page.anchoredPosition = new Vector2(-20f, -24f);
         inventory = page.gameObject;
@@ -88,49 +90,50 @@ public sealed partial class RaidLootView
         scrollHint = Label("Scroll shortcut", page, new Rect(296, 80, 234, 31), "Колесо / ↑↓", 17, Muted, TextAnchor.MiddleRight).gameObject;
         BuildGearScroll(page);
         noGear = Label("Empty gear", page, new Rect(18, 116, 512, 45), "Пока ничего не найдено", 20, Muted).gameObject;
-        Block("Supplies line", page, new Rect(18, 468, 512, 1), Line);
-
-        Label("Items heading", page, new Rect(18, 478, 512, 33), "Припасы и материалы", 24, Ink, bold: true);
-        noItems = Label("Empty items", page, new Rect(18, 515, 512, 32), "Пусто", 19, Muted).gameObject;
-        itemRows = new ItemRow[Items.Count];
+        const float divider = 116f + GearViewportHeight + 12f;
+        const float itemsTop = divider + 41f;
+        const float pocketTop = 754f;
+        Block("Supplies line", page, new Rect(18, divider, 512, 1), Line);
+        Label("Items heading", page, new Rect(18, divider + 4, 512, 33), "Припасы и материалы", 24, Ink, bold: true);
+        noItems = Label("Empty items", page, new Rect(18, itemsTop, 512, 32), "Пусто", 19, Muted).gameObject;
+        itemRows = new ItemRow[Items.All.Length];
+        float stride = (pocketTop - itemsTop - 5f) / ((itemRows.Length + 1) / 2);
+        float rowHeight = stride - 4f;
         for (int i = 0; i < itemRows.Length; i++)
         {
             float x = 18 + i % 2 * 260;
-            float y = 515 + i / 2 * 26;
-            var row = Block($"Supplies {i + 1}", page, new Rect(x, y, 252, 23), Surface).rectTransform;
-            var title = Label("Item", row, new Rect(8, 0, 195, 23), "", 17, Ink);
-            title.resizeTextForBestFit = true;
-            title.resizeTextMinSize = 14;
-            title.resizeTextMaxSize = 17;
+            float y = itemsTop + i / 2 * stride;
+            var row = Block($"Supplies {i + 1}", page, new Rect(x, y, 252, rowHeight), Surface).rectTransform;
             itemRows[i] = new ItemRow
             {
                 Rect = row,
-                Trim = Block("Item color", row, new Rect(0, 0, 3, 23), Accent),
-                Title = title,
-                Count = Label("Count", row, new Rect(202, 0, 43, 23), "", 17, Ink, TextAnchor.MiddleRight, bold: true),
+                Trim = Block("Item color", row, new Rect(0, 0, 3, rowHeight), Accent),
+                Icon = Block("Supply icon", row, new Rect(7, 1, 34, 34), Color.white),
+                Title = Label("Item", row, new Rect(10, 0, 178, rowHeight), "", 19, Ink, minSize: 14),
+                Count = Label("Count", row, new Rect(190, 0, 53, rowHeight), "", 20, Ink,
+                    TextAnchor.MiddleRight, bold: true, minSize: 14),
             };
         }
-        Block("Pocket line", page, new Rect(18, 678, 512, 1), Line);
-        Label("Pocket heading", page, new Rect(18, 686, 216, 29), "Защищённый карман", 19, Ink, bold: true);
-        pocketLabel = Label("Pocket contents", page, new Rect(234, 686, 296, 29), "", 19, Accent, TextAnchor.MiddleRight);
+        Block("Pocket line", page, new Rect(18, pocketTop, 512, 1), Line);
+        Label("Pocket heading", page, new Rect(18, pocketTop + 8, 216, 29), "Защищённый карман", 19, Ink, bold: true);
+        pocketLabel = Label("Pocket contents", page, new Rect(234, pocketTop + 8, 296, 29), "", 19, Accent, TextAnchor.MiddleRight);
     }
 
     void BuildGearScroll(RectTransform page)
     {
-        const float viewportHeight = 340f;
         const float rowWidth = 500f;
-        var scrollRoot = Place("Gear scroll", page, new Rect(18, 116, 512, viewportHeight));
+        var scrollRoot = Place("Gear scroll", page, new Rect(18, 116, 512, GearViewportHeight));
         gearScroll = scrollRoot.gameObject.AddComponent<UnityEngine.UI.ScrollRect>();
         gearScroll.horizontal = false;
         gearScroll.movementType = UnityEngine.UI.ScrollRect.MovementType.Clamped;
 
-        var viewport = Block("Viewport", scrollRoot, new Rect(0, 0, rowWidth, viewportHeight), Color.white);
+        var viewport = Block("Viewport", scrollRoot, new Rect(0, 0, rowWidth, GearViewportHeight), Color.white);
         var mask = viewport.gameObject.AddComponent<UnityEngine.UI.Mask>();
         mask.showMaskGraphic = false;
         gearScroll.viewport = viewport.rectTransform;
         gearScroll.content = Place("Content", gearScroll.viewport, new Rect(0, 0, rowWidth, 0));
 
-        var track = Block("Track", scrollRoot, new Rect(505, 0, 7, viewportHeight), Surface);
+        var track = Block("Track", scrollRoot, new Rect(505, 0, 7, GearViewportHeight), Surface);
         var handleArea = Place("Handle area", track.rectTransform, default);
         handleArea.anchorMin = Vector2.zero;
         handleArea.anchorMax = Vector2.one;
@@ -143,26 +146,26 @@ public sealed partial class RaidLootView
         gearScroll.verticalScrollbar = bar;
 
         // ScrollRect ведёт высоту всего списка. GameObject создаются только для видимых карточек.
-        gearRows = new GearRow[Mathf.CeilToInt(viewportHeight / GearRowHeight) + 1];
+        gearRows = new GearRow[Mathf.CeilToInt(GearViewportHeight / GearRowHeight) + 1];
         for (int i = 0; i < gearRows.Length; i++)
         {
             var row = Block($"Gear row {i + 1}", gearScroll.content, new Rect(0, 0, rowWidth, GearRowHeight - 5), Surface).rectTransform;
-            var icon = Block("Gear icon", row, new Rect(8, 7, 65, 65), Color.white);
+            var icon = Block("Gear icon", row, new Rect(8, 12, 65, 65), Color.white);
             icon.preserveAspect = true;
             gearRows[i] = new GearRow
             {
                 Rect = row,
                 Icon = icon,
                 Trim = Block("Quality edge", row, new Rect(0, 0, 4, GearRowHeight - 5), Accent),
-                Title = Label("Name", row, new Rect(77, 4, 308, 28), "", 21, Ink, bold: true),
-                Quality = Label("Quality", row, new Rect(387, 4, 105, 28), "", 16, Muted, TextAnchor.MiddleRight),
-                Detail = Label("Buffs", row, new Rect(77, 32, 415, 43), "", 14, Muted, TextAnchor.UpperLeft),
+                Title = Label("Name", row, new Rect(77, 2, 308, 25), "", 20, Ink, bold: true, minSize: 16),
+                Quality = Label("Quality", row, new Rect(387, 2, 105, 25), "", 16, Muted, TextAnchor.MiddleRight),
+                Detail = Label("Buffs", row, new Rect(77, 27, 415, 61), "", 16, Muted, TextAnchor.UpperLeft, minSize: 13),
             };
         }
     }
 
     UnityEngine.UI.Text Label(string name, RectTransform parent, Rect bounds, string text, int size, Color color,
-        TextAnchor anchor = TextAnchor.MiddleLeft, bool bold = false)
+        TextAnchor anchor = TextAnchor.MiddleLeft, bool bold = false, int minSize = 0)
     {
         var label = Place(name, parent, bounds).gameObject.AddComponent<UnityEngine.UI.Text>();
         label.font = font;
@@ -174,6 +177,12 @@ public sealed partial class RaidLootView
         label.raycastTarget = false;
         label.supportRichText = false;
         label.horizontalOverflow = HorizontalWrapMode.Wrap;
+        if (minSize > 0)
+        {
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = minSize;
+            label.resizeTextMaxSize = size;
+        }
         return label;
     }
 

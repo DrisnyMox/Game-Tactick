@@ -304,18 +304,15 @@ public class ShooterWeapon : MonoBehaviour
             });
         }
 
-        if (sideTemplate != null && muzzleFlashSet != null)
+        int capacity = 3;
+        foreach (var variant in muzzleFlashSet.variants)
+            capacity = Mathf.Max(capacity, variant.directions?.Length ?? 0);
+        for (int side = 3; side < capacity; side++)
         {
-            int capacity = 3;
-            foreach (var variant in muzzleFlashSet.variants)
-                capacity = Mathf.Max(capacity, variant.directions?.Length ?? 0);
-            for (int side = 3; side < capacity; side++)
-            {
-                var extra = Instantiate(sideTemplate, sideTemplate.transform.parent, false);
-                var flame = extra.GetComponent<ParticleSystemRenderer>();
-                emitters.Add(new FlashEmitter { particles = extra, flame = flame, side = side,
-                    originalRotation = extra.transform.localRotation, originalMode = flame.renderMode });
-            }
+            var extra = Instantiate(sideTemplate, sideTemplate.transform.parent, false);
+            var flame = extra.GetComponent<ParticleSystemRenderer>();
+            emitters.Add(new FlashEmitter { particles = extra, flame = flame, side = side,
+                originalRotation = extra.transform.localRotation, originalMode = flame.renderMode });
         }
         flashEmitters = emitters.ToArray();
     }
@@ -468,7 +465,7 @@ public class ShooterWeapon : MonoBehaviour
 
     void PlayMuzzleFlash()
     {
-        int count = muzzleFlashSet != null ? muzzleFlashSet.variants.Length : 0;
+        int count = muzzleFlashSet.variants.Length;
         MuzzleFlashSet.FlashVariant variant = default;
         if (count > 0)
         {
@@ -588,11 +585,6 @@ public class ShooterWeapon : MonoBehaviour
             PlayFlash(flashStrength);
         if (shellParticles != null)
             shellParticles.Emit(1);
-        if (fireClip == null && fireVariants.Length == 0)
-        {
-            PlayTail();
-            return;
-        }
         int clipCount = fireVariants.Length + 1;
         bool skipLast = avoidRepeatFireClip && clipCount > 1 && lastFireClipIndex >= 0;
         int pick = Random.Range(0, skipLast ? clipCount - 1 : clipCount);

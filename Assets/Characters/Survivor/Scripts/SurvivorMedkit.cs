@@ -311,7 +311,7 @@ public class SurvivorMedkit : MonoBehaviour
         if (!shooter.BotControlled)
         {
             bool combatPressed = shooter.FireInput || shooter.AimInput || shooter.ReloadInput ||
-                                 (grenadeThrower != null && grenadeThrower.ThrowInput);
+                                 (grenadeThrower != null && (grenadeThrower.ThrowInput || grenadeThrower.IsActive));
             if (combatPressed && (elapsed > 0.05f || doseApplied))
                 return true;
         }

@@ -357,8 +357,20 @@ public static class SetupEquipment
             foreach (var r in renderers)
                 r.SetPropertyBlock(block);
             camera.Render();
-            Graphics.Blit(big, small);
-            sprites[(int)kind * Gear.QualityCount + q] = SaveIcon($"{Gear.Model(kind)}_{quality}", small);
+            // На вкладке выдачи ствол показан крупно. Сохраняем его в полном разрешении
+            // камеры, для остальных иконок достаточно обычного уменьшенного снимка.
+            var target = quality == GearQuality.Gray && Profile.IsFreeRaidWeapon(kind)
+                ? RenderTexture.GetTemporary(big.width, big.height, 0, big.format) : small;
+            try
+            {
+                Graphics.Blit(big, target);
+                sprites[(int)kind * Gear.QualityCount + q] = SaveIcon($"{Gear.Model(kind)}_{quality}", target);
+            }
+            finally
+            {
+                if (target != small)
+                    RenderTexture.ReleaseTemporary(target);
+            }
         }
         Object.DestroyImmediate(weapon);
         log.AppendLine($"иконки {Gear.Model(kind)}: {extent:0.000} м, цветов {Gear.QualityCount}");
@@ -378,8 +390,8 @@ public static class SetupEquipment
     {
         var previous = RenderTexture.active;
         RenderTexture.active = source;
-        var tex = new Texture2D(IconSize, IconSize, TextureFormat.RGBA32, false);
-        tex.ReadPixels(new Rect(0, 0, IconSize, IconSize), 0, 0);
+        var tex = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+        tex.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
         RenderTexture.active = previous;
         // Край сглажен по чёрному фону: цвет делится на прозрачность, иначе вокруг части тёмная кайма
         var pixels = tex.GetPixels();
@@ -401,7 +413,7 @@ public static class SetupEquipment
         // Иконка на экране в 2–3 раза меньше файла: без мип-уровней мелкие детали рябят
         importer.mipmapEnabled = true;
         importer.wrapMode = TextureWrapMode.Clamp;
-        importer.maxTextureSize = IconSize;
+        importer.maxTextureSize = source.width;
         importer.SaveAndReimport();
         return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
@@ -665,6 +677,18 @@ public static class SetupEquipment
         so.FindProperty("fullBodyButton").objectReferenceValue = fullBody;
         so.FindProperty("riskSummary").objectReferenceValue = riskSummary;
         so.FindProperty("emptySlotAtlas").objectReferenceValue = emptySlotAtlas;
+        var supplies = so.FindProperty("supplyIcons");
+        supplies.arraySize = Items.Count;
+        foreach (var id in Items.All)
+        {
+            if (!Items.IsGear(id))
+                continue;
+            var path = IconFolder + "Supply_" + id + ".png";
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (!sprite)
+                throw new FileNotFoundException("Не найдена иконка припасов", path);
+            supplies.GetArrayElementAtIndex((int)id).objectReferenceValue = sprite;
+        }
         var iconList = so.FindProperty("icons");
         iconList.arraySize = icons.Length;
         for (int i = 0; i < icons.Length; i++)

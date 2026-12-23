@@ -63,7 +63,7 @@ public static class Gear
         new() { name = "Перчатки «Атлантиса»", slot = GearSlot.Hands, set = GearSet.Atlantis,
             about = "Тёмно-зелёная ткань, серебряный наруч до локтя со светящейся полосой, шестигранник со светом на тыльной стороне, серебряные пластины на пальцах." },
         new() { name = "Винтовка из металлолома", slot = GearSlot.Weapon, basic = true, set = GearSet.Basic,
-            about = "Островная самоделка из труб и листового железа. Бьёт ровно на любой дальности, магазин на 30 патронов." },
+            about = "Островная самоделка из труб и листового железа. Бьёт ровно на любой дальности, базовый магазин на 30 патронов." },
         new() { name = "Карабин кочевника", slot = GearSlot.Weapon, set = GearSet.Nomads,
             about = "Ствол старого мира в малиновых накладках с гравировкой волн. Быстрый темп и лёгкий ход, " +
                     "но дальше 20 метров пуля слабеет." },
@@ -73,7 +73,7 @@ public static class Gear
         new() { name = "Коралловое осадное орудие", slot = GearSlot.Weapon, set = GearSet.Atlantis,
             about = "Находка с Кораллового Кладбища. Короб на 45 выстрелов, тяжёлая отдача. Стрелок удерживает орудие за верхнюю ручку у бедра." },
         new() { name = "Дробовик Пиратов Залива", slot = GearSlot.Weapon, set = GearSet.BayPirates,
-            about = "Дробовик Пиратов Залива с барабаном на восемь выстрелов. " +
+            about = "Дробовик Пиратов Залива с базовым барабаном на восемь выстрелов. " +
                     "При удержании спуска стреляет очередью. Шесть дробин в залпе, урон быстро падает с расстоянием." },
     };
 
@@ -159,6 +159,10 @@ public static class Gear
         worn.Show(colors);
         // Смена одежды не должна перезаправлять магазин или сбрасывать анимацию оружия.
         if (changeWeapon)
-            worn.GetComponent<SurvivorShooter>().SetWeapon(Model(weapon?.kind ?? GearKind.ScrapRifle), QualityColor(weapon?.quality ?? GearQuality.Gray));
+        {
+            var shooter = worn.GetComponent<SurvivorShooter>();
+            shooter.Bonuses = GearBonuses.MagazineOnly(weapon);
+            shooter.SetWeapon(Model(weapon?.kind ?? GearKind.ScrapRifle), QualityColor(weapon?.quality ?? GearQuality.Gray));
+        }
     }
 }

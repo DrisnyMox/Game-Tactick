@@ -89,8 +89,9 @@ public sealed class RaidCache : MonoBehaviour
         var piece = reward;
         reward = null;
         Destroy(gameObject);
-        backpack.Add(ItemId.Ammo, supplies[ItemId.Ammo]);
-        backpack.Add(ItemId.Medkit, supplies[ItemId.Medkit]);
+        foreach (var id in Items.All)
+            if (supplies[id] > 0)
+                backpack.Add(id, supplies[id]);
         backpack.AddGear(piece, fromValuableCache: true);
         return piece;
     }

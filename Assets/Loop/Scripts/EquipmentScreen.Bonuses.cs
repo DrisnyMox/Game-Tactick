@@ -29,10 +29,12 @@ public partial class EquipmentScreen
     StatTable comparison, dialogTable;
     UI.Scrollbar ComparisonBar => comparison.Scroll.verticalScrollbar;
     CharacterHealth playerHealth;
+    SurvivorShooter playerShooter;
 
     void BuildComparison(RectTransform parent)
     {
         playerHealth = player.GetComponent<CharacterHealth>();
+        playerShooter = player.GetComponent<SurvivorShooter>();
         comparison = BuildStatTable(parent);
     }
 
@@ -56,6 +58,11 @@ public partial class EquipmentScreen
 
     void ListProperties(StatTable table, GearPiece piece)
     {
+        if (Gear.IsWeapon(piece.kind))
+        {
+            AddStat(table, "Боеприпасы", Items.ShortName(Items.AmmoFor(piece.kind)), wideValues: true);
+            AddStat(table, "Патронов в магазине", Capacity(piece).ToString());
+        }
         if (piece.buffs is { Length: > 0 })
         {
             foreach (var kind in GearStatDisplay.Order)
@@ -68,6 +75,12 @@ public partial class EquipmentScreen
         }
         if (table.Used == 0)
             AddStat(table, "Нет дополнительных бонусов", "");
+    }
+
+    int Capacity(GearPiece weapon)
+    {
+        int baseSize = playerShooter.WeaponFor(Gear.Model(weapon.kind)).MagazineSize;
+        return GearBonuses.MagazineOnly(weapon).MagazineSize(baseSize);
     }
 
     GearBonuses LoadoutBonuses(GearPiece replacement = null)
@@ -105,9 +118,19 @@ public partial class EquipmentScreen
         bool compare = replacement != null;
         var current = LoadoutBonuses();
         var fitted = compare ? LoadoutBonuses(replacement) : current;
-        // Базу здоровья с бронежилетом задаёт конкретная вылазка. На базе в этом случае
-        // показываем сам процент комплекта, не обещая игроку неверное число очков.
-        bool absoluteHealth = Profile.Current.carried[ItemId.Armor] == 0;
+        // Модели могут отличаться по базовой вместимости даже при одинаковом баффе.
+        if (compare && Gear.IsWeapon(replacement.kind))
+        {
+            var held = equipped[(int)GearSlot.Weapon];
+            var oldAmmo = Items.AmmoFor(held.kind);
+            var newAmmo = Items.AmmoFor(replacement.kind);
+            if (all || oldAmmo != newAmmo)
+                AddStat(table, "Боеприпасы", Items.ShortName(newAmmo), Items.ShortName(oldAmmo), wideValues: true);
+            int oldSize = Capacity(held);
+            int newSize = Capacity(replacement);
+            if (all || oldSize != newSize)
+                AddStat(table, "Патронов в магазине", newSize.ToString(), oldSize.ToString(), newSize - oldSize);
+        }
         foreach (var kind in GearStatDisplay.Order)
         {
             var before = current.GetPercent(kind);
@@ -116,7 +139,7 @@ public partial class EquipmentScreen
                 continue;
 
             var (name, sign) = GearBuffs.Caption(kind);
-            bool health = kind == GearBuffKind.MaxHealth && absoluteHealth;
+            bool health = kind == GearBuffKind.MaxHealth;
             string Format((int Raw, int Applied) percent, GearBonuses stats)
             {
                 string result = health
@@ -236,7 +259,8 @@ public partial class EquipmentScreen
         content.anchoredPosition = Vector2.zero;
     }
 
-    void AddStat(StatTable table, string name, string value, string current = "", int delta = 0, bool reduction = false)
+    void AddStat(StatTable table, string name, string value, string current = "", int delta = 0, bool reduction = false,
+        bool wideValues = false)
     {
         int index = table.Used++;
         if (index == table.Rows.Count)
@@ -260,8 +284,12 @@ public partial class EquipmentScreen
             split = 1f;
         else if (current.Length != 0)
             split = 0.5f;
+        if (wideValues)
+            split = current.Length == 0 ? 0.5f : 0.33f;
         row.Label.rectTransform.anchorMax = new Vector2(split, 1f);
-        row.Value.rectTransform.anchorMin = new Vector2(current.Length == 0 ? split : 0.75f, 0f);
+        row.Current.rectTransform.anchorMin = new Vector2(wideValues ? 0.33f : 0.5f, 0f);
+        row.Current.rectTransform.anchorMax = new Vector2(wideValues ? 0.66f : 0.69f, 1f);
+        row.Value.rectTransform.anchorMin = new Vector2(current.Length == 0 ? split : wideValues ? 0.67f : 0.75f, 0f);
     }
 
     StatRow NewStatRow(RectTransform parent, bool heading)

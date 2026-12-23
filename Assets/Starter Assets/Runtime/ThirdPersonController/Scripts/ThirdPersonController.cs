@@ -134,6 +134,7 @@ namespace StarterAssets
                 _mainCamera = GameObject.FindGameObjectWithTag("MainCamera");
             }
             _input = GetComponent<StarterAssetsInputs>();
+            _controller = GetComponent<CharacterController>();
         }
 
         private void Start()
@@ -141,7 +142,6 @@ namespace StarterAssets
             _cinemachineTargetYaw = CinemachineCameraTarget.transform.rotation.eulerAngles.y;
             
             _hasAnimator = TryGetComponent(out _animator);
-            _controller = GetComponent<CharacterController>();
             _input = GetComponent<StarterAssetsInputs>();
 #if ENABLE_INPUT_SYSTEM
             _playerInput = GetComponent<PlayerInput>();
@@ -187,7 +187,7 @@ namespace StarterAssets
             {
                 Vector3 predicted = Quaternion.Euler(0f, _targetRotation, 0f) * Vector3.forward * _speed +
                                     Vector3.up * _verticalVelocity;
-                if (_controller == null || !_controller.enabled || _controller.velocity.sqrMagnitude <= 1e-4f)
+                if (!_controller.enabled || _controller.velocity.sqrMagnitude <= 1e-4f)
                     return predicted;
                 float y = _verticalVelocity > 0f && _controller.velocity.y <= 0f ? _verticalVelocity : _controller.velocity.y;
                 return new Vector3(_controller.velocity.x, y, _controller.velocity.z);

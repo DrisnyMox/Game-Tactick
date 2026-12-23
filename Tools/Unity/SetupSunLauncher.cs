@@ -247,16 +247,32 @@ public static class SetupSunLauncher
         trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         trail.receiveShadows = false;
 
-        // Взрыв меньше гранаты: огонь и пыль мельче, вспышка ближе
-        foreach (var name in new[] { "Fire", "Dust" })
-        {
-            var main = root.transform.Find(name).GetComponent<ParticleSystem>().main;
-            main.startSizeMultiplier *= 0.6f;
-            main.startSpeedMultiplier *= 0.7f;
-        }
-        root.transform.Find("Flash").GetComponent<Light>().range = 9f;
+        // Удаляем полётные VFX ручной гранаты (фитиль, шлейф, отскок, звук удара) — у снаряда свой шлейф и мгновенный взрыв при ударе
+        foreach (var childName in new[] { "FuseHead", "ThrowTrail", "BounceDust", "ImpactAudio" })
+            Object.DestroyImmediate(root.transform.Find(childName).gameObject);
 
+        // Взрыв меньше гранаты: все слои частиц компактнее, вспышка и тряска слабее
         var grenade = new SerializedObject(root.GetComponent<Grenade>());
+        var explosionProp = grenade.FindProperty("explosionParticles");
+        for (int i = 0; i < explosionProp.arraySize; i++)
+        {
+            var ps = (ParticleSystem)explosionProp.GetArrayElementAtIndex(i).objectReferenceValue;
+            var main = ps.main;
+            main.startSizeMultiplier *= 0.6f;
+            main.startSpeedMultiplier *= 0.72f;
+            var shape = ps.shape;
+            if (shape.enabled)
+                shape.radius *= 0.6f;
+        }
+
+        var flashLight = root.transform.Find("Flash").GetComponent<Light>();
+        flashLight.range = 11f;
+        flashLight.intensity = 12f;
+
+        foreach (var nullProp in new[] { "fuseSparks", "fuseBeacon", "fuseLight", "throwTrail", "bounceDust", "impactAudio" })
+            grenade.FindProperty(nullProp).objectReferenceValue = null;
+
+        grenade.FindProperty("blastShakeScale").floatValue = 0.6f;
         grenade.FindProperty("explodeOnImpact").boolValue = true;
         // Ни во что не попал за 4 с (улетел за край карты) — взрыв в воздухе
         grenade.FindProperty("fuseTime").floatValue = 4f;

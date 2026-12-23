@@ -1,4 +1,3 @@
-using System.IO;
 using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -6,9 +5,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Окно верстака в сцене Base:
-//  1. иконки припасов в Assets/Loop/UI/Icons (Supply_<предмет>.png): рисуются здесь силуэтами цвета предмета
-//     (Items.Tint) — моделей у патронов, аптечки и магазина нет. Иконки снаряжения — из SetupEquipment.cs,
-//     его надо запустить раньше (и спрайты окна Assets/Loop/UI/Sprites тоже его);
+//  1. Общие с окном снаряжения иконки припасов — из Tools/Blender/supply_icons.py.
+//     Иконки снаряжения и спрайты окна — из SetupEquipment.cs, его надо запустить раньше;
 //  2. Canvas «Workbench Canvas» с WorkbenchScreen: тёмный фон, слева рецепты, справа выбранный рецепт, сверху
 //     уровень ремесла, поверх — карточка результата;
 //  3. окно связывается с BaseHub (поле workbench): E у верстака открывает его. Сцену сохраняет.
@@ -21,7 +19,6 @@ public static class SetupWorkbench
     const string IconFolder = "Assets/Loop/UI/Icons/";
     const string DisplayFontPath = "Assets/ThirdParty/Invector/Basic Locomotion/Resources/BebasKai-Regular.otf";
     const string CanvasName = "Workbench Canvas";
-    const int IconSize = 256;
     const float ListWidth = 560f;
 
     static readonly Color Accent = new Color32(0x3C, 0xCF, 0xC4, 0xFF);
@@ -52,7 +49,7 @@ public static class SetupWorkbench
         body = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
         var gearIcons = LoadGearIcons();
-        var supplyIcons = MakeSupplyIcons(log);
+        var supplyIcons = LoadSupplyIcons();
 
         var scene = EditorSceneManager.OpenScene(ScenePath);
         var old = GameObject.Find(CanvasName);
@@ -87,134 +84,16 @@ public static class SetupWorkbench
         return icons;
     }
 
-    // Силуэт: расстояние со знаком до фигуры в пикселях (меньше нуля — внутри) и тон заливки по месту
-    delegate float Shape(Vector2 p, out float tone);
-
-    static Sprite[] MakeSupplyIcons(StringBuilder log)
+    static Sprite[] LoadSupplyIcons()
     {
         var icons = new Sprite[Items.Count];
         foreach (var recipe in Recipe.All)
         {
-            var id = recipe.result;
-            icons[(int)id] = SaveIcon("Supply_" + id, Items.Tint(id), SupplyShape(id));
-            log.AppendLine($"иконка припасов {id}");
+            var path = $"{IconFolder}Supply_{recipe.result}.png";
+            icons[(int)recipe.result] = AssetDatabase.LoadAssetAtPath<Sprite>(path)
+                ?? throw new System.InvalidOperationException($"Не найдена иконка припасов {path}");
         }
         return icons;
-    }
-
-    static Shape SupplyShape(ItemId id) => id switch
-    {
-        // Три патрона: гильза и пуля темнее
-        ItemId.Ammo => (Vector2 p, out float tone) =>
-        {
-            float d = float.MaxValue;
-            tone = 1f;
-            for (int i = -1; i <= 1; i++)
-            {
-                var c = new Vector2(128f + i * 52f, 0f);
-                float casing = RoundRect(p, c + new Vector2(0f, 104f), new Vector2(20f, 52f), 4f);
-                float tip = Capsule(p, c + new Vector2(0f, 168f), c + new Vector2(0f, 186f), 20f);
-                float rim = RoundRect(p, c + new Vector2(0f, 52f), new Vector2(23f, 6f), 2f);
-                float bullet = Mathf.Min(casing, Mathf.Min(tip, rim));
-                if (bullet < d)
-                {
-                    d = bullet;
-                    tone = tip < casing && tip < rim ? 0.72f : 1f;
-                }
-            }
-            return d;
-        },
-        // Коробка с крестом: крест светлее
-        ItemId.Medkit => (Vector2 p, out float tone) =>
-        {
-            float box = RoundRect(p, new Vector2(128f, 120f), new Vector2(92f, 74f), 18f);
-            float handle = Mathf.Max(RoundRect(p, new Vector2(128f, 204f), new Vector2(36f, 22f), 10f),
-                                     -RoundRect(p, new Vector2(128f, 200f), new Vector2(22f, 12f), 4f));
-            float cross = Mathf.Min(RoundRect(p, new Vector2(128f, 120f), new Vector2(14f, 44f), 3f),
-                                    RoundRect(p, new Vector2(128f, 120f), new Vector2(44f, 14f), 3f));
-            tone = cross < 0f ? 1.9f : 1f;
-            return Mathf.Min(box, handle);
-        },
-        // Корпус с рёбрами, запал и кольцо
-        ItemId.Grenade => (Vector2 p, out float tone) =>
-        {
-            float shell = RoundRect(p, new Vector2(128f, 104f), new Vector2(62f, 76f), 54f);
-            float fuse = RoundRect(p, new Vector2(128f, 194f), new Vector2(26f, 16f), 4f);
-            float lever = RoundRect(p, new Vector2(164f, 176f), new Vector2(10f, 40f), 5f);
-            float ring = Mathf.Abs((p - new Vector2(92f, 214f)).magnitude - 18f) - 5f;
-            bool groove = Mathf.Abs(Mathf.Repeat(p.y - 70f, 34f) - 17f) < 3f || Mathf.Abs(p.x - 128f) < 3f;
-            tone = shell < 0f && groove ? 0.7f : fuse < 0f || lever < 0f ? 0.8f : 1f;
-            return Mathf.Min(Mathf.Min(shell, fuse), Mathf.Min(lever, ring));
-        },
-        // Жилет: вырез горловины и проймы
-        ItemId.Armor => (Vector2 p, out float tone) =>
-        {
-            float vest = RoundRect(p, new Vector2(128f, 120f), new Vector2(82f, 96f), 22f);
-            float neck = (p - new Vector2(128f, 226f)).magnitude - 44f;
-            float armL = (p - new Vector2(30f, 176f)).magnitude - 40f;
-            float armR = (p - new Vector2(226f, 176f)).magnitude - 40f;
-            bool plate = RoundRect(p, new Vector2(128f, 104f), new Vector2(54f, 46f), 8f) < 0f;
-            tone = plate ? 1.25f : 1f;
-            return Mathf.Max(vest, -Mathf.Min(neck, Mathf.Min(armL, armR)));
-        },
-        // Изогнутый магазин: прямоугольник, наклон растёт вниз
-        _ => (Vector2 p, out float tone) =>
-        {
-            float bend = (200f - p.y) / 160f;
-            var q = new Vector2(p.x - 128f + bend * bend * 46f, p.y);
-            float mag = RoundRect(q, new Vector2(0f, 118f), new Vector2(40f, 88f), 10f);
-            float lip = RoundRect(p, new Vector2(128f, 212f), new Vector2(30f, 12f), 4f);
-            bool rib = Mathf.Abs(Mathf.Repeat(p.y - 50f, 36f) - 18f) < 3f;
-            tone = rib ? 0.75f : 1f;
-            return Mathf.Min(mag, lip);
-        },
-    };
-
-    static float RoundRect(Vector2 p, Vector2 center, Vector2 half, float radius)
-    {
-        var q = new Vector2(Mathf.Abs(p.x - center.x), Mathf.Abs(p.y - center.y)) - half + Vector2.one * radius;
-        return Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - radius;
-    }
-
-    static float Capsule(Vector2 p, Vector2 a, Vector2 b, float radius)
-    {
-        var pa = p - a;
-        var ba = b - a;
-        float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / ba.sqrMagnitude);
-        return (pa - ba * h).magnitude - radius;
-    }
-
-    // Заливка цветом предмета: светлее сверху, тёмная кромка по краю, мягкий край в пиксель
-    static Sprite SaveIcon(string name, Color tint, Shape shape)
-    {
-        var tex = new Texture2D(IconSize, IconSize, TextureFormat.RGBA32, false);
-        var pixels = new Color[IconSize * IconSize];
-        for (int y = 0; y < IconSize; y++)
-            for (int x = 0; x < IconSize; x++)
-            {
-                float d = shape(new Vector2(x + 0.5f, y + 0.5f), out float tone);
-                float alpha = Mathf.Clamp01(0.5f - d);
-                float light = Mathf.Lerp(0.78f, 1.12f, y / (float)IconSize) * tone;
-                var c = new Color(Mathf.Clamp01(tint.r * light), Mathf.Clamp01(tint.g * light), Mathf.Clamp01(tint.b * light));
-                // Кромка: тёмная полоса у края, силуэт читается на тёмной рамке иконки
-                float rim = Mathf.Clamp01((d + 6f) / 3f);
-                c = Color.Lerp(c, c * 0.45f, rim);
-                pixels[y * IconSize + x] = new Color(c.r, c.g, c.b, alpha);
-            }
-        tex.SetPixels(pixels);
-        var path = IconFolder + name + ".png";
-        File.WriteAllBytes(path, tex.EncodeToPNG());
-        Object.DestroyImmediate(tex);
-        AssetDatabase.ImportAsset(path);
-        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-        importer.textureType = TextureImporterType.Sprite;
-        importer.spriteImportMode = SpriteImportMode.Single;
-        importer.alphaIsTransparency = true;
-        importer.mipmapEnabled = true;
-        importer.wrapMode = TextureWrapMode.Clamp;
-        importer.maxTextureSize = IconSize;
-        importer.SaveAndReimport();
-        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
 
     // ---------- Canvas ----------

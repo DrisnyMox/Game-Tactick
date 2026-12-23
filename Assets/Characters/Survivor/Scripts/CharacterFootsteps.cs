@@ -368,8 +368,6 @@ public class CharacterFootsteps : MonoBehaviour
         FootstepBank bank = audioSettings.BankFor(surface);
         int slot = (int)surface;
         AudioClip clip = bank.NextStep(ref lastStepClipPlusOne[slot], ref prevStepClipPlusOne[slot]);
-        if (clip == null)
-            return;
 
         float speedT = SpeedBlend(speed);
         float movementScale = Mathf.Lerp(audioSettings.WalkVolumeScale, audioSettings.SprintVolumeScale, speedT);
@@ -393,8 +391,6 @@ public class CharacterFootsteps : MonoBehaviour
             ref lastStepClipPlusOne[slot],
             ref prevStepClipPlusOne[slot],
             out bool dedicatedLanding);
-        if (clip == null)
-            return;
 
         // Для поверхностей без отдельного файла прыжка чуть понижаем тон шага, усиливая вес удара.
         float basePitch = dedicatedLanding ? 1f : 0.93f;

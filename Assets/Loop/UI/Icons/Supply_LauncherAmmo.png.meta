@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 9658991a680294444b1b7a941afc67ee
+guid: e13e2553135727d45b9c052c98ffc496
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -2058598541559765144
-    second: Supply_BigMagazine_0
+      213: 5999694717893902943
+    second: Supply_LauncherAmmo_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -37,7 +37,7 @@ TextureImporter:
   maxTextureSize: 2048
   textureSettings:
     serializedVersion: 2
-    filterMode: 1
+    filterMode: 2
     aniso: 1
     mipBias: 0
     wrapU: 1
@@ -48,7 +48,7 @@ TextureImporter:
   compressionQuality: 50
   spriteMode: 1
   spriteExtrude: 1
-  spriteMeshType: 1
+  spriteMeshType: 0
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
   spritePixelsToUnits: 100
@@ -77,7 +77,7 @@ TextureImporter:
     maxTextureSize: 256
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -115,7 +115,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Supply_BigMagazine_0
+      name: Supply_LauncherAmmo_0
       rect:
         serializedVersion: 2
         x: 0
@@ -130,8 +130,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 867613b88836e63e0800000000000000
-      internalID: -2058598541559765144
+      spriteID: f528ad4ee82334350800000000000000
+      internalID: 5999694717893902943
       vertices: []
       indices: 
       edges: []

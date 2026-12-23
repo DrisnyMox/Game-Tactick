@@ -30,11 +30,8 @@ public partial class VoxelArena
 
     internal bool FragmentAudioEnabled => audioSettings != null && audioSettings.FragmentImpactVolume > 0f && !IsGenerating;
 
-    internal bool InImpactRange(Vector3 point)
-    {
-        var camera = Camera.main;
-        return camera == null || (camera.transform.position - point).sqrMagnitude < ImpactRange * ImpactRange;
-    }
+    internal bool InImpactRange(Vector3 point) =>
+        (Camera.main.transform.position - point).sqrMagnitude < ImpactRange * ImpactRange;
 
     internal bool IsSoftGround(Collider struck, Vector3 point, Vector3 normal) =>
         StruckSurface(struck, point, normal) is HitSurface.Soft or HitSurface.Sand or HitSurface.Grass or HitSurface.Snow;

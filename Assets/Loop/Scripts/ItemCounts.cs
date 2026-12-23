@@ -8,16 +8,16 @@ public sealed class ItemCounts
 
     public int this[ItemId id]
     {
-        get => counts[(int)id];
-        set => counts[(int)id] = value;
+        get => counts[Items.Index(id)];
+        set => counts[Items.Index(id)] = value;
     }
 
     public bool IsEmpty
     {
         get
         {
-            foreach (int c in counts)
-                if (c > 0)
+            foreach (var id in Items.All)
+                if (this[id] > 0)
                     return false;
             return true;
         }
@@ -40,13 +40,14 @@ public sealed class ItemCounts
     public string Describe()
     {
         var text = new System.Text.StringBuilder();
-        for (int i = 0; i < Items.Count; i++)
+        foreach (var id in Items.All)
         {
-            if (counts[i] <= 0)
+            int count = this[id];
+            if (count <= 0)
                 continue;
             if (text.Length > 0)
                 text.Append(", ");
-            text.Append(Items.Name((ItemId)i)).Append(' ').Append(counts[i]);
+            text.Append(Items.Name(id)).Append(' ').Append(count);
         }
         return text.Length > 0 ? text.ToString() : "ничего";
     }

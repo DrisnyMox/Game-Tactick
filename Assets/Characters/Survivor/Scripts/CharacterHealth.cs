@@ -17,7 +17,8 @@ using UnityEngine;
 /// Камера игрока, пока он лежит, смотрит на таз: точка PlayerCameraRoot переезжает к нему.
 /// Рэгдолл и компонент ставит Tools/Unity/SetupArenaBot.cs.
 /// </summary>
-[RequireComponent(typeof(Animator), typeof(CharacterController))]
+[RequireComponent(typeof(Animator), typeof(CharacterController), typeof(ThirdPersonController))]
+[RequireComponent(typeof(SurvivorShooter))]
 public class CharacterHealth : MonoBehaviour, IShootable
 {
     static readonly List<CharacterHealth> all = new();
@@ -106,8 +107,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
     /// <summary>Выполняет ли персонаж прыжок или воздушную фазу сальто</summary>
     public bool IsJumpingOrFlipping =>
         !IsDead && !KnockedDown &&
-        ((acrobatics != null && acrobatics.IsAirborneFlip) ||
-         (thirdPerson != null && thirdPerson.IsNormalJumpAirborne));
+        ((acrobatics != null && acrobatics.IsAirborneFlip) || thirdPerson.IsNormalJumpAirborne);
     /// <summary>Время последнего попадания (Time.time): по нему экран вспыхивает красным</summary>
     public float LastHitTime { get; private set; } = float.NegativeInfinity;
     /// <summary>Где стоял стрелок при последнем попадании (у взрыва — где граната): туда показывает стрелка урона</summary>
@@ -281,7 +281,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
 
     internal bool TryApplyJumpKnockback(RaycastHit hit, Vector3 direction, float distance, ShooterWeapon weapon, CharacterHealth attacker)
     {
-        if (IsDead || KnockedDown || attacker.Team == team || weapon == null || !IsJumpingOrFlipping)
+        if (IsDead || KnockedDown || attacker.Team == team || !IsJumpingOrFlipping)
             return false;
 
         float distFactor = weapon.KnockbackFactorAt(distance, attacker.Bonuses.KnockbackRangeScale);
@@ -322,7 +322,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
 
     internal static void ApplyHitPointImpulse(Rigidbody hitBone, Vector3 hitPoint, Vector3 direction, float impulse)
     {
-        if (hitBone == null || impulse <= 0f || direction.sqrMagnitude <= 1e-6f)
+        if (impulse <= 0f || direction.sqrMagnitude <= 1e-6f)
             return;
         // Ограничиваем точечный импульс относительно массы кости, чтобы удар в конечность не растягивал суставы.
         float clamped = Mathf.Min(impulse, hitBone.mass * MaxBoneDeltaVelocity);
@@ -339,7 +339,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
     {
         Vector3 raw = acrobatics != null && acrobatics.IsFlipping
             ? acrobatics.CurrentVelocity
-            : thirdPerson != null ? thirdPerson.CurrentMotionVelocity : Vector3.zero;
+            : thirdPerson.CurrentMotionVelocity;
         return new Vector3(raw.x * JumpVelocityKeepHoriz, Mathf.Clamp(raw.y, -8f, 6f), raw.z * JumpVelocityKeepHoriz);
     }
 
@@ -501,6 +501,8 @@ public class CharacterHealth : MonoBehaviour, IShootable
         shooter.Refill();
         if (TryGetComponent<SurvivorMedkit>(out var medkit))
             medkit.ResetState();
+        if (TryGetComponent<GrenadeThrower>(out var thrower))
+            thrower.ResetState();
     }
 
     /// <summary>Прибавить здоровья, не больше максимума</summary>
@@ -510,7 +512,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
             Health = Mathf.Min(maxHealth, Health + amount);
     }
 
-    /// <summary>Новый максимум здоровья (бронежилет), здоровье полное</summary>
+    /// <summary>Новый максимум здоровья с бонусами комплекта, здоровье полное</summary>
     public void SetMaxHealth(float value)
     {
         maxHealth = value;

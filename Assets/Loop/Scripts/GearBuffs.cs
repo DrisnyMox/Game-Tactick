@@ -30,6 +30,7 @@ public enum GearBuffKind
     SaveGear,
     KnockbackPower,
     KnockbackResistance,
+    MagazineCapacity,
 }
 
 [Serializable]
@@ -52,7 +53,7 @@ public static class GearBuffs
     {
         GearBuffKind.Reload, GearBuffKind.Recoil, GearBuffKind.AimTime,
         GearBuffKind.ShotNoise, GearBuffKind.ShotInterval, GearBuffKind.RecoilRecovery, GearBuffKind.CriticalChance,
-        GearBuffKind.KnockbackPower,
+        GearBuffKind.KnockbackPower, GearBuffKind.MagazineCapacity,
     };
 
     static readonly GearBuffKind[][] ClothingBySlot =
@@ -95,6 +96,10 @@ public static class GearBuffs
 
     static int RollStrength(GearBuffKind buff, int rank, bool weapon)
     {
+        // Уже белое оружие получает хотя бы один патрон даже при магазине на шесть.
+        if (buff == GearBuffKind.MagazineCapacity)
+            return 10 * rank;
+
         int step = buff switch
         {
             GearBuffKind.Healing or GearBuffKind.KnockbackPower => 4,
@@ -156,6 +161,7 @@ public static class GearBuffs
         GearBuffKind.SaveGear => ("Шанс сохранить вещь", ""),
         GearBuffKind.KnockbackPower => ("Отбрасывание", "+"),
         GearBuffKind.KnockbackResistance => ("Сопротивление отбрасыванию", "+"),
+        GearBuffKind.MagazineCapacity => ("Вместимость магазина", "+"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Неизвестный бафф снаряжения"),
     };
 }
@@ -168,7 +174,7 @@ public struct GearBonuses
     int sprintNoise, knockTime, packCapacity, reload, recoil, aimTime, shotNoise, shotInterval, recoilRecovery;
     int maxHealth, jumpHeight, armor, moveSpeed, criticalChance, dodge, healing, grenadePower;
     int bulletResistance, blastResistance, luck, doubleMaterials, saveGear;
-    int knockbackPower, knockbackResistance;
+    int knockbackPower, knockbackResistance, magazineCapacity;
 
     // Несколько вещей могут сокращать одно и то же время. Остаток базового значения — не менее 65 %.
     static float Rate(int percent, int cap) => Math.Min(percent, cap) * 0.01f;
@@ -201,6 +207,21 @@ public struct GearBonuses
     public float KnockbackPowerScale => Increase(knockbackPower, 45);
     public float KnockbackRangeScale => Increase(knockbackPower, 45);
     public float KnockbackResistanceScale => Reduction(knockbackResistance, 45);
+    int AppliedMagazineCapacity => Math.Min(magazineCapacity, 50);
+    public float MagazineCapacityScale => 1f + AppliedMagazineCapacity * 0.01f;
+
+    /// <summary>Одинаковая вместимость в сравнении и в бою. Половину патрона округляем вверх.</summary>
+    public int MagazineSize(int baseSize) => baseSize + (baseSize * AppliedMagazineCapacity + 50) / 100;
+
+    // На базе магазин должен вмещать те же патроны, что и в рейде, даже при возврате
+    // прежнего оружия. Остальные бонусы комплекта вступают в силу только на вылазке.
+    internal static GearBonuses MagazineOnly(GearPiece weapon)
+    {
+        var bonuses = new GearBonuses();
+        if (weapon != null)
+            bonuses.Include(weapon);
+        return new GearBonuses { magazineCapacity = bonuses.magazineCapacity };
+    }
 
     public static GearBonuses FromLoadout(IEnumerable<GearPiece> pieces)
     {
@@ -238,6 +259,7 @@ public struct GearBonuses
             GearBuffKind.SaveGear => (saveGear, SaveGearChance),
             GearBuffKind.KnockbackPower => (knockbackPower, KnockbackPowerScale - 1f),
             GearBuffKind.KnockbackResistance => (knockbackResistance, 1f - KnockbackResistanceScale),
+            GearBuffKind.MagazineCapacity => (magazineCapacity, MagazineCapacityScale - 1f),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Неизвестный бафф снаряжения"),
         };
         return (raw, (int)Math.Round(fraction * 100f));
@@ -281,6 +303,10 @@ public struct GearBonuses
                 case GearBuffKind.SaveGear: saveGear += buff.percent; break;
                 case GearBuffKind.KnockbackPower: knockbackPower += buff.percent; break;
                 case GearBuffKind.KnockbackResistance: knockbackResistance += buff.percent; break;
+                case GearBuffKind.MagazineCapacity:
+                    if (Gear.IsWeapon(piece.kind))
+                        magazineCapacity += buff.percent;
+                    break;
                 default: throw new ArgumentOutOfRangeException(nameof(piece), buff.kind, "Неизвестный бафф снаряжения");
             }
         }

@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Сохранённый прогресс игрока: склад, рюкзак на базе, кредиты, открытые чертежи, счёт вылазок.
+/// Сохранённый прогресс игрока: склад, рюкзак на базе, кредиты, снаряжение, счёт вылазок.
 /// Хранится в PlayerPrefs одной строкой JSON (в WebGL PlayerPrefs лежат в IndexedDB браузера).
 ///
 /// Цикл: на базе припасы лежат в carried (рюкзак). В начале вылазки со своим комплектом RaidDirector забирает их в рюкзак
 /// персонажа и сразу сохраняет пустой Carried: закрыл игру посреди вылазки — снаряжение потеряно.
-/// После эвакуации припасы возвращаются в рюкзак базы, материалы идут на склад, чертежи открывают рецепты.
+/// После эвакуации припасы возвращаются в рюкзак базы, материалы идут на склад.
 ///
 /// Снаряжение — записи в gear (GearPiece). Надетое, кроме бесплатного серого базового набора, в начале вылазки так же уходит из профиля
 /// и возвращается надетым после эвакуации. Освободившиеся слоты базы сразу занимает базовый набор.
@@ -25,8 +25,6 @@ public static class Profile
         public int credits;
         public ItemCounts stash = new();
         public ItemCounts carried = new();
-        // Открытые чертежи: по индексу ItemId чертежа
-        public bool[] blueprints = new bool[Items.Count];
         public int raids;
         public int settledRaid;
         public int extractions;
@@ -45,7 +43,6 @@ public static class Profile
         public int gearXpGained;
         // Уничтожен: что сохранил защищённый карман
         public ItemCounts kept = new();
-        public string[] unlocked = Array.Empty<string>();
         // Уничтожен: надетые части, которые остались на вылазке
         public string[] lostGear = Array.Empty<string>();
         public string[] savedGear = Array.Empty<string>();
@@ -94,15 +91,16 @@ public static class Profile
         var loaded = JsonUtility.FromJson<Data>(json);
         loaded.stash.Fit();
         loaded.carried.Fit();
-        if (loaded.blueprints.Length != Items.Count)
-            Array.Resize(ref loaded.blueprints, Items.Count);
+        bool migrated = RefundRetiredSupplies(loaded);
+        // JsonUtility пропускает удалённое поле. Перезаписываем и профили, где были только открытые рецепты.
+        migrated |= json.IndexOf("\"blueprints\"", StringComparison.Ordinal) >= 0;
         // Сохранение до снаряжения: списка нет вовсе
         loaded.gear ??= new();
         // Сохранение до уровня комплектов или новый комплект в GearSet
         loaded.setXp ??= new int[0];
         if (loaded.setXp.Length != Gear.SetCount)
             Array.Resize(ref loaded.setXp, Gear.SetCount);
-        bool migrated = NormalizeWornSlots(loaded);
+        migrated |= NormalizeWornSlots(loaded);
         migrated |= GiveBasicSet(loaded);
         foreach (var piece in loaded.gear)
         {
@@ -116,11 +114,43 @@ public static class Profile
         return loaded;
     }
 
+    // Номера предметов в Profile.v1 неизменны. Возвращаем материалы по прежним рецептам на склад
+    // и в том же сохранении обнуляем старые счётчики, чтобы не выплатить повторно.
+    static bool RefundRetiredSupplies(Data profile)
+    {
+        const int vest = 6, magazine = 7, lastBlueprint = 9;
+        var stash = profile.stash;
+        var carried = profile.carried;
+        bool changed = false;
+        for (int i = vest; i <= lastBlueprint; i++)
+        {
+            if (stash.counts[i] == 0 && carried.counts[i] == 0)
+                continue;
+            checked
+            {
+                int count = stash.counts[i] + carried.counts[i];
+                if (i == vest)
+                {
+                    stash[ItemId.Scrap] += count * 10;
+                    stash[ItemId.Wood] += count * 6;
+                }
+                else if (i == magazine)
+                {
+                    stash[ItemId.Scrap] += count * 5;
+                    stash[ItemId.Tech] += count * 2;
+                }
+            }
+            stash.counts[i] = carried.counts[i] = 0;
+            changed = true;
+        }
+        return changed;
+    }
+
     // Первая вылазка: патроны на три магазина и аптечка, немного кредитов на патроны у торговца, надет базовый набор
     static Data NewProfile()
     {
         var fresh = new Data { credits = 30 };
-        fresh.carried[ItemId.Ammo] = 90;
+        fresh.carried[ItemId.RifleAmmo] = 90;
         fresh.carried[ItemId.Medkit] = 1;
         GiveBasicSet(fresh);
         return fresh;
@@ -216,10 +246,11 @@ public static class Profile
     }
 
     public static GearKind RollFreeRaidWeapon() => FreeRaidWeapons[UnityEngine.Random.Range(0, FreeRaidWeapons.Length)];
+    public static bool IsFreeRaidWeapon(GearKind kind) => Array.IndexOf(FreeRaidWeapons, kind) >= 0;
 
     static GearPiece CreateFreeRaidWeapon(GearKind kind)
     {
-        if (Array.IndexOf(FreeRaidWeapons, kind) < 0)
+        if (!IsFreeRaidWeapon(kind))
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "Ствол не входит в бесплатный комплект.");
         return new GearPiece { kind = kind, quality = GearQuality.Gray };
     }
@@ -279,28 +310,21 @@ public static class Profile
         Save();
     }
 
-    /// <summary>Бесплатный набор: патроны на два магазина и аптечка</summary>
-    public static ItemCounts FreeKit
+    /// <summary>Припасы бесплатного набора выдаются отдельно от личного рюкзака.</summary>
+    public static ItemCounts FreeKit(GearKind weapon)
     {
-        get
-        {
-            var kit = new ItemCounts();
-            kit[ItemId.Ammo] = 60;
-            kit[ItemId.Medkit] = 1;
-            return kit;
-        }
+        if (!IsFreeRaidWeapon(weapon))
+            throw new ArgumentOutOfRangeException(nameof(weapon), weapon, "Ствол не входит в бесплатный комплект.");
+        var ammo = Items.AmmoFor(weapon);
+        return new ItemCounts { [ammo] = 2 * Items.PackSize(ammo), [ItemId.Medkit] = 1, [ItemId.Grenade] = 2 };
     }
-
-    public static bool HasBlueprint(ItemId blueprint) => Current.blueprints[(int)blueprint];
-
-    public static bool IsUnlocked(Recipe recipe) => recipe.blueprint == null || HasBlueprint(recipe.blueprint.Value);
 
     public static int SupplyTransferCount(ItemId item, bool toBackpack)
     {
-        if (!Items.IsGear(item) || toBackpack && Items.IsSingle(item) && Current.carried[item] > 0)
+        if (!Items.IsGear(item))
             return 0;
         var source = toBackpack ? Current.stash : Current.carried;
-        return Mathf.Min(source[item], item == ItemId.Ammo ? 30 : 1);
+        return Mathf.Min(source[item], Items.PackSize(item));
     }
 
     public static void MoveSupply(ItemId item, bool toBackpack)
@@ -322,7 +346,7 @@ public static class Profile
         bool free = issuedWeapon.HasValue;
         var dressed = issuedWeapon is GearKind weapon ? FreeRaidGear(weapon) : new List<GearPiece>(Worn());
         var atRisk = free ? new List<GearPiece>() : TransferWornForRaid(profile);
-        var backpack = free ? FreeKit : new ItemCounts();
+        var backpack = free ? FreeKit(issuedWeapon.Value) : new ItemCounts();
         if (!free)
         {
             backpack.CopyFrom(profile.carried);
@@ -334,7 +358,7 @@ public static class Profile
     }
 
     /// <summary>
-    /// Эвакуация: чертежи открывают рецепты, припасы возвращаются в рюкзак базы, прочая добыча идёт на склад.
+    /// Эвакуация: припасы возвращаются в рюкзак базы, материалы идут на склад.
     /// Надетые части под риском возвращаются надетыми и заменяют серые вещи в своих слотах.
     /// Выданный ствол становится личным снаряжением. Серый базовый ствол уже доступен в профиле.
     /// Найденные части попадают в запас снаряжения и обучают верстак по своему цвету.
@@ -378,23 +402,15 @@ public static class Profile
             }
         }
 
-        var unlocked = new System.Collections.Generic.List<string>();
-        for (int i = 0; i < Items.Count; i++)
+        foreach (var id in Items.All)
         {
-            var id = (ItemId)i;
             int count = brought[id];
             if (count <= 0)
                 continue;
-            if (Items.IsBlueprint(id))
-            {
-                if (!Current.blueprints[i])
-                    unlocked.Add(Items.Name(id));
-                Current.blueprints[i] = true;
-            }
-            else if (Items.IsGear(id))
-                Current.carried[id] += count;
+            if (Items.IsGear(id))
+                profile.carried[id] += count;
             else
-                Current.stash[id] += count;
+                profile.stash[id] += count;
         }
         profile.extractions++;
         profile.settledRaid = raidNumber;
@@ -406,14 +422,13 @@ public static class Profile
             recoveredWeapon = issuedWeapon,
             gearLootCount = foundGear?.Count ?? 0,
             gearXpGained = gearXpGained,
-            unlocked = unlocked.ToArray(),
         };
         LastRaid.items.CopyFrom(brought);
     }
 
     /// <summary>
-    /// Персонаж уничтожен: рюкзак потерян, кроме защищённого кармана kept — чертёж из него открывает рецепт,
-    /// материалы ложатся на склад. Сохранённые вещи возвращаются в запас, освободившиеся слоты занимает базовый набор.
+    /// Персонаж уничтожен: материалы из защищённого кармана kept ложатся на склад, остальной рюкзак потерян.
+    /// Сохранённые вещи возвращаются в запас, освободившиеся слоты занимает базовый набор.
     /// </summary>
     public static void Lose(int raidNumber, ItemCounts lost, ItemCounts kept, List<GearPiece> wornGear,
         int droppedGearCount = 0, float saveGearChance = 0f)
@@ -436,28 +451,15 @@ public static class Profile
             else
                 lostGear.Add(Gear.FullName(piece));
         }
-        var unlocked = new List<string>();
-        for (int i = 0; i < Items.Count; i++)
-        {
-            var id = (ItemId)i;
-            if (kept[id] <= 0)
-                continue;
-            if (Items.IsBlueprint(id))
-            {
-                if (!Current.blueprints[i])
-                    unlocked.Add(Items.Name(id));
-                Current.blueprints[i] = true;
-            }
-            else
-                Current.stash[id] += kept[id];
-        }
+        foreach (var id in Items.All)
+            if (kept[id] > 0)
+                profile.stash[id] += kept[id];
         profile.settledRaid = raidNumber;
         Save(profile);
         LastRaid = new RaidResult
         {
             extracted = false,
             gearLootCount = droppedGearCount,
-            unlocked = unlocked.ToArray(),
             lostGear = lostGear.ToArray(),
             savedGear = savedGear.ToArray(),
         };

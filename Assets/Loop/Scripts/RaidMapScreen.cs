@@ -1,3 +1,4 @@
+using static BaseScreenUI;
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -49,7 +50,6 @@ public sealed partial class RaidMapScreen : MonoBehaviour
     Text regionName, regionTerrain, regionSites, ammo;
     Button prepare, showRules, closeRules, back;
     Button[] tabOrder;
-    Font font;
     int openedFrame;
     bool wasSendingNavigation;
     bool isOpen;
@@ -64,8 +64,6 @@ public sealed partial class RaidMapScreen : MonoBehaviour
         if (!player || !events || !chart || !islandPreview || !atollPreview || !equipment)
             throw new InvalidOperationException("RaidMapScreen: нужны игрок, EventSystem, карта, оба превью и окно снаряжения.");
 
-        // Тот же кириллический шрифт интерфейса, что у верстака.
-        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         regions = new[]
         {
             new Region(ArenaShape.Island, "Бирюзовые Пределы",
@@ -194,8 +192,9 @@ public sealed partial class RaidMapScreen : MonoBehaviour
 
     void RefreshAmmunition()
     {
-        int rounds = Profile.Current.carried[ItemId.Ammo];
-        ammo.text = rounds == 0 ? "В рюкзаке нет патронов" : $"Патроны в рюкзаке: {rounds}";
+        var ammoType = Items.AmmoFor(Profile.WornIn(GearSlot.Weapon).kind);
+        int rounds = Profile.Current.carried[ammoType];
+        ammo.text = $"{Items.ShortName(ammoType)} в рюкзаке: {rounds}";
         ammo.color = rounds == 0 ? Warning : Ink;
     }
 

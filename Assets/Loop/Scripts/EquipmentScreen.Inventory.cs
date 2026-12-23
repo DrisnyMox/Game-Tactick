@@ -206,7 +206,7 @@ public partial class EquipmentScreen
         if (renderedFirst == first && renderedCount == shown)
             return;
         var events = EventSystem.current;
-        var focused = events != null ? events.currentSelectedGameObject : null;
+        var focused = events.currentSelectedGameObject;
         var focusedCard = focused != null ? focused.GetComponentInParent<GearCardView>() : null;
         bool onDetails = focusedCard != null && focused != focusedCard.gameObject;
         var focusedPiece = focusedCard != null ? focusedCard.Piece : null;

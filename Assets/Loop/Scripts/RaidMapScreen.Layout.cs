@@ -1,43 +1,12 @@
 using UnityEngine;
+using static BaseScreenUI;
 using Button = UnityEngine.UI.Button;
-using CanvasScaler = UnityEngine.UI.CanvasScaler;
-using GraphicRaycaster = UnityEngine.UI.GraphicRaycaster;
-using Image = UnityEngine.UI.Image;
-using Navigation = UnityEngine.UI.Navigation;
-using RawImage = UnityEngine.UI.RawImage;
-using Text = UnityEngine.UI.Text;
 
 public sealed partial class RaidMapScreen
 {
-    static readonly Vector2 ReferenceSize = new(1600, 900);
-    static readonly Color Background = new Color32(10, 22, 28, 255);
-    static readonly Color Panel = new Color32(16, 32, 39, 255);
-    static readonly Color Surface = new Color32(24, 46, 54, 255);
-    static readonly Color Border = new Color32(60, 91, 98, 255);
-    static readonly Color Ink = new Color32(237, 248, 242, 255);
-    static readonly Color Muted = new Color32(166, 194, 192, 255);
-    static readonly Color Accent = new Color32(126, 224, 202, 255);
-    static readonly Color Warning = new Color32(255, 185, 124, 255);
-
     void BuildScreen()
     {
-        screen = new GameObject("Raid Map Canvas", typeof(RectTransform), typeof(Canvas),
-            typeof(CanvasScaler), typeof(GraphicRaycaster));
-        screen.SetActive(false);
-        screen.transform.SetParent(transform, false);
-        var canvas = screen.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 110;
-        var scaler = screen.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-        scaler.referenceResolution = ReferenceSize;
-
-        var background = Fullscreen("Backdrop", (RectTransform)screen.transform, Background);
-        var page = new GameObject("Page", typeof(RectTransform)).GetComponent<RectTransform>();
-        page.SetParent(background.rectTransform, false);
-        page.anchorMin = page.anchorMax = new Vector2(0.5f, 0.5f);
-        page.sizeDelta = ReferenceSize;
+        var page = BuildPage("Raid Map Canvas", transform, out screen);
         Layout(page);
         tabOrder = new[] { regions[0].Marker, regions[1].Marker, prepare, showRules, back };
     }
@@ -117,84 +86,9 @@ public sealed partial class RaidMapScreen
             "Найдите зелёный луч и оставайтесь в зоне эвакуации 10 секунд.", 22, Ink, TextAnchor.UpperLeft, wrap: true);
         Label("Loss heading", card, new Rect(38, 198, 608, 30), "Без эвакуации", 25, Accent, bold: true);
         Label("Loss rules", card, new Rect(38, 235, 608, 86),
-            "Содержимое рюкзака теряется. Защищённый карман сохранит один чертёж или несколько единиц самого ценного материала.",
+            "Содержимое рюкзака теряется. Защищённый карман сохранит несколько единиц самого ценного материала.",
             22, Ink, TextAnchor.UpperLeft, wrap: true);
         closeRules = Control("Close rules", card, new Rect(438, 329, 208, 46), "Закрыть", HideRules);
         rules.SetActive(false);
-    }
-
-    Button Control(string name, RectTransform parent, Rect bounds, string caption, UnityEngine.Events.UnityAction action,
-        bool primary = false, int fontSize = 20)
-    {
-        Color normal = primary ? Accent : Surface;
-        var surface = Block(name, parent, bounds, Color.white);
-        surface.raycastTarget = true;
-        var button = surface.gameObject.AddComponent<Button>();
-        button.targetGraphic = surface;
-        button.navigation = new Navigation { mode = Navigation.Mode.None };
-        var colors = button.colors;
-        colors.normalColor = normal;
-        colors.highlightedColor = Color.Lerp(normal, Color.white, 0.16f);
-        colors.pressedColor = Color.Lerp(normal, Color.black, 0.18f);
-        colors.selectedColor = primary ? new Color32(183, 252, 233, 255) : new Color32(59, 100, 110, 255);
-        colors.fadeDuration = 0.10f;
-        button.colors = colors;
-        button.onClick.AddListener(action);
-        if (caption.Length > 0)
-            Label("Caption", surface.rectTransform, new Rect(4, 0, bounds.width - 8, bounds.height),
-                caption, fontSize, primary ? Background : Ink, TextAnchor.MiddleCenter, bold: true);
-        return button;
-    }
-
-    Text Label(string name, RectTransform parent, Rect bounds, string value, int size, Color color,
-        TextAnchor alignment = TextAnchor.MiddleLeft, bool bold = false, bool wrap = false)
-    {
-        var label = Place(name, parent, bounds).gameObject.AddComponent<Text>();
-        label.font = font;
-        label.fontSize = size;
-        label.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-        label.text = value;
-        label.color = color;
-        label.alignment = alignment;
-        label.horizontalOverflow = wrap ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
-        label.raycastTarget = false;
-        return label;
-    }
-
-    static RawImage Picture(string name, RectTransform parent, Rect bounds, Texture texture)
-    {
-        var picture = Place(name, parent, bounds).gameObject.AddComponent<RawImage>();
-        picture.texture = texture;
-        picture.raycastTarget = false;
-        return picture;
-    }
-
-    static Image Block(string name, RectTransform parent, Rect bounds, Color color)
-    {
-        var image = Place(name, parent, bounds).gameObject.AddComponent<Image>();
-        image.color = color;
-        image.raycastTarget = false;
-        return image;
-    }
-
-    static Image Fullscreen(string name, RectTransform parent, Color color)
-    {
-        var image = Block(name, parent, default, color);
-        var rect = image.rectTransform;
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
-        image.raycastTarget = true;
-        return image;
-    }
-
-    static RectTransform Place(string name, RectTransform parent, Rect bounds)
-    {
-        var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(bounds.x, -bounds.y);
-        rect.sizeDelta = bounds.size;
-        return rect;
     }
 }
