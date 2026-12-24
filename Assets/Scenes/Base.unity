@@ -5731,6 +5731,8 @@ MonoBehaviour:
   chart: {fileID: 2800000, guid: 4b6ff1034cc2b9943b32425b60b41fc2, type: 3}
   islandPreview: {fileID: 2800000, guid: 2cc4c8b035973a440bbaa2a1c1011ff5, type: 3}
   atollPreview: {fileID: 2800000, guid: d59c7223ddcc39b41a339fd37bf6222e, type: 3}
+  terracesPreview: {fileID: 2800000, guid: 85ca14f94bdf7e8448235f27e01dad5f, type: 3}
+  junglePreview: {fileID: 2800000, guid: 958f10991844f634b92b0d6ddba376d9, type: 3}
 --- !u!114 &429068632
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -27,6 +27,8 @@ public static class BaseSceneBuilder
     const string AudioSettingsPath = "Assets/Settings/GameAudioSettings.asset";
     const string ChartPath = "Assets/Loop/UI/RaidMap/Chart.png";
     const string IslandPreviewPath = "Assets/Loop/UI/RaidMap/Island.jpg";
+    const string TerracesPreviewPath = "Assets/Loop/UI/RaidMap/Terraces.jpg";
+    const string JunglePreviewPath = "Assets/Loop/UI/RaidMap/Jungle.jpg";
     const string AtollPreviewPath = "Assets/Loop/UI/RaidMap/RustAtoll.jpg";
 
     const int ArenaSizeX = 320;
@@ -654,6 +656,8 @@ public static class BaseSceneBuilder
             mapSo.FindProperty("events").objectReferenceValue = events;
         mapSo.FindProperty("chart").objectReferenceValue = RequiredAsset<Texture2D>(ChartPath);
         mapSo.FindProperty("islandPreview").objectReferenceValue = RequiredAsset<Texture2D>(IslandPreviewPath);
+        mapSo.FindProperty("terracesPreview").objectReferenceValue = RequiredAsset<Texture2D>(TerracesPreviewPath);
+        mapSo.FindProperty("junglePreview").objectReferenceValue = RequiredAsset<Texture2D>(JunglePreviewPath);
         mapSo.FindProperty("atollPreview").objectReferenceValue = RequiredAsset<Texture2D>(AtollPreviewPath);
         mapSo.ApplyModifiedPropertiesWithoutUndo();
 

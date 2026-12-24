@@ -14,7 +14,7 @@ public struct ArenaGenSettings
     [HideInInspector] public int version;
     public int seed;
     public ArenaBiomeChoice biome;
-    [Tooltip("Arena — арена RTS, Island — Бирюзовые Пределы, RustAtoll — Ржавый Атолл")]
+    [Tooltip("Arena — арена RTS, Island — Бирюзовые Пределы, RustAtoll — Ржавый Атолл, Terraces — Цветущие террасы, Jungle — Храм лиан")]
     public ArenaShape shape;
 
     [Header("Горы по краю карты")]

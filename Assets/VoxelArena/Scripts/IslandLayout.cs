@@ -49,12 +49,18 @@ public static partial class IslandLayout
     public static ArenaLayoutGenerator.Pending Schedule(ArenaGenSettings settings, int sizeX, int sizeY, int sizeZ, int cellVoxels,
         bool parts)
     {
+        // Размеры дворца, пролива и шести подходов к воде привязаны к масштабу вылазки.
+        if (settings.shape == ArenaShape.Terraces && (cellVoxels != 2 || sizeX < 400 || sizeZ < 400 || sizeY < 48))
+            throw new System.ArgumentException("Цветущим террасам нужна сетка от 400×48×400 клеток по 2 вокселя.");
+        if (settings.shape == ArenaShape.Jungle && (cellVoxels != 2 || sizeX < 400 || sizeZ < 400 || sizeY < 48))
+            throw new System.ArgumentException("Храму лиан нужна сетка от 400×48×400 клеток по 2 вокселя.");
+
         var layout = new ArenaLayout(sizeX, sizeZ)
         {
             seaLevel = SeaLevel,
             waterDropVoxels = WaterDrop,
             wadeableWater = true,
-            grassRaiseVoxels = settings.shape == ArenaShape.RustAtoll ? 0 : 1,
+            grassRaiseVoxels = settings.shape == ArenaShape.Island ? 1 : 0,
             fineSurface = true,
         };
         var random = new Random(math.hash(new int2(settings.seed, 11)) | 1u);
@@ -63,7 +69,6 @@ public static partial class IslandLayout
         // Pending освобождает карты шума арены; архипелагу они не нужны
         var noiseMaps = new NativeArray<float4>(1, Allocator.Persistent);
 
-        bool rustAtoll = settings.shape == ArenaShape.RustAtoll;
         uint seed = random.NextUInt() | 1u;
         var islandOffset = random.NextFloat2(-5000f, 5000f);
         var densityOffset = random.NextFloat2(-5000f, 5000f);
@@ -76,7 +81,7 @@ public static partial class IslandLayout
             sz = sizeZ,
             k = cellVoxels,
             seaTop = SeaLevel * cellVoxels - WaterDrop,
-            rustAtoll = rustAtoll,
+            region = settings.shape,
             seed = seed,
             shape = shape,
             grassOffset = random.NextFloat2(-5000f, 5000f),
@@ -95,7 +100,7 @@ public static partial class IslandLayout
         {
             sx = sizeX,
             sz = sizeZ,
-            rustAtoll = rustAtoll,
+            region = settings.shape,
             atollAngle = atollAngle,
             islandOffset = islandOffset,
             densityOffset = densityOffset,
@@ -143,7 +148,7 @@ public static partial class IslandLayout
         public int sx, sz;
         // Вокселей в клетке; верх воды в вокселях: вода стоит в вокселях ниже seaTop
         public int k, seaTop;
-        public bool rustAtoll;
+        public ArenaShape region;
         public uint seed;
         public float2 grassOffset;
         // Сколько суши в клетке (IslandShapeJob)
@@ -181,22 +186,31 @@ public static partial class IslandLayout
             // Временные массивы — параметрами, а не полями: незаполненное поле-массив джобы не даёт её запустить
             var occupied = new NativeArray<bool>(n, Allocator.Temp);
             rnd = new Random(seed);
+            bool rustAtoll = region == ArenaShape.RustAtoll;
             if (rustAtoll)
                 atollAngle = rnd.NextFloat(0f, 2f * math.PI);
 
-            Terrain(shape);
+            if (region is ArenaShape.Terraces or ArenaShape.Jungle)
+                TerraceTerrain();
+            else
+                Terrain(shape);
+
             if (rustAtoll)
             {
                 for (int i = 0; i < n; i++)
                     if (IsWater(i) || shape[i] < 0.045f)
                         outFlags[i] |= ArenaLayout.FlagSand;
             }
-            else
+            else if (region == ArenaShape.Island)
                 Sand(shape);
 
             var landings = new NativeList<int2>(8, Allocator.Temp);
             if (rustAtoll)
                 PlaceAtollSites(landings, occupied);
+            else if (region == ArenaShape.Terraces)
+                PlaceTerraces(landings, occupied);
+            else if (region == ArenaShape.Jungle)
+                PlaceJungle(landings, occupied);
             else
             {
                 PlaceLandings(landings, occupied);
@@ -263,7 +277,7 @@ public static partial class IslandLayout
                     if (shape[i] >= 0f)
                     {
                         float fromShore = (toWater[i] - 0.5f) * k;
-                        surface = rustAtoll
+                        surface = region == ArenaShape.RustAtoll
                             ? seaTop + math.min(fromShore / 5f, 7f) - 0.49f
                             : seaTop + math.min(fromShore / StepVoxels, MaxLand) - 0.49f;
                     }
@@ -468,6 +482,35 @@ public static partial class IslandLayout
             }
         }
 
+        void PlaceGradedSite(int2 cell, int2 facing, ResourceKind kind, byte variant, int halfLength, int halfWidth,
+            int deckHeight, NativeArray<bool> occupied, float slope = 12f)
+        {
+            // Площадка задаёт высоту пола постройки. По краям песчаная отмель
+            // спускается к дну, чтобы игрок и рейдеры могли подходить с разных сторон.
+            var across = new int2(-facing.y, facing.x);
+            var extentVoxels = math.abs(facing) * halfLength + math.abs(across) * halfWidth;
+            var extents = (int2)math.ceil(((float2)extentVoxels + slope) / k);
+            for (int z = -extents.y; z <= extents.y; z++)
+                for (int x = -extents.x; x <= extents.x; x++)
+                {
+                    var delta = new int2(x, z);
+                    var p = cell + delta;
+                    if (!Inside(p))
+                        continue;
+                    int along = math.abs(delta.x * facing.x + delta.y * facing.y) * k;
+                    int side = math.abs(delta.x * across.x + delta.y * across.y) * k;
+                    int distance = math.max(along - halfLength, side - halfWidth);
+                    if (distance >= slope || (distance > 0 && occupied[Idx(p.x, p.y)]))
+                        continue;
+                    int i = Idx(p.x, p.y);
+                    SetSurface(i, math.lerp(deckHeight, outSurface[i], math.saturate(distance / slope)));
+                    if (region == ArenaShape.Terraces && distance <= 0)
+                        outFlags[i] = ArenaLayout.FlagSand;
+                    occupied[i] = true;
+                }
+            outResources.Add(new ResourcePoint { cell = cell, kind = kind, team = -1, facing = facing, variant = variant });
+        }
+
         static bool Far(int2 c, NativeList<int2> others, float distance)
         {
             for (int k = 0; k < others.Length; k++)
@@ -500,10 +543,14 @@ public static partial class IslandLayout
                     // Кроны пальм и деревьев до 15 вокселей (3,4 м) в стороны: стволы не теснее 7 клеток (3,2 м),
                     // между ними проходы и поляны
                     float treeChance = shape[i] > 0.12f ? 0.02f : 0.008f;
+                    if (region == ArenaShape.Terraces)
+                        treeChance = (outFlags[i] & ArenaLayout.FlagSand) != 0 ? 0.006f : 0.022f;
+                    if (region == ArenaShape.Jungle)
+                        treeChance = (outFlags[i] & ArenaLayout.FlagSand) != 0 ? 0.012f : 0.055f;
                     if (roll < treeChance)
                     {
                         outTrees.Add(c);
-                        Occupy(occupied, c, 7);
+                        Occupy(occupied, c, region == ArenaShape.Jungle ? 6 : 7);
                     }
                     else if (roll < treeChance + 0.004f)
                     {

@@ -76,6 +76,18 @@ public sealed class RaidGatherSpots
                 case ResourceKind.Wreck:
                     spots.Add(Box(SiteRoot(arena, cell), new int3(-25, -2, -25), new int3(26, 19, 26)));
                     break;
+                case ResourceKind.Palace:
+                case ResourceKind.Pavilion:
+                case ResourceKind.Temple:
+                case ResourceKind.Reliquary:
+                case ResourceKind.Shrine:
+                {
+                    // Подходы к ящику свободны. По бокам стоят две тумбы с оборудованием.
+                    var root = SiteRoot(arena, cell);
+                    for (int side = -1; side <= 1; side += 2)
+                        spots.Add(OrientedBox(root, resource.facing, new int3(-2, 0, side * 9 - 2), new int3(2, 4, side * 9 + 2)));
+                    break;
+                }
                 case ResourceKind.Freighter:
                 {
                     var root = SiteRoot(arena, cell);

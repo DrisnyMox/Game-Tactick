@@ -34,16 +34,46 @@ public static partial class ArenaDecorator
         using var random = NewRandom(seed);
         var job = Job(voxels, dims, cellVoxels, layout, columnHeight, biome, wallHeight, random);
         int trees = layout.trees.Length;
-        for (int from = 0; from < trees; from += TreesPerPart)
+        int batch = biome == ArenaBiome.Jungle ? 16 : TreesPerPart;
+        for (int from = 0; from < trees; from += batch)
         {
             job.firstTree = from;
-            job.endTree = math.min(from + TreesPerPart, trees);
+            job.endTree = math.min(from + batch, trees);
             job.last = false;
             job.Run();
             yield return null;
         }
         job.firstTree = job.endTree = trees;
         job.last = true;
+        if (biome == ArenaBiome.Jungle)
+        {
+            // В WebGL храм с башнями не должен занять целый кадр загрузки.
+            // Камни и причалы идут до ворот. Каждый ряд большого храма — отдельный шаг.
+            job.endResource = 0;
+            job.Run();
+            yield return null;
+            for (int i = 0; i < layout.resources.Length; i++)
+            {
+                job.firstResource = i;
+                job.endResource = i + 1;
+                job.sitesOnly = true;
+                if (layout.resources[i].kind == ResourceKind.Temple)
+                {
+                    for (int row = -3; row <= 3; row++)
+                    {
+                        job.firstRow = job.lastRow = row;
+                        job.Run();
+                        yield return null;
+                    }
+                }
+                else
+                {
+                    job.Run();
+                    yield return null;
+                }
+            }
+            yield break;
+        }
         job.Run();
         yield return null;
     }
@@ -63,6 +93,9 @@ public static partial class ArenaDecorator
         return new DecorateJob
         {
             endTree = layout.trees.Length,
+            endResource = layout.resources.Length,
+            firstRow = -3,
+            lastRow = 3,
             last = true,
             random = random,
             voxels = voxels,
@@ -103,6 +136,8 @@ public static partial class ArenaDecorator
         // Деревья этой части; last — после них камни, стены и постройки
         public int firstTree, endTree;
         public bool last;
+        public int firstResource, endResource, firstRow, lastRow;
+        public bool sitesOnly;
         // Одно число на всю карту: следующая часть продолжает с места прошлой
         public NativeArray<DotNetRandom> random;
         // Поверхность рельефа столбцов в вокселях (до построек): от неё встают постройки острова
@@ -131,6 +166,10 @@ public static partial class ArenaDecorator
                     case ArenaBiome.Desert:
                         Cactus(ref writer, root, ref rnd);
                         break;
+                    case ArenaBiome.Jungle:
+                        Rainforest(ref fine, VoxelRoot(cell), (flags[cell.y * sizeX + cell.x] & ArenaLayout.FlagSand) != 0, ref rnd);
+                        break;
+                    case ArenaBiome.Terraces:
                     case ArenaBiome.Tropic:
                         // На песке пальмы, на траве пальмы, лиственные деревья и кусты
                         var at = VoxelRoot(cell);
@@ -148,10 +187,17 @@ public static partial class ArenaDecorator
                 }
             }
 
+            if (last)
+            {
+                if (!sitesOnly)
+                    RocksAndWalls(ref writer, ref rnd);
+                Sites(ref writer, ref fine, ref rnd);
+            }
             random[0] = rnd;
-            if (!last)
-                return;
+        }
 
+        void RocksAndWalls(ref Writer writer, ref DotNetRandom rnd)
+        {
             for (int k = 0; k < rocks.Length; k++)
             {
                 var cell = rocks[k];
@@ -166,8 +212,11 @@ public static partial class ArenaDecorator
                 for (int y = 0; y < top; y++)
                     writer.Set(new int3(wall.cell.x, ground + y, wall.cell.y), Wall);
             }
+        }
 
-            for (int k = 0; k < resources.Length; k++)
+        void Sites(ref Writer writer, ref Writer fine, ref DotNetRandom rnd)
+        {
+            for (int k = firstResource; k < endResource; k++)
             {
                 var resource = resources[k];
                 var cell = resource.cell;
@@ -176,16 +225,52 @@ public static partial class ArenaDecorator
                 switch (resource.kind)
                 {
                     case ResourceKind.Landing:
-                        if (biome == ArenaBiome.RustAtoll)
+                        if (biome == ArenaBiome.Jungle)
+                            StoneLanding(ref fine, VoxelRoot(cell), facing);
+                        else if (biome == ArenaBiome.RustAtoll)
                             AtollLanding(ref fine, VoxelRoot(cell), facing);
                         else
-                            Landing(ref fine, VoxelRoot(cell), facing);
+                        {
+                            var pier = VoxelRoot(cell);
+                            Landing(ref fine, pier, facing);
+                            if (biome == ArenaBiome.Terraces)
+                            {
+                                // Швартов соединяет борт с настилом над глубоким участком у причала.
+                                var across = new int3(-facing.z, 0, facing.x);
+                                for (int a = 5; a <= 6; a++)
+                                    fine.Set(pier + facing * 32 + across * a, Wood);
+                            }
+                        }
                         break;
                     case ResourceKind.Ruin:
                         Ruin(ref fine, VoxelRoot(cell), ref rnd);
                         break;
+                    case ResourceKind.Temple:
+                        Temple(ref fine, VoxelRoot(cell), facing, resource.variant, firstRow, lastRow, ref rnd);
+                        break;
+                    case ResourceKind.Reliquary:
+                        Relics(ref fine, VoxelRoot(cell), facing);
+                        break;
+                    case ResourceKind.Shrine:
+                        Shrine(ref fine, VoxelRoot(cell), facing, resource.variant, ref rnd);
+                        break;
+                    case ResourceKind.RiverGate:
+                        RiverGate(ref fine, VoxelRoot(cell), ref rnd);
+                        break;
                     case ResourceKind.Wreck:
                         Wreck(ref fine, VoxelRoot(cell), facing, ref rnd);
+                        break;
+                    case ResourceKind.Palace:
+                        Palace(ref fine, VoxelRoot(cell), ref rnd);
+                        break;
+                    case ResourceKind.Pavilion:
+                        Pavilion(ref fine, VoxelRoot(cell), facing, resource.variant, ref rnd);
+                        break;
+                    case ResourceKind.Aqueduct:
+                        Aqueduct(ref fine, VoxelRoot(cell), ref rnd);
+                        break;
+                    case ResourceKind.Sailboat:
+                        Sailboat(ref fine, VoxelRoot(cell), facing, resource.variant != 0);
                         break;
                     case ResourceKind.Freighter:
                         Freighter(ref fine, VoxelRoot(cell), facing, ref rnd);

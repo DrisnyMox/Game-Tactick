@@ -23,6 +23,8 @@ public static class ArenaBiomes
         ArenaBiome.Winter => "зима",
         ArenaBiome.Tropic => "тропики",
         ArenaBiome.RustAtoll => "Ржавый Атолл",
+        ArenaBiome.Terraces => "Цветущие террасы",
+        ArenaBiome.Jungle => "Храм лиан",
         _ => "пустыня",
     };
 
@@ -32,7 +34,7 @@ public static class ArenaBiomes
         {
             ArenaBiome.Winter => highHeight + 3,
             // В тропиках снега нет
-            ArenaBiome.Tropic or ArenaBiome.RustAtoll => int.MaxValue / 4,
+            ArenaBiome.Tropic or ArenaBiome.RustAtoll or ArenaBiome.Terraces or ArenaBiome.Jungle => int.MaxValue / 4,
             _ => highHeight + 15,
         };
 
@@ -41,7 +43,8 @@ public static class ArenaBiomes
         ArenaBiome.Summer => new Color32(170, 200, 226, 255),
         ArenaBiome.Autumn => new Color32(200, 186, 162, 255),
         ArenaBiome.Winter => new Color32(212, 222, 234, 255),
-        ArenaBiome.Tropic => new Color32(190, 222, 230, 255),
+        ArenaBiome.Jungle => new Color32(154, 207, 195, 255),
+        ArenaBiome.Tropic or ArenaBiome.Terraces => new Color32(190, 222, 230, 255),
         _ => new Color32(226, 206, 170, 255),
     };
 
@@ -126,6 +129,52 @@ public static class ArenaBiomes
                 // Бетон руин
                 p[SlotWallTop] = new Color32(176, 174, 166, 255);
                 p[SlotWallSide] = new Color32(148, 146, 138, 255);
+                break;
+
+            case ArenaBiome.Jungle:
+                p[SlotStoneTop] = new Color32(107, 123, 101, 255);
+                p[SlotStoneSide] = new Color32(68, 82, 73, 255);
+                p[SlotDirt] = new Color32(101, 75, 53, 255);
+                p[SlotGrassTop] = new Color32(76, 139, 69, 255);
+                p[SlotSand] = new Color32(225, 205, 150, 255);
+                p[SlotWater] = new Color32(17, 177, 158, 255);
+                p[SlotWoodSide] = new Color32(90, 55, 37, 255);
+                p[SlotWoodTop] = new Color32(154, 104, 66, 255);
+                p[SlotLeaves] = new Color32(28, 103, 64, 255);
+                p[SlotLeavesAlt] = new Color32(96, 164, 58, 255);
+                // Тёплый песчаник, потемневшая бронза, вставки бирюзы и золота.
+                p[SlotWallTop] = new Color32(184, 151, 105, 255);
+                p[SlotWallSide] = new Color32(137, 100, 71, 255);
+                p[SlotMarker] = new Color32(232, 190, 127, 255);
+                p[SlotRustTop] = new Color32(61, 137, 119, 255);
+                p[SlotRustSide] = new Color32(28, 84, 77, 255);
+                p[SlotTech] = new Color32(64, 242, 209, 255);
+                p[SlotMetal] = new Color32(234, 149, 42, 255);
+                p[SlotTeamOne] = new Color32(255, 133, 146, 255);
+                p[SlotTeamTwo] = new Color32(224, 49, 89, 255);
+                break;
+
+            case ArenaBiome.Terraces:
+                p[SlotStoneTop] = new Color32(139, 143, 114, 255);
+                p[SlotStoneSide] = new Color32(92, 96, 84, 255);
+                p[SlotDirt] = new Color32(119, 96, 69, 255);
+                p[SlotGrassTop] = new Color32(84, 141, 56, 255);
+                p[SlotSand] = new Color32(241, 214, 160, 255);
+                p[SlotWater] = new Color32(12, 171, 149, 255);
+                p[SlotWoodSide] = new Color32(99, 57, 39, 255);
+                p[SlotWoodTop] = new Color32(153, 99, 59, 255);
+                p[SlotLeaves] = new Color32(31, 111, 62, 255);
+                p[SlotLeavesAlt] = new Color32(110, 166, 53, 255);
+                p[SlotWallTop] = new Color32(219, 164, 116, 255);
+                p[SlotWallSide] = new Color32(165, 101, 71, 255);
+                p[SlotMarker] = new Color32(255, 218, 159, 255);
+                p[SlotMetal] = new Color32(201, 139, 57, 255);
+                p[SlotRustTop] = new Color32(113, 186, 157, 255);
+                p[SlotRustSide] = new Color32(39, 122, 112, 255);
+                // Два оттенка бугенвиллеи и тёмная ткань навесов.
+                p[SlotTeamTwo] = new Color32(226, 43, 93, 255);
+                p[SlotTeamOne] = new Color32(255, 133, 154, 255);
+                p[SlotTeamTwoDark] = new Color32(157, 31, 54, 255);
                 break;
 
             case ArenaBiome.RustAtoll:

@@ -37,6 +37,8 @@ public sealed class RaidHud
     readonly int pocketMaterials;
     readonly List<Toast> toasts = new();
     readonly List<(string text, float time)> notices = new();
+    readonly List<Rect> pointMarkers = new(4);
+    readonly GUIContent pointText = new();
     Rect? inventoryBounds;
     GUIStyle summaryBody, summaryButton;
     GUIContent summaryText;
@@ -89,6 +91,7 @@ public sealed class RaidHud
         inventoryBounds = openInventoryBounds;
         int font = LoopGui.FontSize;
         var cam = Camera.main;
+        pointMarkers.Clear();
         DrawExtractionMarks(cam, font);
         DrawPickupLabels(cam, font);
         if (cache)
@@ -165,8 +168,26 @@ public sealed class RaidHud
 
         float distance = RaidDirector.Flat(position - player.transform.position).magnitude;
         var style = LoopGui.Label(font, TextAnchor.LowerCenter);
-        DrawWorldLabel(new Rect(screen.x - 150, Screen.height - screen.y - font * 2.5f, 300, font * 2.5f),
-            $"{title}\n{Mathf.RoundToInt(distance)} м", style, color);
+        pointText.text = $"{title}\n{Mathf.RoundToInt(distance)} м";
+        // С высадки дальний выход и ящик в храме могут лежать на одном луче.
+        // Сохраняем направление на цель, смещая только пересекающиеся подписи.
+        float width = style.CalcSize(pointText).x + 6f;
+        float height = font * 2.5f;
+        float x = Mathf.Clamp(screen.x - width * 0.5f, 2f, Screen.width - width - 2f);
+        float y = Mathf.Clamp(Screen.height - screen.y - height, 2f, Screen.height - height - 2f);
+        var bounds = new Rect(x, y, width, height);
+        float step = height + 3f;
+        int rowsAbove = Mathf.FloorToInt((y - 2f) / step);
+        for (int row = 0; row <= pointMarkers.Count; row++)
+        {
+            bounds.y = y + (row <= rowsAbove ? -row : row - rowsAbove) * step;
+            bool overlaps = false;
+            foreach (var marker in pointMarkers)
+                overlaps |= marker.Overlaps(bounds);
+            if (!overlaps) break;
+        }
+        pointMarkers.Add(bounds);
+        DrawWorldLabel(bounds, pointText.text, style, color);
     }
 
     void DrawPickupLabels(Camera cam, int font)

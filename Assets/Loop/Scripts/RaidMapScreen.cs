@@ -17,6 +17,8 @@ public sealed partial class RaidMapScreen : MonoBehaviour
     [SerializeField] Texture2D chart;
     [SerializeField] Texture2D islandPreview;
     [SerializeField] Texture2D atollPreview;
+    [SerializeField] Texture2D terracesPreview;
+    [SerializeField] Texture2D junglePreview;
 
     sealed class Region
     {
@@ -61,11 +63,17 @@ public sealed partial class RaidMapScreen : MonoBehaviour
     {
         // SetupEquipment пересоздаёт Canvas, поэтому берём единственное окно снаряжения открытой базы.
         equipment = FindAnyObjectByType<EquipmentScreen>();
-        if (!player || !events || !chart || !islandPreview || !atollPreview || !equipment)
-            throw new InvalidOperationException("RaidMapScreen: нужны игрок, EventSystem, карта, оба превью и окно снаряжения.");
+        if (!player || !events || !chart || !islandPreview || !atollPreview || !terracesPreview || !junglePreview || !equipment)
+            throw new InvalidOperationException("RaidMapScreen: нужны игрок, EventSystem, карта, превью всех районов и окно снаряжения.");
 
         regions = new[]
         {
+            new Region(ArenaShape.Terraces, "Цветущие террасы",
+                "Парусники в мелком проливе. Лестницы ведут с пляжа на террасы дворца.",
+                "Дворец и садовые павильоны", terracesPreview, new Vector2(0.14f, 0.55f)),
+            new Region(ArenaShape.Jungle, "Храм лиан",
+                "По обе стороны протоки в джунглях скрыты храмы с крытыми галереями.",
+                "Залы, сокровищницы и святилища", junglePreview, new Vector2(0.27f, 0.17f)),
             new Region(ArenaShape.Island, "Бирюзовые Пределы",
                 "Пальмовые острова, песчаные берега и мелководные лагуны.",
                 "Руины и остовы судов", islandPreview, new Vector2(0.32f, 0.35f)),
@@ -139,7 +147,9 @@ public sealed partial class RaidMapScreen : MonoBehaviour
 
         if (!rules.activeSelf && (keyboard.leftArrowKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame))
         {
-            Select(keyboard.leftArrowKey.wasPressedThisFrame ? regions[0] : regions[1]);
+            int step = keyboard.leftArrowKey.wasPressedThisFrame ? -1 : 1;
+            int index = (Array.IndexOf(regions, selected) + step + regions.Length) % regions.Length;
+            Select(regions[index]);
             Focus(selected.Marker);
             return;
         }

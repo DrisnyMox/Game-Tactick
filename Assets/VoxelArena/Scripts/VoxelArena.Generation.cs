@@ -80,9 +80,13 @@ public partial class VoxelArena
         if (ChunkSize % cellVoxels != 0)
             throw new InvalidOperationException($"cellVoxels = {cellVoxels}: размер чанка {ChunkSize} должен делиться на него");
 
-        Biome = generation.shape == ArenaShape.RustAtoll
-            ? ArenaBiome.RustAtoll
-            : ArenaBiomes.Resolve(generation.biome, generation.seed);
+        Biome = generation.shape switch
+        {
+            ArenaShape.RustAtoll => ArenaBiome.RustAtoll,
+            ArenaShape.Terraces => ArenaBiome.Terraces,
+            ArenaShape.Jungle => ArenaBiome.Jungle,
+            _ => ArenaBiomes.Resolve(generation.biome, generation.seed),
+        };
         int k = cellVoxels;
         // Без рабочих потоков (WebGL) джобы считает главный поток: они делятся на пачки, чтобы кадр не вставал
         bool parts = spread && JobsUtility.JobWorkerCount == 0;

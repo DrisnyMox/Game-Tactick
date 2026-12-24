@@ -8,7 +8,12 @@ public sealed partial class RaidMapScreen
     {
         var page = BuildPage("Raid Map Canvas", transform, out screen);
         Layout(page);
-        tabOrder = new[] { regions[0].Marker, regions[1].Marker, prepare, showRules, back };
+        tabOrder = new Button[regions.Length + 3];
+        for (int i = 0; i < regions.Length; i++)
+            tabOrder[i] = regions[i].Marker;
+        tabOrder[^3] = prepare;
+        tabOrder[^2] = showRules;
+        tabOrder[^1] = back;
     }
 
     void Layout(RectTransform page)

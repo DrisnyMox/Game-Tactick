@@ -30,14 +30,14 @@ public static partial class IslandLayout
                 landings.Add(landing);
                 outResources.Add(new ResourcePoint { cell = landing, kind = ResourceKind.Landing, team = -1, facing = sea });
                 var yard = landing - sea * inland;
-                PlaceAtollSite(yard, -sea, ResourceKind.Shipyard, DrawType(ref yardTypes),
+                PlaceGradedSite(yard, -sea, ResourceKind.Shipyard, DrawType(ref yardTypes),
                     ArenaDecorator.ShipyardHalfLength, ArenaDecorator.ShipyardHalfWidth, approachHeight, occupied);
                 GradeAtollApproach(landing, -sea, inland - ArenaDecorator.ShipyardHalfLength / k, approachHeight, occupied);
             }
 
             var ship = (int2)math.round(MapCenter + rnd.NextFloat2(-8f, 8f));
             var shipFacing = Cardinal(rnd.NextFloat(0f, 2f * math.PI));
-            PlaceAtollSite(ship, shipFacing, ResourceKind.Freighter, 0,
+            PlaceGradedSite(ship, shipFacing, ResourceKind.Freighter, 0,
                 ArenaDecorator.FreighterHalfLength, ArenaDecorator.FreighterHalfWidth, seaTop, occupied);
 
             uint platformTypes = (1u << (int)AtollPlatform.Count) - 1u;
@@ -90,7 +90,7 @@ public static partial class IslandLayout
                 var facing = Cardinal(angle);
                 if (!AtollSpaceAvailable(cell, facing, length, width, occupied))
                     continue;
-                PlaceAtollSite(cell, facing, ResourceKind.SalvagePlatform, type, length, width, seaTop, occupied);
+                PlaceGradedSite(cell, facing, ResourceKind.SalvagePlatform, type, length, width, seaTop, occupied);
                 return;
             }
             throw new System.InvalidOperationException("Rust Atoll lagoon has no room for a salvage platform.");
@@ -115,7 +115,7 @@ public static partial class IslandLayout
                     const int length = ArenaDecorator.DebrisHalfLength, width = ArenaDecorator.DebrisHalfWidth;
                     if (!AtollSpaceAvailable(cell, facing, length, width, occupied))
                         continue;
-                    PlaceAtollSite(cell, facing, ResourceKind.AtollDebris, (byte)type, length, width,
+                    PlaceGradedSite(cell, facing, ResourceKind.AtollDebris, (byte)type, length, width,
                         math.max(seaTop - 1, ground), occupied, 7f);
                     break;
                 }
@@ -132,33 +132,6 @@ public static partial class IslandLayout
                     if (occupied[Idx(x, z)])
                         return false;
             return true;
-        }
-
-        void PlaceAtollSite(int2 cell, int2 facing, ResourceKind kind, byte variant, int halfLength, int halfWidth,
-            int deckHeight, NativeArray<bool> occupied, float slope = 12f)
-        {
-            // Тонкий выровненный слой под палубой задаёт её высоту. По краям песчаная отмель
-            // спускается к дну, чтобы игрок и рейдеры могли подходить с разных сторон.
-            var across = new int2(-facing.y, facing.x);
-            var extentVoxels = math.abs(facing) * halfLength + math.abs(across) * halfWidth;
-            var extents = (int2)math.ceil(((float2)extentVoxels + slope) / k);
-            for (int z = -extents.y; z <= extents.y; z++)
-                for (int x = -extents.x; x <= extents.x; x++)
-                {
-                    var delta = new int2(x, z);
-                    var p = cell + delta;
-                    if (!Inside(p))
-                        continue;
-                    int along = math.abs(delta.x * facing.x + delta.y * facing.y) * k;
-                    int side = math.abs(delta.x * across.x + delta.y * across.y) * k;
-                    int distance = math.max(along - halfLength, side - halfWidth);
-                    if (distance >= slope || (distance > 0 && occupied[Idx(p.x, p.y)]))
-                        continue;
-                    int i = Idx(p.x, p.y);
-                    SetSurface(i, math.lerp(deckHeight, outSurface[i], math.saturate(distance / slope)));
-                    occupied[i] = true;
-                }
-            outResources.Add(new ResourcePoint { cell = cell, kind = kind, team = -1, facing = facing, variant = variant });
         }
 
         static float2 AtollDirection(float angle) => new(math.cos(angle), math.sin(angle));

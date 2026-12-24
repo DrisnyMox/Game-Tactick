@@ -8,7 +8,7 @@ public struct ResourcePoint
     public int team;
     /// <summary>Остров: шаг клетки в сторону моря (причал и остов смотрят в море)</summary>
     public int2 facing;
-    /// <summary>Вариант постройки Атолла. Тип перечисления определяется полем kind.</summary>
+    /// <summary>Вариант постройки. Тип перечисления определяется полем kind.</summary>
     public byte variant;
 }
 

@@ -5,4 +5,6 @@ public enum ArenaShape
     Island,
     RustAtoll,
     Base,
+    Terraces,
+    Jungle,
 }

@@ -16,4 +16,16 @@ public enum ResourceKind
     Shipyard,
     /// <summary>Ржавый Атолл: баржи и береговые укрытия без ящика с добычей</summary>
     AtollDebris,
+    /// <summary>Цветущие террасы. Дворец и садовые павильоны с ящиками на нижнем ярусе.</summary>
+    Palace,
+    Pavilion,
+    /// <summary>Ориентиры пролива без ящиков.</summary>
+    Aqueduct,
+    Sailboat,
+    /// <summary>Храм лиан. Ящики в центральном зале, боковых сокровищницах и малых святилищах.</summary>
+    Temple,
+    Reliquary,
+    Shrine,
+    /// <summary>Ворота над протокой, без ящика.</summary>
+    RiverGate,
 }

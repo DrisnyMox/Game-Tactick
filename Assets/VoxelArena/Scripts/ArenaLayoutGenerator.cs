@@ -69,7 +69,7 @@ public static partial class ArenaLayoutGenerator
     {
         if (settings.shape == ArenaShape.Base)
             return BaseLayout.Schedule(settings, sizeX, sizeY, sizeZ, cellVoxels);
-        if (settings.shape is ArenaShape.Island or ArenaShape.RustAtoll)
+        if (settings.shape is ArenaShape.Island or ArenaShape.RustAtoll or ArenaShape.Terraces or ArenaShape.Jungle)
             return IslandLayout.Schedule(settings, sizeX, sizeY, sizeZ, cellVoxels, parts);
 
         var layout = new ArenaLayout(sizeX, sizeZ);

@@ -224,6 +224,14 @@ public partial class RaidDirector : MonoBehaviour
         if (state != State.Playing)
             return;
 
+        if (arena.Biome == ArenaBiome.Jungle)
+        {
+            // Влажная дымка только в сцене этой вылазки. Вблизи проёмы остаются контрастными.
+            RenderSettings.fogColor = ArenaBiomes.FogColor(arena.Biome);
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.011f;
+            RenderSettings.fog = true;
+        }
         var layout = arena.Layout;
         GatherSpots.Collect(layout);
         CollectSpawnCells(layout);
@@ -251,11 +259,11 @@ public partial class RaidDirector : MonoBehaviour
             }
             else if (resource.kind == ResourceKind.CapturePoint)
                 exitCandidates.Add(arena.CellTop(resource.cell));
-            else if (resource.kind != ResourceKind.AtollDebris)
+            else if (resource.kind is not (ResourceKind.AtollDebris or ResourceKind.Aqueduct or ResourceKind.Sailboat or ResourceKind.RiverGate))
                 crates.Add(SiteFloor(resource));
         }
         int landmarkCount = crates.Count;
-        if (island && arena.Shape != ArenaShape.RustAtoll)
+        if (arena.Shape == ArenaShape.Island)
             AddSandCrates(layout, crates);
         if (!island)
             exits.Add(Ground(arena.BaseTwo));
@@ -346,10 +354,11 @@ public partial class RaidDirector : MonoBehaviour
         strip.transform.localScale = new Vector3((max.x - min.x) / 10f, 1f, (max.z - min.z) / 10f);
         var renderer = strip.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = oceanMaterial;
-        if (arena.Biome == ArenaBiome.RustAtoll)
+        if (arena.Biome is ArenaBiome.RustAtoll or ArenaBiome.Terraces or ArenaBiome.Jungle)
         {
             var properties = new MaterialPropertyBlock();
-            properties.SetColor(OceanBaseColor, new Color32(54, 83, 104, 255));
+            properties.SetColor(OceanBaseColor, arena.Biome is ArenaBiome.Terraces or ArenaBiome.Jungle
+                ? new Color32(19, 154, 145, 255) : new Color32(54, 83, 104, 255));
             renderer.SetPropertyBlock(properties);
         }
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -448,9 +457,9 @@ public partial class RaidDirector : MonoBehaviour
     }
 
     // Верх земли под точкой: луч сверху по слою Default (арена)
-    Vector3 Ground(Vector3 point)
+    Vector3 Ground(Vector3 point, float above = 15f)
     {
-        if (Physics.Raycast(point + Vector3.up * 15f, Vector3.down, out var hit, 40f, 1, QueryTriggerInteraction.Ignore))
+        if (Physics.Raycast(point + Vector3.up * above, Vector3.down, out var hit, 40f, 1, QueryTriggerInteraction.Ignore))
             return hit.point;
         return point;
     }
@@ -479,8 +488,9 @@ public partial class RaidDirector : MonoBehaviour
             playerDrop = items;
             playerDroppedGearCount = gear.Count;
         }
+        // Начинаем от груди, чтобы под сводом или кроной рюкзак оставался на полу.
         if (!items.IsEmpty || gear.Count > 0)
-            Pickup.Spawn(Ground(chest), items, "рюкзак " + backpack.Owner.name, bagMaterial, 0.55f, gear);
+            Pickup.Spawn(Ground(chest, above: 0f), items, "рюкзак " + backpack.Owner.name, bagMaterial, 0.55f, gear);
     }
 
     void Player_Died(CharacterHealth character)
