@@ -72,6 +72,35 @@ public static class Profile
 
     public static Data Current => data ??= Load();
 
+#if UNITY_EDITOR
+    // Интерактивные проверки могут оборваться между кадрами. Тестовые данные никогда не пишем в PlayerPrefs.
+    static Data beforeProbe;
+    static Action<string> probeWriter;
+    public static string ActiveProbe { get; private set; }
+
+    public static void BeginProbe(string owner, Data isolated, Action<string> write)
+    {
+        if (!Application.isPlaying || ActiveProbe != null)
+            throw new InvalidOperationException("Проверку профиля можно начать только в свободном Play Mode.");
+        if (string.IsNullOrEmpty(owner) || isolated == null || isolated == data || write == null)
+            throw new ArgumentException("Для проверки нужен отдельный профиль и обработчик записи.");
+        beforeProbe = data;
+        probeWriter = write;
+        ActiveProbe = owner;
+        data = isolated;
+    }
+
+    public static void EndProbe(string owner)
+    {
+        if (ActiveProbe == null || owner != ActiveProbe)
+            throw new InvalidOperationException("Эта проверка профиля не запущена.");
+        data = beforeProbe;
+        beforeProbe = null;
+        probeWriter = null;
+        ActiveProbe = null;
+    }
+#endif
+
     /// <summary>Итог вылазки для экрана базы; база показывает его и обнуляет</summary>
     public static RaidResult LastRaid;
 
@@ -79,6 +108,11 @@ public static class Profile
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
+#if UNITY_EDITOR
+        beforeProbe = null;
+        probeWriter = null;
+        ActiveProbe = null;
+#endif
         data = null;
         LastRaid = null;
     }
@@ -299,7 +333,15 @@ public static class Profile
 
     static void Save(Data profile)
     {
-        PlayerPrefs.SetString(Key, JsonUtility.ToJson(profile));
+        var json = JsonUtility.ToJson(profile);
+#if UNITY_EDITOR
+        if (probeWriter != null)
+        {
+            probeWriter(json);
+            return;
+        }
+#endif
+        PlayerPrefs.SetString(Key, json);
         PlayerPrefs.Save();
     }
 

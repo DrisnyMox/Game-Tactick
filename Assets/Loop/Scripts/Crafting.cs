@@ -89,33 +89,65 @@ public static class Crafting
 
     public static bool HasCost((ItemId item, int count)[] cost)
     {
+        if (cost == null || cost.Length == 0)
+            throw new System.ArgumentException("У рецепта не указаны материалы.", nameof(cost));
+        int seen = 0;
+        bool enough = true;
         foreach (var (item, count) in cost)
+        {
+            if (!Items.IsMaterial(item) || count <= 0 || (seen & (1 << (int)item)) != 0)
+                throw new System.ArgumentException($"Ошибочная или повторная строка цены: {item} ×{count}.", nameof(cost));
+            seen |= 1 << (int)item;
             if (Profile.Current.stash[item] < count)
-                return false;
-        return true;
+                enough = false;
+        }
+        return enough;
     }
 
     /// <summary>Сделать часть снаряжения: материалы со склада, часть в профиль, единица опыта её комплекту</summary>
     public static GearPiece Craft(GearRecipe recipe)
     {
         var profile = Profile.Current;
-        int level = Level(Gear.Set(recipe.result));
+        var set = Gear.Set(recipe.result);
+        int level = Level(set);
+        RequireMaterials(recipe.cost);
         var quality = Random.value < NextChance(level) ? Usual(level) + 1 : Usual(level);
-        Spend(recipe.cost);
         var piece = GearPiece.Create(recipe.result, quality);
+        int oldXp = Xp(set);
         profile.gear.Add(piece);
-        profile.setXp[(int)Gear.Set(recipe.result)]++;
-        Profile.Save();
+        if (level < MaxLevel)
+            profile.setXp[(int)set]++;
+        try
+        {
+            PayAndSave(recipe.cost);
+        }
+        catch
+        {
+            profile.gear.RemoveAt(profile.gear.Count - 1);
+            profile.setXp[(int)set] = oldXp;
+            throw;
+        }
         return piece;
     }
 
     /// <summary>Сделать припасы: материалы со склада, результат на склад</summary>
     public static void Craft(Recipe recipe)
     {
-        var profile = Profile.Current;
-        Spend(recipe.cost);
-        profile.stash[recipe.result] += recipe.amount;
-        Profile.Save();
+        if (!Items.IsGear(recipe.result) || recipe.amount <= 0)
+            throw new System.ArgumentException("Неверный результат рецепта припасов.", nameof(recipe));
+        RequireMaterials(recipe.cost);
+        var stash = Profile.Current.stash;
+        int before = stash[recipe.result];
+        stash[recipe.result] = checked(before + recipe.amount);
+        try
+        {
+            PayAndSave(recipe.cost);
+        }
+        catch
+        {
+            stash[recipe.result] = before;
+            throw;
+        }
     }
 
     /// <summary>
@@ -142,9 +174,27 @@ public static class Crafting
         xp = Mathf.Max(xp, XpForLevel(level));
     }
 
-    static void Spend((ItemId item, int count)[] cost)
+    static void RequireMaterials((ItemId item, int count)[] cost)
     {
+        if (!HasCost(cost))
+            throw new System.InvalidOperationException("На складе недостаточно материалов для этого рецепта.");
+    }
+
+    // Если PlayerPrefs отвергнет запись, следующая попытка должна начинаться с прежнего склада.
+    static void PayAndSave((ItemId item, int count)[] cost)
+    {
+        var stash = Profile.Current.stash;
         foreach (var (item, count) in cost)
-            Profile.Current.stash[item] -= count;
+            stash[item] -= count;
+        try
+        {
+            Profile.Save();
+        }
+        catch
+        {
+            foreach (var (item, count) in cost)
+                stash[item] += count;
+            throw;
+        }
     }
 }

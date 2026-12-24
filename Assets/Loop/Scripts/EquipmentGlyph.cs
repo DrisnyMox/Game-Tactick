@@ -5,7 +5,7 @@ using UnityEngine.UI;
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class EquipmentGlyph : MaskableGraphic
 {
-    public enum Kind { Crest, Stats, Close, ZoomIn, ZoomOut, Sort, Warning, Info, Check, Next, Radar }
+    public enum Kind { Crest, Stats, Close, ZoomIn, ZoomOut, Sort, Warning, Info, Check, Next, Radar, Hammer }
 
     [SerializeField] Kind symbol;
     public Kind Symbol
@@ -150,6 +150,11 @@ public sealed class EquipmentGlyph : MaskableGraphic
                 Line(150, 257, 150, 281);
                 Arc(half, 130.7f, -151f * Mathf.Deg2Rad, 23.5f * Mathf.Deg2Rad);
                 Arc(half, 130.7f, -52.5f * Mathf.Deg2Rad, 23.5f * Mathf.Deg2Rad);
+                break;
+            case Kind.Hammer:
+                Fill(new(1, 20), new(13, 8), new(16, 11), new(4, 23));
+                Fill(new(9, 5), new(13, 1), new(23, 11), new(19, 15));
+                Fill(new(9, 5), new(13, 1), new(7, 2), new(3, 6));
                 break;
             case Kind.Crest:
                 Fill(new(1, 6), new(17, 1), new(17, 6), new(6, 9));

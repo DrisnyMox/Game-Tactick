@@ -43,12 +43,16 @@ internal static class BaseScreenUI
     }
 
     internal static Button Control(string name, RectTransform parent, Rect bounds, string caption, UnityEngine.Events.UnityAction action,
-        bool primary = false, int fontSize = 20)
+        bool primary = false, int fontSize = 20) =>
+        Control<Button>(name, parent, bounds, caption, action, primary, fontSize);
+
+    internal static T Control<T>(string name, RectTransform parent, Rect bounds, string caption,
+        UnityEngine.Events.UnityAction action, bool primary, int fontSize) where T : Button
     {
         Color normal = primary ? Accent : Surface;
         var surface = Block(name, parent, bounds, Color.white);
         surface.raycastTarget = true;
-        var button = surface.gameObject.AddComponent<Button>();
+        var button = surface.gameObject.AddComponent<T>();
         button.targetGraphic = surface;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         var colors = button.colors;

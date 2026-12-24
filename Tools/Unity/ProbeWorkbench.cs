@@ -9,7 +9,7 @@ using UnityEngine;
 // материалы, кочевники — на уровень 2), выбрать тунику, сделать её (карточка результата, кочевники — уровень 3), закрыть
 // результат, вынести зелёные и синие штаны кочевника (Crafting.Learn: опыт, затем уровень 7), выбрать и сделать тканевый
 // нагрудник (базовый набор, белое), выбрать патроны, сделать их, выбрать гранаты, закрыть окно. Последний запуск
-// возвращает профиль, каким он был до первого шага (ключ Profile.v1 копируется в PlayerPrefs и обратно).
+// завершает проверку. Все шаги работают на копии профиля в памяти, не меняя сохранение.
 // Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
 // Запускать с паузой в секунду между шагами: окно и карточка результата проявляются.
 // Запуск: unity command run_script --file Tools/Unity/ProbeWorkbench.cs
@@ -17,7 +17,7 @@ public static class ProbeWorkbench
 {
     const string Folder = "Temp/WorkbenchShots";
     const string StepKey = "ProbeWorkbench.step";
-    const string Backup = "ProbeWorkbench.backup";
+    const string Owner = nameof(ProbeWorkbench);
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     static readonly string[] Steps = { "start", "open", "tunic", "make_tunic", "dismiss", "learn", "basic", "make_basic", "ammo", "make_ammo", "grenade", "closed" };
@@ -28,7 +28,14 @@ public static class ProbeWorkbench
         if (!Application.isPlaying)
             return "нужен Play mode (Base)";
         var screen = Object.FindAnyObjectByType<WorkbenchScreen>();
-        int step = SessionState.GetInt(StepKey, 0);
+        int step = Profile.ActiveProbe == Owner ? SessionState.GetInt(StepKey, 0) : 0;
+        if (step == 0)
+        {
+            if (LoopGui.ModalOpen)
+                throw new System.InvalidOperationException("Перед началом проверки закрой окна базы.");
+            var copy = JsonUtility.FromJson<Profile.Data>(JsonUtility.ToJson(Profile.Current));
+            Profile.BeginProbe(Owner, copy, _ => { });
+        }
         Directory.CreateDirectory(Folder);
         ScreenCapture.CaptureScreenshot($"{Folder}/{step}_{Steps[step]}.png", 2);
 
@@ -44,30 +51,26 @@ public static class ProbeWorkbench
 
         bool last = step == Steps.Length - 1;
         if (last)
+        {
             SessionState.EraseInt(StepKey);
-        else
-            SessionState.SetInt(StepKey, step + 1);
+            Profile.EndProbe(Owner);
+            return state + "; профиль возвращён";
+        }
+        SessionState.SetInt(StepKey, step + 1);
         // Снимок делается в конце кадра: шаг — после него, иначе в кадр попал бы уже следующий
         screen.StartCoroutine(Next(screen, step + 1));
-        return state + (last ? "; профиль возвращён" : "");
+        return state;
     }
 
     static IEnumerator Next(WorkbenchScreen screen, int step)
     {
         yield return null;
         yield return null;
-        if (step == Steps.Length)
-        {
-            PlayerPrefs.SetString("Profile.v1", PlayerPrefs.GetString(Backup));
-            PlayerPrefs.DeleteKey(Backup);
-            PlayerPrefs.Save();
-            typeof(Profile).GetField("data", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, null);
+        if (Profile.ActiveProbe != Owner)
             yield break;
-        }
         switch (Steps[step])
         {
             case "open":
-                PlayerPrefs.SetString(Backup, PlayerPrefs.GetString("Profile.v1", ""));
                 var profile = Profile.Current;
                 profile.stash[ItemId.Wood] += 40;
                 profile.stash[ItemId.Scrap] += 40;

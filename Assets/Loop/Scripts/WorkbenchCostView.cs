@@ -1,24 +1,30 @@
 using UnityEngine;
+using UnityEngine.UI;
+using static BaseScreenUI;
 
-/// <summary>
-/// Строка цены рецепта в окне верстака (WorkbenchScreen): цвет материала, имя, сколько на складе и сколько нужно.
-/// Не хватает — число красное. Собирает Tools/Unity/SetupWorkbench.cs.
-/// </summary>
+/// <summary>Материал на складе, расход за одну попытку и остаток либо недостающее количество.</summary>
 public class WorkbenchCostView : MonoBehaviour
 {
-    [SerializeField] UnityEngine.UI.Image dot;
-    [SerializeField] UnityEngine.UI.Text nameLabel;
-    [SerializeField] UnityEngine.UI.Text amountLabel;
+    Image dot;
+    Text material, stock, expense, remaining;
 
-    static readonly Color Enough = new(0.6f, 0.9f, 0.62f);
-    static readonly Color Short = new(1f, 0.55f, 0.45f);
+    internal void Build(RectTransform row)
+    {
+        float h = row.rect.height;
+        dot = Block("Tint", row, new Rect(10, (h - 14) * 0.5f, 14, 14), Ink);
+        material = Label("Name", row, new Rect(34, 0, 164, h), "", 21, Ink);
+        stock = Label("Stock", row, new Rect(200, 0, 108, h), "", 21, Ink, TextAnchor.MiddleRight);
+        expense = Label("Expense", row, new Rect(315, 0, 110, h), "", 21, Ink, TextAnchor.MiddleRight);
+        remaining = Label("Remaining", row, new Rect(429, 0, 145, h), "", 21, Ink, TextAnchor.MiddleRight, true);
+    }
 
     public void Show(ItemId item, int have, int need)
     {
-        gameObject.SetActive(true);
         dot.color = Items.Tint(item);
-        nameLabel.text = Items.Name(item);
-        amountLabel.text = $"{have} / {need}";
-        amountLabel.color = have >= need ? Enough : Short;
+        material.text = Items.Name(item);
+        stock.text = have.ToString();
+        expense.text = $"−{need}";
+        remaining.text = have >= need ? (have - need).ToString() : $"Нужно ещё {need - have}";
+        remaining.color = have >= need ? WorkbenchScreen.Aqua : WorkbenchScreen.Risk;
     }
 }

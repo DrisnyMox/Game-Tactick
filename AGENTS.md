@@ -7,7 +7,8 @@
 Стартовая сцена — `Base` (первая в Build Settings), дальше `Raid`. `SampleScene` — бой 5 на 5 на арене.
 
 - **Цикл «база → вылазка → база»** — `Assets/Loop/Scripts`.
-  - `BaseHub` + `BaseStation`: база, окна склада и торговца (IMGUI). Верстак — своё окно на Canvas `WorkbenchScreen` (`WorkbenchCardView`, `WorkbenchCostView`), крафт и шанс цвета качества от уровня комплекта — `Crafting`. Собирает `Tools/Unity/SetupWorkbench.cs` (после `SetupEquipment.cs`), проверка — `ProbeWorkbench.cs`.
+  - `BaseHub` + `BaseStation` открывают окна базы по E. Склад использует IMGUI, торговец — `TraderWindow` и `BaseScreenUI`.
+  - Верстак — `WorkbenchScreen`. `Tools/Unity/SetupWorkbench.cs` после `SetupEquipment.cs` настраивает Canvas, иконки и связи в Base. Разметку при первом открытии строит `WorkbenchScreen.Layout.cs`. Правила крафта и опыта — `Crafting`, рецепты — `GearRecipe.All` и `Recipe.All`. [Карта кода и проверки](Docs/Devlog.md#окно-верстака).
   - `RaidDirector`: правила вылазки (старт, рейдеры, эвакуация, глубокая вода). HUD рисует `RaidHud`, места добычи рейдеров — `RaidGatherSpots`, карман — `ProtectedPocket`.
   - `Profile`: сохранение в PlayerPrefs (JSON), итог вылазки `Profile.LastRaid`. Предметы — `ItemId`, `Items`, `ItemCounts`, `Recipe`, `Trader`. Имена сцен — `SceneNames`.
   - `Backpack`, `Pickup`, `ExtractionZone`, `Noise`, `LoopGui`.
@@ -52,6 +53,7 @@
 - `powershell -NoProfile -File Tools\Unity\CheckCompile.ps1` — обновляет ассеты (у новых `.cs` появляются `.meta`), перекомпилирует проект и печатает ошибки компиляции. Код выхода 1 — есть ошибки. Запускать только после `unity command editor_stop`: перекомпиляция в Play перезагружает домен, у компонентов пропадают ссылки, и консоль сыплет `NullReferenceException` (`BulletFlight`, `RaidDirector`), хотя код исправен.
 - `powershell -NoProfile -File Tools\Unity\CheckTools.ps1 [Tools/Unity/X.cs ...]` — сухая компиляция скриптов `Tools/Unity` (`run_script --dry_run`, ничего не запускается). Без аргументов проверяет все, это около 5 минут. Нужен после переименований в коде игры. Ссылки через рефлексию так не проверить.
 - В Play: `ProbeLoop.cs`, `ProbeLoopStep.cs`, `ProbeRaidRules.cs` (вылазка), `ProbeGrenade.cs` (граната). После `editor_play` нужен `editor_focus`, а на время проб — `unity command set_autotick --enable true` и `Application.runInBackground = true` (пробы ставят его сами), иначе Editor в фоне почти не идёт: без `runInBackground` Play стоит на втором кадре.
+- Верстак в Play Mode сцены `Base` — [порядок запуска](Docs/Devlog.md#как-проверить-верстак). Для `ProbeWorkbenchRegression.cs` нужен открытый список рецептов, для пошагового `ProbeWorkbench.cs` — закрытые окна базы. Обе проверки используют `Profile.BeginProbe` и `Profile.EndProbe` с изолированным профилем в памяти. В регрессионном тесте ожидаются три предупреждения «Тестовый отказ записи». Признак успеха — последняя строка `PASS` в `Temp/WorkbenchRegression.txt`.
 - Снаряжение: перед работой с надеваемыми частями читать `Docs/Gear.md` (что вышло с каждой частью, на чём уже ошиблись, какой скрипт посадки брать и порядок проверки) и скилл `.agents/skills/gear-fit`. Системного Python нет (`python` — заглушка Windows), скрипты — через Blender: `E:\Software\Blender\blender.exe --background --factory-startup --python`.
 - Вылазка в Play забирает рюкзак профиля (`Profile.TakeCarriedForRaid`) и сохраняет. Перед пробами в `Raid` копировать ключ `Profile.v1` в PlayerPrefs и возвращать после.
 
