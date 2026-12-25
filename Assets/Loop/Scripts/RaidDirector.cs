@@ -90,7 +90,9 @@ public partial class RaidDirector : MonoBehaviour
     readonly List<int2> spawnCells = new();
     ItemCounts playerDrop;
     ItemCounts playerKept;
-    int playerDroppedGearCount;
+    IReadOnlyList<GearPiece> playerDroppedGear = System.Array.Empty<GearPiece>();
+    RaidResultWindow report;
+    bool returning;
     // Надетое не из базового набора: в профиле его на время вылазки нет
     List<GearPiece> raidGear;
     int raidNumber;
@@ -107,7 +109,7 @@ public partial class RaidDirector : MonoBehaviour
     /// <summary>Идёт активная фаза вылазки</summary>
     public bool IsPlaying => state == State.Playing;
     /// <summary>Открыто окно рюкзака и лута</summary>
-    public bool InventoryOpen => lootView.InventoryOpen;
+    public bool InventoryOpen => lootView && lootView.InventoryOpen;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -486,7 +488,7 @@ public partial class RaidDirector : MonoBehaviour
             foreach (var id in Items.All)
                 items[id] -= playerKept[id];
             playerDrop = items;
-            playerDroppedGearCount = gear.Count;
+            playerDroppedGear = gear;
         }
         // Начинаем от груди, чтобы под сводом или кроной рюкзак оставался на полу.
         if (!items.IsEmpty || gear.Count > 0)
@@ -502,8 +504,11 @@ public partial class RaidDirector : MonoBehaviour
         TryCloseBackpack();
         lootView.gameObject.SetActive(false);
         // Обработчик рюкзака подписан раньше (Awake) и уже выложил его содержимое в playerDrop и карман в playerKept
-        Profile.Lose(raidNumber, playerDrop ?? new ItemCounts(), playerKept ?? new ItemCounts(), raidGear,
-            playerDroppedGearCount, player.Bonuses.SaveGearChance);
+        // Магазин тоже потерян, но в мешок для подбора попадает только содержимое рюкзака.
+        var lost = playerDrop ?? new ItemCounts();
+        lost[playerBackpack.AmmoType] += playerShooter.Ammo;
+        Profile.Lose(raidNumber, lost, playerKept ?? new ItemCounts(), raidGear,
+            playerDroppedGear.Count, player.Bonuses.SaveGearChance);
     }
 
     void Raider_Died(CharacterHealth raider)
@@ -537,8 +542,6 @@ public partial class RaidDirector : MonoBehaviour
             if (state != State.Playing)
                 return;
             state = State.Extracted;
-            endTime = Time.time;
-            hud.NotifyExtractionCompleted();
             TryCloseBackpack();
             lootView.gameObject.SetActive(false);
             // Патроны из магазина тоже уходят с вылазки
@@ -546,6 +549,16 @@ public partial class RaidDirector : MonoBehaviour
             playerShooter.SetLoaded(0);
             Profile.Extract(raidNumber, playerBackpack.Contents, raidGear, issuedWeapon, playerBackpack.GearLoot);
             playerBackpack.Clear();
+            var result = Profile.LastRaid;
+            report = new RaidResultWindow(transform, result, result.finds, issuedWeapon.HasValue,
+                arena.Shape, raidNumber, pocketMaterials, lootGearIcons, lootSupplyIcons, lootCardGlow, ReturnToBase);
+            if (result.finds.Length > 0)
+            {
+                var cue = gameObject.AddComponent<AudioSource>();
+                cue.clip = result.finds[0].quality >= GearQuality.Purple ? cacheRareRewardSound : cacheRewardSound;
+                cue.volume = 0.38f;
+                cue.PlayDelayed(0.42f);
+            }
             LoopGui.SetModal(true, player.gameObject);
             return;
         }
@@ -561,6 +574,8 @@ public partial class RaidDirector : MonoBehaviour
 
     void Update()
     {
+        if (returning)
+            return;
         due.Clear();
         foreach (var pair in respawnTimes)
             if (Time.time >= pair.Value)
@@ -589,11 +604,18 @@ public partial class RaidDirector : MonoBehaviour
         UpdateCache();
 
         // Уничтожен: итог через пару секунд, когда тело уже упало
-        if (state == State.Lost && !LoopGui.ModalOpen && Time.time - endTime > LostSummaryDelay)
+        if (report != null)
+        {
+            report.Update();
+            return;
+        }
+        if (state == State.Lost && !LoopGui.ModalOpen && !SettingsMenu.IsOpen && !ArenaLoadingScreen.IsShown &&
+            Time.time - endTime > LostSummaryDelay)
+        {
+            report = new RaidResultWindow(transform, Profile.LastRaid, playerDroppedGear, issuedWeapon.HasValue,
+                arena.Shape, raidNumber, pocketMaterials, lootGearIcons, lootSupplyIcons, lootCardGlow, ReturnToBase);
             LoopGui.SetModal(true, player.gameObject);
-
-        if (state != State.Playing && LoopGui.ModalOpen && keyboard?.enterKey.wasPressedThisFrame == true)
-            ReturnToBase();
+        }
     }
 
     void UpdateBackpackInput(Keyboard keyboard, Gamepad gamepad)
@@ -615,9 +637,9 @@ public partial class RaidDirector : MonoBehaviour
         float wheel = Mouse.current?.scroll.y.ReadValue() ?? 0f;
         if (wheel != 0f)
             lootView.ScrollInventory(wheel > 0f ? -1 : 1);
-        else if (gamepad?.dpad.up.wasPressedThisFrame == true)
+        else if (keyboard?.upArrowKey.wasPressedThisFrame == true || gamepad?.dpad.up.wasPressedThisFrame == true)
             lootView.ScrollInventory(-1);
-        else if (gamepad?.dpad.down.wasPressedThisFrame == true)
+        else if (keyboard?.downArrowKey.wasPressedThisFrame == true || gamepad?.dpad.down.wasPressedThisFrame == true)
             lootView.ScrollInventory(1);
     }
 
@@ -663,6 +685,10 @@ public partial class RaidDirector : MonoBehaviour
 
     void ReturnToBase()
     {
+        if (returning)
+            return;
+        returning = true;
+        Profile.LastRaid = null;
         LoopGui.SetModal(false, player.gameObject);
         SceneManager.LoadScene(SceneNames.Base);
     }
@@ -675,7 +701,5 @@ public partial class RaidDirector : MonoBehaviour
             return;
         if (state == State.Playing)
             hud.Draw(cache, lootView.OpenInventoryBounds);
-        else if (!(state == State.Lost && Time.time - endTime <= LostSummaryDelay) && hud.DrawSummary())
-            ReturnToBase();
     }
 }

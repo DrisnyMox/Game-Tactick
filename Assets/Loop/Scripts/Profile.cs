@@ -33,7 +33,7 @@ public static class Profile
         public int[] setXp = new int[Gear.SetCount];
     }
 
-    /// <summary>Чем кончилась последняя вылазка: показывается на базе один раз</summary>
+    /// <summary>Итог вылазки. После поражения остаётся в памяти до выхода из отчёта.</summary>
     public sealed class RaidResult
     {
         public bool extracted;
@@ -41,11 +41,14 @@ public static class Profile
         public GearKind? recoveredWeapon;
         public int gearLootCount;
         public int gearXpGained;
+        public int[] learned;
+        public GearPiece[] finds = Array.Empty<GearPiece>();
+        public GearPiece issued;
         // Уничтожен: что сохранил защищённый карман
         public ItemCounts kept = new();
         // Уничтожен: надетые части, которые остались на вылазке
-        public string[] lostGear = Array.Empty<string>();
-        public string[] savedGear = Array.Empty<string>();
+        public GearPiece[] lostGear = Array.Empty<GearPiece>();
+        public GearPiece[] savedGear = Array.Empty<GearPiece>();
 
         public string DescribeExtracted()
         {
@@ -101,7 +104,7 @@ public static class Profile
     }
 #endif
 
-    /// <summary>Итог вылазки для экрана базы; база показывает его и обнуляет</summary>
+    /// <summary>Снимок для отчёта в рейде. Сбрасывается перед возвратом на базу.</summary>
     public static RaidResult LastRaid;
 
     // Play Mode входит без перезагрузки домена: прочитанный в прошлом запуске профиль сбрасывается
@@ -348,8 +351,9 @@ public static class Profile
     /// <summary>Стереть прогресс и начать заново</summary>
     public static void Reset()
     {
-        data = NewProfile();
-        Save();
+        var fresh = NewProfile();
+        Save(fresh);
+        data = fresh;
     }
 
     /// <summary>Припасы бесплатного набора выдаются отдельно от личного рюкзака.</summary>
@@ -378,7 +382,13 @@ public static class Profile
         var destination = toBackpack ? Current.carried : Current.stash;
         source[item] -= count;
         destination[item] += count;
-        Save();
+        try { Save(); }
+        catch
+        {
+            destination[item] -= count;
+            source[item] += count;
+            throw;
+        }
     }
 
     /// <summary>Комплект, предметы под риском и припасы на вылазку. Выдача и счётчик сохраняются вместе.</summary>
@@ -425,18 +435,23 @@ public static class Profile
             Current.gear.Add(recovered);
 
         int gearXpGained = 0;
+        var learned = new int[Gear.SetCount];
+        var finds = new List<GearPiece>();
         if (foundGear != null)
         {
-            // Порядок подбора не влияет на опыт: сначала изучаются вещи более низкого качества.
-            var byQuality = new List<GearPiece>(foundGear);
-            byQuality.Sort((a, b) => ((int)a.quality).CompareTo((int)b.quality));
-            foreach (var piece in byQuality)
+            // Изучаем от низкого качества к высокому. Для отчёта разворачиваем уже отсортированный снимок.
+            finds.AddRange(foundGear);
+            finds.Sort((a, b) => ((int)a.quality).CompareTo((int)b.quality));
+            foreach (var piece in finds)
             {
                 var set = Gear.Set(piece.kind);
                 int previousXp = Crafting.Xp(set);
                 Crafting.Learn(piece);
-                gearXpGained += Crafting.Xp(set) - previousXp;
+                int gained = Crafting.Xp(set) - previousXp;
+                learned[(int)set] += gained;
+                gearXpGained += gained;
             }
+            finds.Reverse();
             foreach (var piece in foundGear)
             {
                 piece.worn = false;
@@ -464,6 +479,9 @@ public static class Profile
             recoveredWeapon = issuedWeapon,
             gearLootCount = foundGear?.Count ?? 0,
             gearXpGained = gearXpGained,
+            learned = learned,
+            finds = finds.ToArray(),
+            issued = recovered,
         };
         LastRaid.items.CopyFrom(brought);
     }
@@ -480,18 +498,18 @@ public static class Profile
             return;
 
         FillBasicGearSlots(profile, wornGear);
-        var lostGear = new List<string>();
-        var savedGear = new List<string>();
+        var lostGear = new List<GearPiece>();
+        var savedGear = new List<GearPiece>();
         foreach (var piece in wornGear)
         {
             if (GearBonuses.RollChance(saveGearChance))
             {
                 piece.worn = false;
                 profile.gear.Add(piece);
-                savedGear.Add(Gear.FullName(piece));
+                savedGear.Add(piece);
             }
             else
-                lostGear.Add(Gear.FullName(piece));
+                lostGear.Add(piece);
         }
         foreach (var id in Items.All)
             if (kept[id] > 0)

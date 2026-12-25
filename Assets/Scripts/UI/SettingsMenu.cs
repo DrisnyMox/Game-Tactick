@@ -1,4 +1,6 @@
 using StarterAssets;
+using UnityEngine.UI;
+using static BaseScreenUI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
@@ -31,6 +33,12 @@ public class SettingsMenu : MonoBehaviour
     [SerializeField] SurvivorShooter playerShooter;
 
     UniversalAdditionalCameraData cameraData;
+    Text state;
+    Image knob;
+    float targetX;
+    RectTransform panel;
+    CanvasGroup fade;
+    float opened;
     float pausedTimeScale = 1f;
 
     // Play Mode входит без перезагрузки домена (Enter Play Mode Settings): флаг прошлого запуска сам не обнуляется
@@ -39,6 +47,7 @@ public class SettingsMenu : MonoBehaviour
 
     void Awake()
     {
+        Build();
         cameraData = Camera.main.GetUniversalAdditionalCameraData();
 
         bool shadows = PlayerPrefs.GetInt(ShadowsKey, 1) == 1;
@@ -61,6 +70,17 @@ public class SettingsMenu : MonoBehaviour
 
     void Update()
     {
+        if (IsOpen && knob.rectTransform.anchoredPosition.x != targetX)
+        {
+            var rect = knob.rectTransform;
+            rect.anchoredPosition = new Vector2(Mathf.MoveTowards(rect.anchoredPosition.x, targetX,
+                320 * Time.unscaledDeltaTime), -6);
+        }
+        if (IsOpen && fade.alpha < 1)
+        {
+            fade.alpha = WorkbenchScreen.EaseOut((Time.unscaledTime - opened) / 0.2f);
+            panel.anchoredPosition = Vector2.down * (1 - fade.alpha) * 30;
+        }
         if (Keyboard.current?.escapeKey.wasPressedThisFrame != true)
             return;
         if (IsOpen)
@@ -78,6 +98,8 @@ public class SettingsMenu : MonoBehaviour
     void Open()
     {
         IsOpen = true;
+        opened = Time.unscaledTime;
+        fade.alpha = 0;
         canvas.enabled = true;
         pausedTimeScale = Time.timeScale;
         Time.timeScale = 0f;
@@ -116,5 +138,77 @@ public class SettingsMenu : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    void ApplyShadows(bool value) => cameraData.renderShadows = value;
+    void ApplyShadows(bool value)
+    {
+        cameraData.renderShadows = value;
+        state.text = value ? "Вкл." : "Выкл.";
+        state.color = knob.color = value ? Accent : Muted;
+        targetX = value ? 48 : 6;
+        if (!IsOpen)
+            knob.rectTransform.anchoredPosition = new Vector2(targetX, -6);
+    }
+
+    void Build()
+    {
+        ScaleCanvas(canvas);
+        canvas.sortingOrder = 108;
+        canvas.transform.Find("Dim").GetComponent<Image>().color = new Color32(3, 12, 20, 195);
+        panel = (RectTransform)resumeButton.transform.parent;
+        panel.sizeDelta = new Vector2(782, 544);
+        panel.pivot = panel.anchorMin = panel.anchorMax = Vector2.one * 0.5f;
+        fade = panel.gameObject.AddComponent<CanvasGroup>();
+        var plate = panel.GetComponent<Image>();
+        plate.sprite = null;
+        plate.color = Panel;
+        Block("Rule", panel, new Rect(0, 0, 782, 4), Accent);
+        Block("Pause left", panel, new Rect(43, 49, 13, 50), Accent);
+        Block("Pause right", panel, new Rect(67, 49, 13, 50), Accent);
+        var title = panel.Find("Title").GetComponent<Text>();
+        Position(title.rectTransform, new Rect(106, 31, 620, 82));
+        title.text = "ПАУЗА";
+        title.fontSize = 45;
+        title.fontStyle = FontStyle.Bold;
+        title.color = Ink;
+        title.alignment = TextAnchor.MiddleLeft;
+        Label("Group", panel, new Rect(42, 133, 690, 42), "ГРАФИКА", 21, Muted, bold: true);
+
+        var toggle = (RectTransform)shadowsToggle.transform;
+        Position(toggle, new Rect(42, 188, 698, 128));
+        var box = (Image)shadowsToggle.targetGraphic;
+        box.color = Background;
+        Position(box.rectTransform, new Rect(586, 41, 88, 46));
+        shadowsToggle.graphic.enabled = false;
+        shadowsToggle.graphic = null;
+        knob = Block("Switch", box.rectTransform, new Rect(6, 6, 34, 34), Accent);
+        knob.sprite = box.sprite;
+        knob.type = Image.Type.Sliced;
+        var target = toggle.gameObject.AddComponent<Image>();
+        shadowsToggle.targetGraphic = target;
+        target.color = Color.white;
+        var colors = shadowsToggle.colors;
+        colors.normalColor = Surface;
+        colors.highlightedColor = colors.selectedColor = new Color32(39, 72, 81, 255);
+        colors.pressedColor = Border;
+        shadowsToggle.colors = colors;
+        var label = toggle.Find("Label").GetComponent<Text>();
+        Position(label.rectTransform, new Rect(22, 16, 455, 49));
+        label.fontSize = 28;
+        label.fontStyle = FontStyle.Bold;
+        label.color = Ink;
+        label.text = "Динамические тени";
+        Label("Cost", toggle, new Rect(22, 64, 575, 46), "Отключи, если игра подтормаживает.", 23, Muted);
+        state = Label("State", toggle, new Rect(444, 0, 122, 128), "", 26, Accent, TextAnchor.MiddleRight, true);
+        Emblem(panel, EquipmentGlyph.Kind.Check, new Rect(44, 344, 33, 33), Accent);
+        Label("Save", panel, new Rect(90, 331, 625, 58), "Настройка сохраняется автоматически.", 22, Muted);
+
+        Position((RectTransform)resumeButton.transform, new Rect(42, 422, 698, 80));
+        resumeButton.image.sprite = null;
+        resumeButton.image.color = Accent;
+        var resume = resumeButton.GetComponentInChildren<Text>();
+        resume.text = "Продолжить    [Esc]";
+        resume.fontSize = 28;
+        resume.fontStyle = FontStyle.Bold;
+        resume.color = Background;
+        WorkbenchScreen.BindPress(resumeButton, resume);
+    }
 }

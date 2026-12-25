@@ -80,6 +80,29 @@ public static class LoopGui
         style.normal.textColor = old;
     }
 
+    internal static void Fill(Rect rect, Color color)
+    {
+        var old = GUI.color;
+        GUI.color = color * old;
+        GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        GUI.color = old;
+    }
+
+    internal static void Strip(Rect rect, Color accent, float opacity = 0.9f)
+    {
+        Fill(rect, new Color(0.028f, 0.079f, 0.107f, opacity));
+        Fill(new Rect(rect.x, rect.y, Mathf.Max(2, FontSize * 0.15f), rect.height), accent);
+    }
+
+    internal static void Caption(Rect rect, string value, float size, Color color, TextAnchor anchor = TextAnchor.MiddleLeft)
+    {
+        var style = Label(Mathf.RoundToInt(size), anchor);
+        var old = style.normal.textColor;
+        style.normal.textColor = color;
+        GUI.Label(rect, value, style);
+        style.normal.textColor = old;
+    }
+
     /// <summary>Тёмная подложка окна</summary>
     public static void Panel(Rect rect, float alpha = 0.8f)
     {

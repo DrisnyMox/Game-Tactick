@@ -113,13 +113,44 @@ internal static class BaseScreenUI
         return image;
     }
 
+    internal static void ScaleCanvas(Canvas canvas)
+    {
+        var scaler = canvas.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        scaler.referenceResolution = ReferenceSize;
+        canvas.pixelPerfect = true;
+    }
+
+    internal static Button Press(string name, RectTransform parent, Rect bounds, string caption,
+        UnityEngine.Events.UnityAction action, bool primary = false, int size = 22)
+    {
+        var button = Control(name, parent, bounds, caption, action, primary, size);
+        WorkbenchScreen.BindPress(button, button.GetComponentInChildren<Text>());
+        return button;
+    }
+
+    internal static EquipmentGlyph Emblem(RectTransform parent, EquipmentGlyph.Kind kind, Rect bounds, Color color)
+    {
+        var glyph = Place(kind.ToString(), parent, bounds).gameObject.AddComponent<EquipmentGlyph>();
+        glyph.Symbol = kind;
+        glyph.raycastTarget = false;
+        glyph.color = color;
+        return glyph;
+    }
+
+    internal static void Position(RectTransform rect, Rect bounds)
+    {
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(bounds.x, -bounds.y);
+        rect.sizeDelta = bounds.size;
+    }
+
     internal static RectTransform Place(string name, RectTransform parent, Rect bounds)
     {
         var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
         rect.SetParent(parent, false);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(bounds.x, -bounds.y);
-        rect.sizeDelta = bounds.size;
+        Position(rect, bounds);
         return rect;
     }
 }

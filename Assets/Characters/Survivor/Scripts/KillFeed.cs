@@ -55,7 +55,8 @@ public class KillFeed : MonoBehaviour
     void OnGUI()
     {
         // OnGUI рисуется поверх любого Canvas: под экраном загрузки и меню настроек надписи не нужны
-        if (ArenaLoadingScreen.IsShown || SettingsMenu.IsOpen)
+        if (Event.current.type != EventType.Repaint || ArenaLoadingScreen.IsShown || SettingsMenu.IsOpen ||
+            LoopGui.ModalOpen || RaidDirector.Current && RaidDirector.Current.InventoryOpen)
             return;
         // Циклом, а не RemoveAll с лямбдой: лямбда, которая читает поле, выделяет память при каждом вызове
         for (int i = lines.Count - 1; i >= 0; i--)
@@ -64,14 +65,22 @@ public class KillFeed : MonoBehaviour
         if (lines.Count == 0)
             return;
 
-        int fontSize = Mathf.Clamp(Screen.height / 36, 11, 28);
+        int fontSize = Mathf.Clamp(Screen.height / 44, 11, 28);
         style ??= new GUIStyle(GUI.skin.label);
         style.fontSize = fontSize;
         float y = 10f + fontSize * 2f;
         foreach (var line in lines)
         {
-            line.text.Draw(Screen.width - 20 - line.text.Width(style), y, fontSize * 1.6f, style);
-            y += fontSize * 1.5f;
+            float age = Time.time - line.time;
+            float alpha = Mathf.Clamp01((lineTime - age) * 2.5f);
+            float width = line.text.Width(style) + fontSize;
+            float x = Screen.width - 20 - width + fontSize * (1 - WorkbenchScreen.EaseOut(age / 0.22f));
+            var old = GUI.color;
+            GUI.color = new Color(1, 1, 1, alpha);
+            LoopGui.Strip(new Rect(x, y, width, fontSize * 1.65f), BaseScreenUI.Border, 0.8f);
+            line.text.Draw(x + fontSize * 0.55f, y, fontSize * 1.6f, style);
+            GUI.color = old;
+            y += fontSize * 1.84f;
         }
     }
 }

@@ -12,13 +12,13 @@ public partial class WorkbenchScreen
     bool previewPlaying, receiptPlaying, spendPlaying, upgrade, repeat;
     readonly int[] spent = new int[Items.Count];
 
-    static void BindPress(Button button, Text label)
+    internal static void BindPress(Button button, Text label)
     {
         CenterPivot(label.rectTransform);
         button.gameObject.AddComponent<WorkbenchFeedback>().Bind(button, label.rectTransform);
     }
 
-    static WorkbenchBurst Burst(RectTransform parent, Rect bounds)
+    internal static WorkbenchBurst Burst(RectTransform parent, Rect bounds)
     {
         var burst = Place("Sparks", parent, bounds).gameObject.AddComponent<WorkbenchBurst>();
         burst.raycastTarget = false;
@@ -27,19 +27,19 @@ public partial class WorkbenchScreen
     }
 
     // Все изображения размещены от верхнего левого угла. Масштабируем вокруг центра без смещения.
-    static void CenterPivot(RectTransform rect)
+    internal static void CenterPivot(RectTransform rect)
     {
         rect.anchoredPosition += Vector2.Scale(Vector2.one * 0.5f - rect.pivot, rect.sizeDelta);
         rect.pivot = Vector2.one * 0.5f;
     }
 
-    static float EaseOut(float t)
+    internal static float EaseOut(float t)
     {
         float r = 1 - Mathf.Clamp01(t);
         return 1 - r * r * r;
     }
 
-    static float Pop(float t)
+    internal static float Pop(float t)
     {
         float r = Mathf.Clamp01(t) - 1;
         return 1 + r * r * (3 * r + 2);

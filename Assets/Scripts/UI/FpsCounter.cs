@@ -18,6 +18,14 @@ public class FpsCounter : MonoBehaviour
     float elapsed;
     float worst;
 
+    // Продолжаем измерять кадры за окном, но цифры не просвечивают сквозь подложку.
+    void LateUpdate()
+    {
+        bool visible = !LoopGui.ModalOpen && !SettingsMenu.IsOpen;
+        if (label.enabled != visible)
+            label.enabled = visible;
+    }
+
     void Update()
     {
         float dt = Time.unscaledDeltaTime;
