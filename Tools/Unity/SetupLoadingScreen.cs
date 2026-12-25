@@ -6,6 +6,8 @@ using UnityEngine.UI;
 // Ставит в открытую сцену экран загрузки: Canvas «Loading Canvas» поверх игры (под счётчиком кадров, чтобы FPS
 // был виден и во время загрузки) с непрозрачным фоном, заголовком, полосой прогресса и строкой шага,
 // и компонент ArenaLoadingScreen, связанный с VoxelArena и ArenaNavMesh сцены. Кнопок нет, EventSystem не нужен.
+// Размеры и цвета здесь черновые: вид задаёт ArenaLoadingScreen.Build() при запуске. Он ищет объекты по именам
+// Background и Title, поэтому имена менять в обоих местах.
 // Повторный запуск ничего не дублирует. Сцену сохраняет.
 // Запуск: unity command run_script --file Tools/Unity/SetupLoadingScreen.cs
 public static class SetupLoadingScreen

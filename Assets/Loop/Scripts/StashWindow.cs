@@ -43,7 +43,7 @@ internal sealed class StashWindow
         Emblem(page, Kind.Stats, new Rect(47, 38, 52, 52), Aqua);
         Label("Title", page, new Rect(117, 24, 236, 76), "СКЛАД", 44, Ink, bold: true);
         Label("Guide", page, new Rect(355, 29, 988, 70), "В вылазку со своим комплектом ты берёшь все припасы из рюкзака.", 24, Muted);
-        Press("Close", page, new Rect(1340, 32, 214, 62), "Закрыть   [E]", () => close = true);
+        var leave = Press("Close", page, new Rect(1340, 32, 214, 62), "Закрыть   [E]", () => close = true);
         var list = art.Plate("Supplies", page, new Rect(44, 126, 1050, 642), Panel).rectTransform;
         Label("Supply", list, new Rect(27, 8, 340, 59), "Припасы", 28, Ink, bold: true);
         Label("Stored", list, new Rect(360, 8, 118, 59), "Склад", 22, Muted, Center, true);
@@ -71,8 +71,11 @@ internal sealed class StashWindow
             "Используй их на верстаке или продай торговцу. В рюкзак их положить нельзя.", 23, Muted, wrap: true);
 
         status = Label("Receipt", page, new Rect(47, 788, 1090, 76), "", 24, Aqua, bold: true);
-        Press("Reset", page, new Rect(1212, 802, 342, 56), "Сбросить прогресс…", () => Confirm(true), size: 20)
-            .GetComponentInChildren<Text>().color = Risk;
+        var reset = Press("Reset", page, new Rect(1212, 802, 342, 56), "Сбросить прогресс…", () => Confirm(true), size: 20);
+        reset.GetComponentInChildren<Text>().color = Risk;
+        // Под вопросом о сбросе весь экран выключен: без своего цвета кнопки светились бы серым сквозь затемнение
+        leave.colors = WithDisabled(leave.colors, Surface);
+        reset.colors = WithDisabled(reset.colors, Surface);
         var veil = Fullscreen("Confirmation", (RectTransform)screen.transform, new Color32(3, 11, 17, 229));
         confirmation = veil.gameObject;
         var dialog = art.Plate("Dialog", veil.rectTransform, new Rect(0, 0, 820, 390), Panel).rectTransform;

@@ -94,7 +94,9 @@ public class SurvivorMedkit : MonoBehaviour
     float lastHealedAmount;
     int lastClipIndex = -1;
 
-    GUIStyle barLabelStyle;
+    static readonly Color HealTint = new(0.45f, 1f, 0.82f);
+    int shownTenths = -1;
+    string remainingText;
     GUIStyle toastStyle;
 
     /// <summary>Рюкзак с аптечками. null — свободный режим на арене/в песочнице</summary>
@@ -708,7 +710,7 @@ public class SurvivorMedkit : MonoBehaviour
 
     void OnGUI()
     {
-        if (shooter.BotControlled)
+        if (Event.current.type != EventType.Repaint || shooter.BotControlled)
             return;
         if (LoopGui.ModalOpen || SettingsMenu.IsOpen || ArenaLoadingScreen.IsShown || Time.timeScale == 0f)
             return;
@@ -752,43 +754,36 @@ public class SurvivorMedkit : MonoBehaviour
 
     void DrawChannelHud()
     {
-        int font = Mathf.Clamp(Screen.height / 40, 11, 24);
-        float width = Mathf.Clamp(Screen.width * 0.24f, 230f, 350f);
-        float height = font * 3.55f;
-        float x = (Screen.width - width) * 0.5f;
-        float y = Mathf.Clamp(Screen.height * 0.77f, 12f, Screen.height - height - 28f);
-        var panel = new Rect(x, y, width, height);
+        float f = LoopGui.FontSize;
+        var panel = new Rect((Screen.width - 17f * f) * 0.5f, Screen.height * 0.77f, 17f * f, 3.3f * f);
+        var tint = doseApplied ? HealTint : BaseScreenUI.Accent;
+        LoopGui.Strip(panel, tint);
 
-        LoopGui.Panel(panel, 0.78f);
-        float progress = Mathf.Clamp01(elapsed / Mathf.Max(0.25f, useDuration));
-        float healBarX = Mathf.Clamp01(progress / healFraction);
-        string status = doseApplied ? "Эффект применён"
-            : progress < 0.42f ? "Открытие аптечки..."
-            : "Ввод био-сыворотки...";
+        // Строка собирается заново, только когда меняются десятые доли секунды
+        float healTime = Mathf.Max(0.25f, useDuration) * healFraction;
+        int tenths = doseApplied ? 0 : Mathf.CeilToInt(Mathf.Max(0f, healTime - elapsed) * 10f);
+        if (tenths != shownTenths)
+        {
+            shownTenths = tenths;
+            remainingText = $"{tenths / 10}.{tenths % 10} с";
+        }
+        string status = doseApplied ? "Здоровье восстановлено"
+            : elapsed < useDuration * 0.42f ? "Открываю аптечку"
+            : "Ввожу сыворотку";
 
-        barLabelStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, richText = false, wordWrap = false };
-        barLabelStyle.fontSize = font;
-        float remaining = Mathf.Max(0f, useDuration * healFraction - elapsed);
-        string text = doseApplied ? status : $"{status}  {remaining:0.0} с";
-        var tint = doseApplied ? new Color(0.45f, 1f, 0.82f, 1f) : new Color(0.30f, 0.96f, 0.78f, 1f);
-        LoopGui.Shadowed(new Rect(panel.x + 8f, panel.y + font * 0.22f, panel.width - 16f, font * 1.45f), text, barLabelStyle, tint);
+        float x = panel.x + 0.7f * f, width = panel.width - 1.4f * f;
+        LoopGui.Caption(new Rect(x, panel.y + 0.1f * f, width, 1.5f * f), status, 0.92f * f, tint);
+        if (!doseApplied)
+            LoopGui.Caption(new Rect(x, panel.y + 0.1f * f, width, 1.5f * f), remainingText, 0.92f * f, BaseScreenUI.Ink,
+                TextAnchor.MiddleRight);
 
-        float pad = 12f;
-        float barW = panel.width - pad * 2f;
-        float barH = Mathf.Max(5f, font * 0.34f);
-        float barY = panel.y + font * 1.75f;
-        var prev = GUI.color;
-        GUI.color = new Color(0.14f, 0.20f, 0.22f, 0.95f);
-        GUI.DrawTexture(new Rect(panel.x + pad, barY, barW, barH), Texture2D.whiteTexture);
-        GUI.color = tint;
-        GUI.DrawTexture(new Rect(panel.x + pad, barY, barW * (doseApplied ? 1f : healBarX), barH), Texture2D.whiteTexture);
-        GUI.color = prev;
+        var bar = new Rect(x, panel.y + 1.65f * f, width, 0.3f * f);
+        LoopGui.Fill(bar, BaseScreenUI.Border);
+        bar.width *= doseApplied ? 1f : Mathf.Clamp01(elapsed / healTime);
+        LoopGui.Fill(bar, tint);
 
-        barLabelStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(font * 0.74f));
-        LoopGui.Shadowed(
-            new Rect(panel.x + 8f, barY + barH + font * 0.14f, panel.width - 16f, font * 1.15f),
-            "ЛКМ / ПКМ / R — отмена",
-            barLabelStyle,
-            new Color(0.84f, 0.93f, 0.92f, 0.90f));
+        // После дозы отменять уже нечего
+        LoopGui.Caption(new Rect(x, panel.y + 2f * f, width, 1.2f * f), doseApplied ? "Аптечка использована" : "ЛКМ / ПКМ / R — отмена",
+            0.76f * f, BaseScreenUI.Muted);
     }
 }

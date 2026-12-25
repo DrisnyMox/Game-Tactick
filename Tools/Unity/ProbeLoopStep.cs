@@ -26,7 +26,7 @@ public static class ProbeLoopStep
                 .Invoke(RaidDirector.Current, null);
             return "returning to Base";
         }
-        var player = Object.FindObjectsByType<SurvivorShooter>(FindObjectsSortMode.None);
+        var player = Object.FindObjectsByType<SurvivorShooter>();
         foreach (var shooter in player)
         {
             if (shooter.BotControlled)
