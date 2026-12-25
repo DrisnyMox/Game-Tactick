@@ -174,6 +174,7 @@ namespace StarterAssets
         private void LateUpdate()
         {
             CameraRotation();
+            CameraRotated?.Invoke();
         }
 
         /// <summary>Выполняется ли обычный прыжок или свободное падение (без учёта короткого шага с уступа)</summary>
@@ -209,6 +210,9 @@ namespace StarterAssets
 
         /// <summary>Вызывается в кадр запуска обычного прыжка с земли</summary>
         public event System.Action NormalJumpTriggered;
+
+        /// <summary>Точка камеры повёрнута в этом кадре, Cinemachine камеру ещё не поставил</summary>
+        public event System.Action CameraRotated;
 
         /// <summary>Текущий горизонтальный угол камеры игрока в градусах</summary>
         public float CameraYaw => _cinemachineTargetYaw;
