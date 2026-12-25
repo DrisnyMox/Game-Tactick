@@ -16,7 +16,7 @@ using UnityEngine.InputSystem;
 ///  * при прицеливании персонаж поворачивается туда же, куда камера, а грудь наклоняется за камерой вверх и вниз;
 ///  * пуля - луч из центра экрана; если между дулом и целью что-то есть, попадает в это. Гранатомёт
 ///    (ShooterWeapon.Projectile) вместо пули пускает из дула снаряд дугой в ту же точку;
-///  * камера при прицеливании подъезжает к плечу через CinemachineThirdPersonFollow;
+///  * камера при прицеливании подъезжает к плечу через CinemachineThirdPersonFollow, у стены за спиной тоже (TightCamera);
 ///  * стволов несколько (arsenal), в руках один: магазин, темп, урон, отдача и ход берутся у него (ShooterWeapon).
 ///    Какой ствол в руках, решает снаряжение (Gear.Dress, слот Weapon) или RaidDirector у рейдера (SetWeapon).
 /// Ввод как у StarterAssetsInputs: действия Aim, Fire, Reload в StarterAssets.inputactions,
@@ -175,6 +175,8 @@ public class SurvivorShooter : MonoBehaviour
     float aimYaw;
     float aimWeight;
     float cameraAimWeight;
+    // Насколько камера за плечом по прицелу и броску гранаты; теснота за спиной добавляется в PlaceCameraShoulder
+    float cameraShoulder;
     Vector2 aimMove;
     int ammo;
     double nextShotTime;
@@ -199,6 +201,7 @@ public class SurvivorShooter : MonoBehaviour
     // Живой персонаж под прицелом игрока (null - никого): по нему красится прицел
     CharacterHealth aimedCharacter;
     ShooterHud hud;
+    TightCamera tightCamera;
     AudioSource hitMarkerSource;
 
     public int Ammo => ammo;
@@ -327,6 +330,7 @@ public class SurvivorShooter : MonoBehaviour
         defaultCameraDistance = followCamera.CameraDistance;
         defaultShoulderOffset = followCamera.ShoulderOffset;
         defaultCameraSide = followCamera.CameraSide;
+        tightCamera = new TightCamera(gameObject, followCamera, eye, hips, head);
     }
 
     void Start()
@@ -457,8 +461,7 @@ public class SurvivorShooter : MonoBehaviour
                 targetDistance = Mathf.Lerp(targetDistance, flipDistance, flipCameraBlend);
             }
             followCamera.CameraDistance = targetDistance;
-            followCamera.ShoulderOffset = Vector3.Lerp(defaultShoulderOffset, aimShoulderOffset, cameraAim);
-            followCamera.CameraSide = Mathf.Lerp(defaultCameraSide, aimCameraSide, cameraAim);
+            cameraShoulder = cameraAim;
         }
     }
 
@@ -587,6 +590,10 @@ public class SurvivorShooter : MonoBehaviour
     {
         reloadSoundNeedsPreparation = true;
         controller.ExternalSprintBlocker = ShouldBlockSprint;
+        if (botControlled)
+            return;
+        controller.CameraRotated += PlaceCameraShoulder;
+        CinemachineCore.CameraUpdatedEvent.AddListener(OnCameraUpdated);
     }
 
     void OnDisable()
@@ -598,7 +605,24 @@ public class SurvivorShooter : MonoBehaviour
         animator.SetLayerWeight(rifleTorsoLayer, 1f);
         weapon.StopReloadSound();
         ResetWeaponMotion();
+        if (botControlled)
+            return;
+        controller.CameraRotated -= PlaceCameraShoulder;
+        CinemachineCore.CameraUpdatedEvent.RemoveListener(OnCameraUpdated);
+        tightCamera.ShowBody();
     }
+
+    // У стены за спиной камера встаёт за то же плечо, что и при прицеливании, но расстояние решает стена.
+    // Считается после поворота камеры в этом кадре: в Update поворот ещё прошлый, и при развороте у стены
+    // камера на кадр вставала бы не туда
+    void PlaceCameraShoulder()
+    {
+        float shoulder = Mathf.Max(cameraShoulder, tightCamera.ShoulderBlend());
+        followCamera.ShoulderOffset = Vector3.Lerp(defaultShoulderOffset, aimShoulderOffset, shoulder);
+        followCamera.CameraSide = Mathf.Lerp(defaultCameraSide, aimCameraSide, shoulder);
+    }
+
+    void OnCameraUpdated(CinemachineBrain brain) => tightCamera.UpdateBody(brain.transform.position);
 
     bool ShouldBlockSprint() => aiming || ((AimInput || FireInput) && !Reloading) || (grenadeThrower != null && grenadeThrower.IsHolding);
 
