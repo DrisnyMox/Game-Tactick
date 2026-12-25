@@ -11,6 +11,8 @@ using UnityEngine.UI;
 // с затемнением, панелью, заголовком, переключателем «Динамические тени» и кнопкой «Продолжить»,
 // компонент SettingsMenu, связанный с персонажем игрока (ArenaPlayerSpawn.player), и EventSystem
 // с InputSystemUIInputModule, если его нет: без него Canvas не получает клики.
+// Размеры и цвета здесь черновые: вид задаёт SettingsMenu.Build() при запуске. Он ищет объекты по именам
+// Dim, Title и Label, поэтому имена менять в обоих местах.
 // Повторный запуск ничего не дублирует. Сцену сохраняет.
 // Запуск: unity command run_script --file Tools/Unity/SetupSettingsMenu.cs
 public static class SetupSettingsMenu

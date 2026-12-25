@@ -4,12 +4,12 @@
 
 ## Карта
 
-Стартовая сцена — `Base` (первая в Build Settings), дальше `Raid`. `SampleScene` — бой 5 на 5 на арене.
+Стартовая сцена — `Base` (первая в Build Settings), дальше `Raid`. `SampleScene` — бой 5 на 5 на арене: в сборку не входит, из игры не открывается, нужна пробам и сборке сцен.
 
 - **Цикл «база → вылазка → база»** — `Assets/Loop/Scripts`.
-  - `BaseHub` + `BaseStation` открывают окна базы по E. Склад использует IMGUI, торговец — `TraderWindow` и `BaseScreenUI`.
+  - `BaseHub` + `BaseStation` открывают окна базы по E. Склад — `StashWindow`, торговец — `TraderWindow`, выбор района — `RaidMapScreen`. Все строят Canvas кодом через `BaseScreenUI`.
   - Верстак — `WorkbenchScreen`. `Tools/Unity/SetupWorkbench.cs` после `SetupEquipment.cs` настраивает Canvas, иконки и связи в Base. Разметку при первом открытии строит `WorkbenchScreen.Layout.cs`. Правила крафта и опыта — `Crafting`, рецепты — `GearRecipe.All` и `Recipe.All`. [Карта кода и проверки](Docs/Devlog.md#окно-верстака).
-  - `RaidDirector`: правила вылазки (старт, рейдеры, эвакуация, глубокая вода). HUD рисует `RaidHud`, места добычи рейдеров — `RaidGatherSpots`, карман — `ProtectedPocket`.
+  - `RaidDirector`: правила вылазки (старт, рейдеры, эвакуация, глубокая вода). HUD рисует `RaidHud` (IMGUI, подложки — `LoopGui.Strip`), итог эвакуации и поражения — `RaidResultWindow`, места добычи рейдеров — `RaidGatherSpots`, карман — `ProtectedPocket`.
   - `Profile`: сохранение в PlayerPrefs (JSON), итог вылазки `Profile.LastRaid`. Предметы — `ItemId`, `Items`, `ItemCounts`, `Recipe`, `Trader`. Имена сцен — `SceneNames`.
   - `Backpack`, `Pickup`, `ExtractionZone`, `Noise`, `LoopGui`.
   - Снаряжение: части — `GearPiece` в `Profile.gear`, свойства — `Gear`, модели — `GearKind` (номера в сохранениях), слоты — `GearSlot`, цвет качества — `GearQuality` (номера в сохранениях), комплекты — `GearSet` (номера в сохранениях, опыт — `Profile.setXp`), бесплатный серый базовый набор, который не теряется, — `Gear.IsFree`, рецепты верстака — `GearRecipe`. Ствол — тоже часть снаряжения, слот `Weapon` (`Gear.IsWeapon`): `Gear.Dress` даёт его в руки, бесплатный — `ScrapRifle`; рейдерам ствол выдаёт `RaidDirector`. Цвет качества на игроке красит шейдер `Game Tactick/Gear` (`Assets/Models/Gear/Shaders`) по маске из `Tools/Blender/quality_mask.py`, иконки — по одной на часть и цвет. Окно на базе (I) — `EquipmentScreen` с `GearSlotView`, `GearCardView` и игроком `OutfitPreview`: CinemachineCamera «Outfit Camera» (облёт от камеры игры к лицу и обратно делает сам `OutfitPreview`, у Cinemachine переход мгновенный), игрок на время окна на слое `Preview` (7), его рисует Overlay-камера из стека Main Camera поверх фона «Equipment Backdrop Canvas» (Screen Space - Camera). Собирает `Tools/Unity/SetupEquipment.cs`, проверка — `ProbeEquipment.cs` и `ProbeEquipmentBlend.cs` (облёт).
@@ -23,7 +23,7 @@
   - `ArenaDecorator`: постройки и деревья в вокселях. Листья должны касаться ствола или земли гранью, иначе не падают вместе с деревом: пальма соединяет клетки листа ступенькой (`Step`), висящие листья тропических деревьев убирает `PruneLeaves`. Листья разных деревьев не касаются друг друга и чужого ствола, иначе срезанное дерево висит на соседнем: `Writer.BeginTree` и `Writer.SeparateTree`. Проверка — `ProbeTreeConnectivity.cs` (и густая роща).
   - `VoxelFragment`: сильный удар обломка сминает листья у места удара, у себя и у листвы карты (`VoxelArena.CrushLeaves`), радиус растёт со скоростью удара (настройки листвы у `VoxelArena`). Проверка — `ProbeLeafCrush.cs`. Звук удара ствола о землю и листвы при падении дерева (`VoxelFragment.PlayImpact`, `VoxelArena.TryPlayFragmentImpact`, осыпь — `VoxelDebris`) проверяет `ProbeTreeFallAudio.cs` в Play `Raid`: пишет каждый удар ствола и звук листвы (`VoxelArena.TimberAudioLog`). `ArenaNavMesh`: NavMesh по чанкам. Джобы мешей — в `Jobs/`.
 - **Бюджет кадра** — `Assets/Scripts/FrameBudget.cs`, `FrameWork.cs`: тяжёлые вычисления идут пачками по кадрам, список работ и правила пачки — в README. Новую тяжёлую работу ставить туда, а не в `Update` или `LateUpdate`. Замер — `ProbeFrameBudget.cs` (ищет вставку `RenderEndHook` по имени).
-- **UI** — `Assets/Scripts/UI`: `ArenaLoadingScreen`, `SettingsMenu` (Esc), `FpsCounter`.
+- **UI** — `Assets/Scripts/UI`: `ArenaLoadingScreen`, `SettingsMenu` (Esc), `FpsCounter`. Первые два в `Awake` перестраивают вид методом `Build()` поверх объектов, которые создали `SetupLoadingScreen.cs` и `SetupSettingsMenu.cs`: он ищет их по именам, имена менять в обоих местах.
 
 ## Связи из инспектора и настроек
 
@@ -50,6 +50,10 @@
 
 Нужен открытый Unity Editor с этим проектом. Запуск из корня проекта:
 
+- Перезагружать код только вне Play Mode и ждать конца перезагрузки (`unity status` — `ready`) до следующей команды. `Assets/Scripts/Editor/PlayModeReloadLock.cs` откладывает её до выхода из игры.
+- Связь CLI после перекомпиляции держат `Assets/Scripts/Editor/PipelineReloadGuard.cs` и порт 0 в `Assets/Settings/Pipeline/EditorPipelineManager.asset`: с постоянным портом сервер после перезагрузки не запускается. Если `unity status` всё же `unreachable`, поможет ещё одна перезагрузка кода или перезапуск редактора.
+- Windows может запрещать `.ps1`: тогда те же команды (`recompile`, `recompile_status`, `run_script --dry_run true`) вызывать через Unity CLI напрямую. Сухую компиляцию `Tools/Unity` можно вести в 3 потока, это меньше минуты.
+- Окна и HUD: `ProbeUiWindows.cs` (`--args "[\"base\"]"` или `raid`), снимки в `Temp/UiShots`. Перед запуском удалять старый отчёт `Temp/UiWindows.txt`, иначе можно принять прошлый PASS за новый.
 - `powershell -NoProfile -File Tools\Unity\CheckCompile.ps1` — обновляет ассеты (у новых `.cs` появляются `.meta`), перекомпилирует проект и печатает ошибки компиляции. Код выхода 1 — есть ошибки. Запускать только после `unity command editor_stop`: перекомпиляция в Play перезагружает домен, у компонентов пропадают ссылки, и консоль сыплет `NullReferenceException` (`BulletFlight`, `RaidDirector`), хотя код исправен.
 - `powershell -NoProfile -File Tools\Unity\CheckTools.ps1 [Tools/Unity/X.cs ...]` — сухая компиляция скриптов `Tools/Unity` (`run_script --dry_run`, ничего не запускается). Без аргументов проверяет все, это около 5 минут. Нужен после переименований в коде игры. Ссылки через рефлексию так не проверить.
 - В Play: `ProbeLoop.cs`, `ProbeLoopStep.cs`, `ProbeRaidRules.cs` (вылазка), `ProbeGrenade.cs` (граната). После `editor_play` нужен `editor_focus`, а на время проб — `unity command set_autotick --enable true` и `Application.runInBackground = true` (пробы ставят его сами), иначе Editor в фоне почти не идёт: без `runInBackground` Play стоит на втором кадре.
