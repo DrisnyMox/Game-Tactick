@@ -274,7 +274,7 @@ public partial class WorkbenchScreen
             buffRows[i].transform.parent.gameObject.SetActive(i < count);
     }
 
-    static void Link(Button button, Button left, Button right, Button up, Button down)
+    internal static void Link(Button button, Button left, Button right, Button up, Button down)
     {
         button.navigation = new Navigation
         {

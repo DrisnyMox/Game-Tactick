@@ -3949,6 +3949,14 @@ MonoBehaviour:
   - {fileID: 214494953}
   workbench: {fileID: 1963754796}
   raidMap: {fileID: 429068631}
+  traderAudio:
+    buy: {fileID: 8300000, guid: 465bf9b75e30e134bac82b471109e8a0, type: 3}
+    sell: {fileID: 8300000, guid: 292273a9f44d9cd40b1b4feeab1f106c, type: 3}
+    undo: {fileID: 8300000, guid: 71ff4ba555dc0914789562d7e685ce1c, type: 3}
+    error: {fileID: 8300000, guid: 328b4a134c98ae844bcc1cec235bc435, type: 3}
+    select: {fileID: 8300000, guid: 057b0a6b66bea3e4695d5fa885d70fcd, type: 3}
+    dealVolume: 0.78
+    controlVolume: 0.31
 --- !u!4 &429068630
 Transform:
   m_ObjectHideFlags: 0

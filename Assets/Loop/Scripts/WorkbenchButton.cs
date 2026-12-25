@@ -1,10 +1,16 @@
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
+internal interface ITransactionScreen
+{
+    uint ViewRevision { get; }
+    bool CancelRequested { get; }
+}
+
 /// <summary>На переиспользуемой кнопке клик действителен только в том состоянии, где он начался.</summary>
 public sealed class WorkbenchButton : Button
 {
-    internal WorkbenchScreen Screen { get; set; }
+    internal ITransactionScreen Screen { get; set; }
     uint pressedRevision;
     int? pressedPointer;
 

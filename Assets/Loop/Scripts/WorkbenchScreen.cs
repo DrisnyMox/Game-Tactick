@@ -6,7 +6,7 @@ using UnityEngine.UI;
 using static BaseScreenUI;
 
 /// <summary>Верстак на базе. Рецепт выбирает только подтверждение, а результат хранит собственную ссылку для повтора.</summary>
-public partial class WorkbenchScreen : MonoBehaviour
+public partial class WorkbenchScreen : MonoBehaviour, ITransactionScreen
 {
     [SerializeField] Canvas canvas;
     [SerializeField] CanvasGroup group;
@@ -43,6 +43,10 @@ public partial class WorkbenchScreen : MonoBehaviour
     readonly int[] owned = new int[Gear.All.Length];
     Entry selected, crafted;
     internal uint ViewRevision { get; private set; }
+    uint ITransactionScreen.ViewRevision => ViewRevision;
+    bool ITransactionScreen.CancelRequested => CancelRequested;
+    internal Sprite Glow => glow;
+    internal Sprite Rounded => rounded;
     int openedFrame;
     bool isOpen;
     float fade;

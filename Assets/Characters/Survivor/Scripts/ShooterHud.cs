@@ -1,4 +1,5 @@
 using UnityEngine;
+using static BaseScreenUI;
 
 /// <summary>
 /// HUD стрелка-игрока: крест прицела, отметка попадания, стрелка урона, красная вспышка при попадании,
@@ -24,7 +25,7 @@ public sealed class ShooterHud
     // Стили и строки HUD. OnGUI зовётся по нескольку раз за кадр, и новый GUIStyle или новая строка в каждом вызове
     // выделяли бы память. Стили заводятся в первом OnGUI игрока (GUI.skin есть только внутри OnGUI), строка патронов
     // и строка здоровья собираются заново, только когда меняется число
-    GUIStyle hudStyle, arrowStyle;
+    GUIStyle arrowStyle;
     string ammoText, healthText;
     int shownAmmo = -1, shownReserve = -1, shownHealth = -1;
 
@@ -43,11 +44,9 @@ public sealed class ShooterHud
 
     public void Draw(Transform cam)
     {
-        if (hudStyle == null)
-        {
-            hudStyle = new GUIStyle(GUI.skin.label);
-            arrowStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
-        }
+        if (Event.current.type != EventType.Repaint)
+            return;
+        arrowStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
 
         float hitFlash = 1f - (Time.time - health.LastHitTime) / HitFlashTime;
         if (hitFlash > 0f)
@@ -76,15 +75,34 @@ public sealed class ShooterHud
         if (hp != shownHealth)
         {
             shownHealth = hp;
-            healthText = $"здоровье {hp}";
+            healthText = hp.ToString();
         }
 
-        hudStyle.fontSize = Mathf.Clamp(Screen.height / 30, 12, 32);
-        hudStyle.alignment = TextAnchor.LowerRight;
-        GUI.Label(new Rect(0, 0, Screen.width - 20, Screen.height - 20), shooter.Reloading ? "перезарядка..." : ammoText, hudStyle);
+        float f = LoopGui.FontSize;
+        float y = Screen.height - 3.45f * f;
+        float healthRatio = Mathf.Clamp01(health.Health / health.MaxHealth);
+        var tint = healthRatio > 0.3f ? Accent : WorkbenchScreen.Risk;
+        float x = 0.85f * f;
+        LoopGui.Strip(new Rect(x, y, 15 * f, 2.75f * f), tint);
+        LoopGui.Caption(new Rect(x + 0.6f * f, y, 8 * f, 1.8f * f), "ЗДОРОВЬЕ", f * 0.82f, tint);
+        LoopGui.Caption(new Rect(x + 8 * f, y, 6.4f * f, 1.8f * f), healthText, f * 1.25f, Ink, TextAnchor.MiddleRight);
+        var bar = new Rect(x + 0.68f * f, y + 1.94f * f, f * 13.6f, f * 0.39f);
+        LoopGui.Fill(bar, Border);
+        bar.width *= healthRatio;
+        LoopGui.Fill(bar, tint);
 
-        hudStyle.alignment = TextAnchor.LowerLeft;
-        GUI.Label(new Rect(20, 0, Screen.width, Screen.height - 20), healthText, hudStyle);
+        // При открытом рюкзаке панель сдвигается от его нижнего края.
+        bool inventory = RaidDirector.Current && RaidDirector.Current.InventoryOpen;
+        var ammoTint = ammo == 0 ? WorkbenchScreen.Risk : ammo <= shooter.MagazineSize * 0.23f ? Warning : Accent;
+        x = Screen.width - f * (inventory ? 14.8f : 12.85f);
+        if (inventory) y = Screen.height - f * 2.55f;
+        float h = f * (inventory ? 2.22f : 2.75f);
+        string label = shooter.Reloading ? "Зарядка…" : ammo == 0 && reserve == 0 ? "Пусто" :
+            ammo < shooter.MagazineSize && reserve > 0 ? "[R] Зарядить" : shooter.Reserve == null ? "Магазин" : "Боезапас";
+        LoopGui.Strip(new Rect(x, y, f * (inventory ? 14 : 12), h), ammoTint);
+        LoopGui.Caption(new Rect(x + 0.55f * f, y, 6 * f, h), label, f * 0.82f, ammoTint);
+        LoopGui.Caption(new Rect(x + 5.8f * f, y, f * (inventory ? 7.6f : 5.6f), h), ammoText,
+            f * (ammoText.Length > 8 ? 1.04f : 1.24f), Ink, TextAnchor.MiddleRight);
     }
 
     // Крест прицела: размер растёт с высотой экрана (crosshairSize задан для 1080 пикселей), тёмная обводка

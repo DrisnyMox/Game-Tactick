@@ -665,6 +665,7 @@ public static class BaseSceneBuilder
         so.FindProperty("player").objectReferenceValue = player;
         so.FindProperty("arena").objectReferenceValue = arena;
         so.FindProperty("workbench").objectReferenceValue = workbench;
+        BindTraderAudio(so);
         so.FindProperty("raidMap").objectReferenceValue = raidMap;
         var list = so.FindProperty("stations");
         list.arraySize = stations.Count;
@@ -757,6 +758,14 @@ public static class BaseSceneBuilder
         foreach (var root in EditorSceneManager.GetActiveScene().GetRootGameObjects())
             if (match(root))
                 UnityEngine.Object.DestroyImmediate(root);
+    }
+
+    public static void BindTraderAudio(SerializedObject hub)
+    {
+        var sounds = hub.FindProperty("traderAudio");
+        foreach (string cue in new[] { "Buy", "Sell", "Undo", "Error", "Select" })
+            sounds.FindPropertyRelative(cue.ToLowerInvariant()).objectReferenceValue =
+                RequiredAsset<AudioClip>($"Assets/Audio/Generated/Trader{cue}.wav");
     }
 
     static T RequiredAsset<T>(string path) where T : UnityEngine.Object =>
