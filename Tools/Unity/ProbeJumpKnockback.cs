@@ -343,7 +343,7 @@ public static class ProbeJumpKnockback
                             if (farSpeed < 2.2f)
                                 Fail($"ShotgunJumpFar too weak ({farSpeed:0.00}m/s)");
                             PlaceEnemyInFront(playerHealth, enemyHealth, 10f);
-                            enemyHealth.SetMaxHealth(15f);
+                            enemyHealth.SetMaxHealth(10f); // одна дробина с 10 м снимает около 15
                             enemyAcrobatics.StartBackFlip();
                             StartPhase(Phase.ShotgunKillMidAir);
                         }
@@ -362,7 +362,7 @@ public static class ProbeJumpKnockback
                         if (shotFired && Time.time - shotAt >= 0.05f)
                         {
                             float killSpeed = enemyHealth.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Hips).GetComponent<Rigidbody>().linearVelocity.magnitude;
-                            log.AppendLine($"ShotgunKillMidAir(10m): dead={enemyHealth.IsDead}, hipsSpeed={killSpeed:0.00}m/s");
+                            log.AppendLine($"ShotgunKillMidAir(10m): dead={enemyHealth.IsDead}, hp={enemyHealth.Health:0.0}, hipsSpeed={killSpeed:0.00}m/s");
                             if (!enemyHealth.IsDead)
                                 Fail("ShotgunKillMidAir did not kill low-HP jumping target");
                             if (float.IsNaN(killSpeed) || killSpeed < 1.5f || killSpeed > 25f)

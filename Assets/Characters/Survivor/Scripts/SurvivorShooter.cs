@@ -1068,6 +1068,11 @@ public class SurvivorShooter : MonoBehaviour
         public bool WasJumping;
     }
 
+    // Слабее этого, м/с, дробь стоящего не сбивает: он осел бы на месте, а не отлетел
+    const float MinPelletThrow = 2.5f;
+    // Ближе этого к дулу, м, дробь летит от рукояти
+    const float PointBlank = 0.4f;
+
     void ShootPellets(Vector3 origin, Vector3 aim, float spread)
     {
         var muzzle = weapon.Muzzle.position;
@@ -1075,8 +1080,12 @@ public class SurvivorShooter : MonoBehaviour
         var barrel = muzzle - grip;
         // Если модель упёрлась в укрытие, лучи начинаются до него, а видимый след из-за стены не появляется.
         bool barrelBlocked = Raycast(grip, barrel.normalized, barrel.magnitude, out _);
-        var start = barrelBlocked ? grip : muzzle;
         var target = Raycast(origin, aim, weapon.Range, out var aimed) ? aimed.point : origin + aim * weapon.Range;
+        // Враг вплотную: дуло уже сбоку от него или за ним, и дробь от дула прошла бы мимо
+        barrelBlocked |= Vector3.Dot(target - muzzle, aim) < PointBlank;
+        var start = barrelBlocked ? grip : muzzle;
+        if (Vector3.Dot(target - start, aim) < 0.1f)
+            start = origin;
         var axis = (target - start).normalized;
         if (Vector3.Dot(axis, aim) <= 0f)
             axis = aim;
@@ -1195,7 +1204,8 @@ public class SurvivorShooter : MonoBehaviour
                     continue;
 
                 float resist = victim.Bonuses.KnockbackResistanceScale;
-                bool closeTrigger = entry.CloseSpeedSum > 0f;
+                float closeBody = (entry.CloseSpeedSum / count) * resist;
+                bool closeTrigger = closeBody >= MinPelletThrow;
                 float avgDistFactor = entry.DistFactorSum / entry.HitCount;
                 bool jumpTrigger = false;
                 if (!closeTrigger && entry.WasJumping && !victim.IsDead && !victim.KnockedDown)
@@ -1207,7 +1217,6 @@ public class SurvivorShooter : MonoBehaviour
                     jumpTrigger = GearBonuses.RollChance(chance);
                 }
 
-                float closeBody = (entry.CloseSpeedSum / count) * resist;
                 float avgJump = entry.WasJumping ? (entry.JumpSpeedSum / entry.HitCount) * resist : 0f;
                 float jumpHitShare = 0.5f + 0.5f * entry.HitCount / count;
                 float jumpBody = avgJump * jumpHitShare;

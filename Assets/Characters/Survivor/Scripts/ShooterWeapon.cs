@@ -247,13 +247,18 @@ public class ShooterWeapon : MonoBehaviour
         return Mathf.Lerp(1f, farKnockbackShare, t);
     }
 
-    internal float PelletKnockbackAt(float distance, float rangeScale = 1f) =>
-        pelletKnockbackSpeed * ClosePelletFactor(distance, pelletKnockbackRange * rangeScale);
+    // Вблизи сила почти не меняется и падает только к краю: при ровном спаде враг в 5 м уже не отлетал, а оседал
+    internal float PelletKnockbackAt(float distance, float rangeScale = 1f)
+    {
+        float reach = pelletKnockbackRange * rangeScale;
+        float t = distance < reach ? distance / reach : 1f;
+        return pelletKnockbackSpeed * (1f - t * t);
+    }
 
     internal float JumpKnockbackAt(float distance, float rangeScale = 1f) =>
         jumpKnockbackSpeed * KnockbackFactorAt(distance, rangeScale);
 
-    internal float PelletFragmentBonusAt(float distance) => pelletFragmentImpulse * ClosePelletFactor(distance, pelletKnockbackRange);
+    internal float PelletFragmentBonusAt(float distance) => pelletFragmentImpulse * ClosePelletFactor(distance, pelletCraterBoostRange);
 
     internal float PelletCraterRadiusAt(float distance) =>
         craterRadiusInVoxels + pelletCraterRadiusBonus * ClosePelletFactor(distance, pelletCraterBoostRange);

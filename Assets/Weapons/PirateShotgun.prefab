@@ -9856,8 +9856,8 @@ MonoBehaviour:
   jumpKnockbackSpeed: 9
   jumpHitPointImpulse: 30
   farKnockbackShare: 0.35
-  pelletKnockbackRange: 7
-  pelletKnockbackSpeed: 16
+  pelletKnockbackRange: 11
+  pelletKnockbackSpeed: 13.5
   pelletFragmentImpulse: 14
   craterRadiusInVoxels: 0.85
   pelletCraterRadiusBonus: 1.5
