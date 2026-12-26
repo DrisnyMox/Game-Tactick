@@ -172,11 +172,38 @@ public partial class VoxelArena
         {
             generationJobs = ArenaDecorator.Schedule(voxels, dims, cellVoxels, Layout, columnHeight, Biome, generation.seed, generation.wallHeight, generationJobs);
         }
+        // Карта воды — по готовым вокселям: постройки и камни уже стоят в воде
+        int partRows = parts ? SlicesPerPart : waterMap.Rows;
+        for (int from = 0; from < waterMap.Rows; from += partRows)
+        {
+            generationJobs = waterMap.ScheduleDepth(voxels, dims, genWaterTop, from, math.min(partRows, waterMap.Rows - from), generationJobs);
+            if (parts)
+            {
+                generationJobs.Complete();
+                yield return null;
+            }
+        }
+        generationJobs = waterMap.ScheduleShore(generationJobs);
+        if (parts)
+        {
+            generationJobs.Complete();
+            yield return null;
+        }
+        for (int from = 0; from < waterMap.Rows; from += partRows)
+        {
+            generationJobs = waterMap.ScheduleEncode(from, math.min(partRows, waterMap.Rows - from), generationJobs);
+            if (parts)
+            {
+                generationJobs.Complete();
+                yield return null;
+            }
+        }
         JobHandle.ScheduleBatchedJobs();
         if (spread)
             while (!generationJobs.IsCompleted)
                 yield return FrameBudget.Waiting;
         generationJobs.Complete();
+        waterMap.Apply(transform.position, voxelSize);
 
         genWaterTop.Dispose();
         genFlags.Dispose();

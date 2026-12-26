@@ -215,6 +215,8 @@ public partial class VoxelArena : MonoBehaviour
     NativeArray<byte> faceColors;
     NativeArray<float> blockDensities;
     Texture2D paletteTexture;
+    // Глубина воды и расстояние до берега для шейдера воды
+    WaterMap waterMap;
 
     Chunk[] chunks;
     // Изменённые чанки ждут следующей перестройки. meshQueue — чанки идущей перестройки (MeshPack), rebuilding — те,
@@ -275,6 +277,7 @@ public partial class VoxelArena : MonoBehaviour
         paletteTexture = VoxelBlocks.CreatePaletteTexture();
         Shader.SetGlobalTexture(PaletteTexId, paletteTexture);
         Shader.SetGlobalFloat(VoxelSizeId, voxelSize);
+        waterMap = new WaterMap(dims.xz);
 
         // Сцены, сохранённые со старой версией настроек, не знают новых полей
         if (generation.version != ArenaGenSettings.CurrentVersion)
@@ -342,6 +345,7 @@ public partial class VoxelArena : MonoBehaviour
         foreach (var node in nodes)
             Destroy(node.mesh);
         Destroy(paletteTexture);
+        waterMap.Dispose();
     }
 
     /// <summary>Мировая точка на поверхности посередине клетки раскладки</summary>

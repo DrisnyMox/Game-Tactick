@@ -72,7 +72,6 @@ public static class SetupLoop
             ["Crate"] = Lit("LootCrate", new Color(0.55f, 0.36f, 0.18f), 0.15f, null),
             ["Sand"] = Lit("BaseSand", new Color(0.86f, 0.78f, 0.56f), 0.05f, null),
             ["Sea"] = Lit("BaseSea", new Color(0.12f, 0.45f, 0.55f), 0.9f, null),
-            ["Ocean"] = Lit("RaidOcean", new Color(0.2f, 0.7f, 0.76f), 0.9f, null),
             ["Wood"] = Lit("BaseWood", new Color(0.5f, 0.34f, 0.2f), 0.15f, null),
             ["DarkWood"] = Lit("BaseDarkWood", new Color(0.32f, 0.21f, 0.13f), 0.15f, null),
             ["Metal"] = Lit("BaseMetal", new Color(0.45f, 0.48f, 0.5f), 0.6f, null),
@@ -138,7 +137,6 @@ public static class SetupLoop
         ExtractionSetup.ApplyToDirector(so, extractionAssets);
         so.FindProperty("bagMaterial").objectReferenceValue = materials["Bag"];
         so.FindProperty("crateMaterial").objectReferenceValue = materials["Crate"];
-        so.FindProperty("oceanMaterial").objectReferenceValue = materials["Ocean"];
         SetCacheFeedback(so);
         so.ApplyModifiedPropertiesWithoutUndo();
 

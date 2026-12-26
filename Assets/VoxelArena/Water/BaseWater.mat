@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BaseWater
+  m_Shader: {fileID: 4800000, guid: f85592bdbcc4742449f31415e310712e, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _DetailMap:
+        m_Texture: {fileID: 2800000, guid: 00880b197b276604cb1c498bd40094a7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SkyCube:
+        m_Texture: {fileID: 8900000, guid: 5a8ae2c66f392a844ab74f177b0d20d7, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _WaveMap:
+        m_Texture: {fileID: 2800000, guid: dffaf869c8c5cbe4585d47077eba2b13, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Absorption: 1.7
+    - _Caustics: 0.7
+    - _ColorBrightness: 1
+    - _DeepDarken: 0.7
+    - _Foam: 0.9
+    - _FoamWidth: 3
+    - _Level: 0.06
+    - _Reflection: 0.9
+    - _Shininess: 900
+    - _Specular: 1.2
+    - _SwellStrength: 0.2
+    - _Tide: 0.018
+    - _WaveScale: 3.4
+    - _WaveSpeed: 1
+    - _WaveStrength: 0.34
+    m_Colors: []
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

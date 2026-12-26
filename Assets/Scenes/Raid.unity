@@ -4487,7 +4487,6 @@ MonoBehaviour:
     completeClip: {fileID: 8300000, guid: 7c97e375768fb384bb640891a9d67bd4, type: 3}
   bagMaterial: {fileID: 2100000, guid: c36177e00cd6b61459c5d358252e3b3a, type: 2}
   crateMaterial: {fileID: 2100000, guid: b7658038c54b2a346a15e7ae812c4a71, type: 2}
-  oceanMaterial: {fileID: 2100000, guid: 839102e8bb8b0504987755a25ea574e6, type: 2}
   raiderCarbineShare: 0.3
   raiderRespawnDelay: 60
   minRaiderDistance: 50
