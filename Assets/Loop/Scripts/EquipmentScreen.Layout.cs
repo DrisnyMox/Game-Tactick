@@ -148,6 +148,7 @@ public partial class EquipmentScreen
         comparisonRect = PrepRect("Comparison", info, TopLeft, Vector2.zero, Vector2.zero);
         BuildComparison(comparisonRect);
         StyleButton(undoButton, "Вернуть прежнее", 24);
+        BuildFaceButton();
     }
 
     void LayoutWindow()
@@ -174,6 +175,7 @@ public partial class EquipmentScreen
         PlaceUI((RectTransform)preview.transform, centerLeft, HeaderHeight, centerWidth, height - HeaderHeight);
         StretchIn((RectTransform)fullBodyButton.transform, 1, 1, 1, 1, -75, -68, -13, -8);
         StretchIn(hint.rectTransform, 0, 0, 1, 0, 4, 5, -4, 38);
+        PlaceUI((RectTransform)faceButton.transform, centerLeft + 13, HeaderHeight + 8, 232, 60);
         title.rectTransform.anchoredPosition = new Vector2(112, IsPreparing ? -35 : -48);
         subtitle.gameObject.SetActive(IsPreparing);
         float closeWidth = IsPreparing ? 249 : 128;
@@ -223,6 +225,7 @@ public partial class EquipmentScreen
             details.SetActive(false);
         }
         bonusButton.gameObject.SetActive(show);
+        faceButton.gameObject.SetActive(!IsPreparing);
     }
 
     void SetRisk(int total, int risk)

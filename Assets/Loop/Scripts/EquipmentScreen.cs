@@ -118,6 +118,8 @@ public partial class EquipmentScreen : MonoBehaviour
             {
                 LayoutWindow();
                 LayoutVariants();
+                if (FaceOpen)
+                    LayoutFacePage();
             }
             RefreshZoom();
         }
@@ -146,7 +148,14 @@ public partial class EquipmentScreen : MonoBehaviour
         EventSystem.current.SetSelectedGameObject(slots[(int)slot].Button.gameObject);
     }
 
-    void Close() => BeginClose(returnToMap);
+    // Из редактора лица Esc и кнопка сверху возвращают к снаряжению, а не закрывают окно
+    void Close()
+    {
+        if (FaceOpen)
+            CloseFace();
+        else
+            BeginClose(returnToMap);
+    }
 
     void BeginClose(Action continuation)
     {

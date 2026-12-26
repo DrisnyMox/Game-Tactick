@@ -15,6 +15,8 @@ public class WornGear : MonoBehaviour
     {
         public SkinnedMeshRenderer renderer;
         public bool coversRightShoulder;
+        // Закрытый шлем: глаза — отдельные объекты, вместе с кожей под маской их не спрятать
+        public bool coversEyes;
         // Вершины тела под частью (номера в меше тела). Прячется треугольник, у которого все вершины под
         // надетыми частями вместе: у щиколотки треугольник кожи одной вершиной под штанами, другой под обувью,
         // и по отдельности его не прятала ни одна часть
@@ -23,6 +25,8 @@ public class WornGear : MonoBehaviour
 
     [SerializeField] SkinnedMeshRenderer body;
     [SerializeField] Piece[] pieces;
+    [Tooltip("Глаза игрока (SetupFace.cs)")]
+    [SerializeField] Renderer[] eyes = Array.Empty<Renderer>();
 
     static readonly int QualityColorId = Shader.PropertyToID("_QualityColor");
 
@@ -77,17 +81,20 @@ public class WornGear : MonoBehaviour
     {
         Array.Clear(hidden, 0, hidden.Length);
         RightShoulderCovered = false;
-        bool any = false;
+        bool any = false, eyesCovered = false;
         foreach (var piece in pieces)
             if (piece.renderer.gameObject.activeSelf)
             {
                 RightShoulderCovered |= piece.coversRightShoulder;
+                eyesCovered |= piece.coversEyes;
                 foreach (int v in piece.hiddenVertices)
                 {
                     hidden[v] = true;
                     any = true;
                 }
             }
+        foreach (var eye in eyes)
+            eye.enabled = !eyesCovered;
         if (!any)
         {
             body.sharedMesh = sourceMesh;

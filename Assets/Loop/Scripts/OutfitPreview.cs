@@ -37,6 +37,8 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     [Tooltip("Облёт от камеры игры к лицу и обратно, с")]
     [SerializeField] float transitionTime = 0.6f;
 
+    const float FaceYaw = 14f;
+
     Camera mainCamera;
     Canvas backdrop;
     float startNear, originalPlaneDistance;
@@ -45,6 +47,8 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     int savedMask;
     float yaw, pitch = 6f, zoom = 1f;
     GearSlot? focus;
+    // Крупный план лица: высота кадра и сдвиг точки взгляда вверх, м. Ноль — обычный вид окна
+    float faceHeight, faceLift;
     bool initialView;
     Vector3 point, pointVelocity;
     float frame, frameVelocity;
@@ -64,7 +68,7 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     public bool Returned => active && !opening && progress <= 0f;
 
     /// <summary>Камера в режиме общего плана, без ручного изменения масштаба.</summary>
-    public bool IsFullBody => !focus.HasValue && Mathf.Approximately(zoom, 1f);
+    public bool IsFullBody => !focus.HasValue && faceHeight <= 0f && Mathf.Approximately(zoom, 1f);
 
     /// <summary>Свободная область между панелями в долях экрана. Начало координат внизу слева.</summary>
     public void SetFraming(float centerX, float centerY, float width, float height)
@@ -120,6 +124,7 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
         mainCamera.cullingMask &= ~(1 << previewLayer);
 
         focus = null;
+        faceHeight = 0f;
         initialView = true;
         yaw = target.eulerAngles.y + 180f + startYaw;
         pitch = 6f;
@@ -170,7 +175,24 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     {
         initialView = false;
         focus = slot;
+        faceHeight = 0f;
         zoom = 1f;
+    }
+
+    /// <summary>Крупный план лица для редактора: height — высота кадра, lift — выше или ниже середины лица, м</summary>
+    public void FocusFace(float height, float lift)
+    {
+        // Первый раз камера встаёт почти напротив лица, дальше остаётся ракурс игрока
+        if (faceHeight <= 0f)
+        {
+            yaw = target.eulerAngles.y + 180f + FaceYaw;
+            pitch = 1f;
+        }
+        initialView = false;
+        focus = null;
+        zoom = 1f;
+        faceHeight = height;
+        faceLift = lift;
     }
 
     // В начальной категории можно надеть вещь без клика по слоту.
@@ -248,6 +270,13 @@ public class OutfitPreview : MonoBehaviour, IDragHandler, IScrollHandler
     void Aim(out Vector3 at, out float height)
     {
         Vector3 Bone(HumanBodyBones bone) => animator.GetBoneTransform(bone).position;
+        if (faceHeight > 0f)
+        {
+            // Кость головы стоит у основания черепа, середина лица выше и впереди неё
+            at = Bone(HumanBodyBones.Head) + Vector3.up * (0.071f + faceLift) + target.forward * 0.045f;
+            height = faceHeight / zoom;
+            return;
+        }
         switch (focus)
         {
             case GearSlot.Head:

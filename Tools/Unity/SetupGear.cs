@@ -78,7 +78,7 @@ public static class SetupGear
         if (body.sharedMesh != bodyModelSmr.sharedMesh)
             throw new System.InvalidOperationException($"{VariantPath}: тело {body.sharedMesh.name}, а не меш {BodyModelPath}");
         var own = root.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
-        var pieces = new List<(SkinnedMeshRenderer renderer, int[] hidden)>();
+        var pieces = new List<(SkinnedMeshRenderer renderer, int[] hidden, bool eyes)>();
 
         var all = AssetDatabase.FindAssets("t:Model", new[] { Folder.TrimEnd('/') })
             .Select(g => System.IO.Path.GetFileNameWithoutExtension(AssetDatabase.GUIDToAssetPath(g))).OrderBy(n => n).ToArray();
@@ -125,7 +125,11 @@ public static class SetupGear
             piece.gameObject.SetActive(Parts.Contains(part));
 
             var hidden = HiddenVertices(part, body.sharedMesh, bodyImporter.globalScale, log);
-            pieces.Add((smr, hidden));
+            bool eyes = CoversEyes(body.sharedMesh, hidden, bodyImporter.globalScale);
+            // Под закрытым шлемом ресниц не видно: у них нет места в маске, она снята с прежней сетки
+            if (eyes)
+                hidden = hidden.Union(body.sharedMesh.GetIndices(2)).OrderBy(i => i).ToArray();
+            pieces.Add((smr, hidden, eyes));
             log.AppendLine($"{part}: verts {source.sharedMesh.vertexCount}, hidden body triangles " +
                            $"{HiddenTriangleCount(body.sharedMesh, hidden)}" + (Parts.Contains(part) ? ", надета" : ""));
         }
@@ -143,6 +147,7 @@ public static class SetupGear
             item.FindPropertyRelative("renderer").objectReferenceValue = pieces[i].renderer;
             // У Nomad на правом плече накидка, у Atlantis — пластина. Наплечник Sun находится слева.
             item.FindPropertyRelative("coversRightShoulder").boolValue = pieces[i].renderer.name is "NomadChest" or "AtlantisChest";
+            item.FindPropertyRelative("coversEyes").boolValue = pieces[i].eyes;
             var verts = item.FindPropertyRelative("hiddenVertices");
             verts.arraySize = pieces[i].hidden.Length;
             for (int k = 0; k < pieces[i].hidden.Length; k++)
@@ -232,6 +237,17 @@ public static class SetupGear
         }
         log.AppendLine($"{part}: mask {mask.hidden.Length / 3} positions -> {hiddenVerts.Count} body vertices");
         return hiddenVerts.OrderBy(i => i).ToArray();
+    }
+
+    // Закрывает ли часть глаза: спрятана ли под ней кожа век. Лицо — второй подмеш (FaceModelPostprocessor)
+    static bool CoversEyes(Mesh body, int[] hiddenVerts, float scale)
+    {
+        var data = FaceModelPostprocessor.Load();
+        var center = FaceModelPostprocessor.Point(data.eyeLeft, 0) * scale;
+        float reach = data.eyeRadius * scale * 1.35f;
+        var vertices = body.vertices;
+        var lids = body.GetIndices(1).Distinct().Where(v => Vector3.Distance(vertices[v], center) < reach).ToArray();
+        return lids.Count(new HashSet<int>(hiddenVerts).Contains) > lids.Length / 2;
     }
 
     // Для отчёта: сколько треугольников тела часть прячет одна

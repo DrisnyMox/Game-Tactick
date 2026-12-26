@@ -31,6 +31,8 @@ public static class Profile
         public System.Collections.Generic.List<GearPiece> gear = new();
         // Крафт (Crafting): опыт каждого комплекта, по номеру GearSet
         public int[] setXp = new int[Gear.SetCount];
+        // Внешность из редактора лица. В сохранениях до него поля нет: остаётся исходное лицо
+        public FaceLook face = new();
     }
 
     /// <summary>Итог вылазки. После поражения остаётся в памяти до выхода из отчёта.</summary>
@@ -137,6 +139,8 @@ public static class Profile
         loaded.setXp ??= new int[0];
         if (loaded.setXp.Length != Gear.SetCount)
             Array.Resize(ref loaded.setXp, Gear.SetCount);
+        loaded.face ??= new();
+        loaded.face.Fit();
         migrated |= NormalizeWornSlots(loaded);
         migrated |= GiveBasicSet(loaded);
         foreach (var piece in loaded.gear)
