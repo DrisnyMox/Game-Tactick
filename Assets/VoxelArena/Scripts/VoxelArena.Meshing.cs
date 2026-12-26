@@ -117,6 +117,20 @@ public partial class VoxelArena
         }
     }
 
+    // Вода биома вместе с его палитрой: узлы одни на все карты сцены, у них меняется материал
+    void ApplyBiomeWater()
+    {
+        var water = waterMaterial;
+        foreach (var entry in biomeWaters)
+            if (entry.biome == Biome)
+                water = entry.material;
+        if (nodeMaterials[1] == water)
+            return;
+        nodeMaterials[1] = water;
+        foreach (var node in nodes)
+            node.renderer.sharedMaterials = nodeMaterials;
+    }
+
     Node NodeOfChunk(int chunkIndex)
     {
         int3 n = ChunkCoord(chunkIndex) / NodeChunks;

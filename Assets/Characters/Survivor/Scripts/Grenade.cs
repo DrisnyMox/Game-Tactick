@@ -62,6 +62,8 @@ public class Grenade : MonoBehaviour
     [Header("Эффект взрыва")]
     [Tooltip("Все системы частиц взрыва (вспышка ядра, волна, огненный шар, пыль, дым, искры)")]
     [SerializeField] ParticleSystem[] explosionParticles;
+    [Tooltip("Из них под водой не играют: огонь, дым, пыль и искры. Вместо них столб воды (WaterFx)")]
+    [SerializeField] ParticleSystem[] dryParticles;
     [Tooltip("Вспышка: включается при взрыве и гаснет за flashTime")]
     [SerializeField] Light flash;
     [Tooltip("Время в секундах, за которое вспышка гаснет после взрыва")]
@@ -97,6 +99,7 @@ public class Grenade : MonoBehaviour
     const float ImpactSoundInterval = 0.1f;
 
     Rigidbody body3d;
+    WaterContact water;
     TrailRenderer flightTrail;
     MaterialPropertyBlock beaconBlock;
     float nextImpactSound;
@@ -191,6 +194,13 @@ public class Grenade : MonoBehaviour
         explodeTime = Time.time + fuseTime;
     }
 
+    // У воды нет коллайдера: всплеск ловится по пути гранаты
+    void FixedUpdate()
+    {
+        if (launched && explodedAt < 0f && WaterFx.Current is { } fx)
+            water.Track(fx, body3d.position, 0.07f, Time.fixedDeltaTime);
+    }
+
     // Первый удар гасит почти всю скорость и включает сильное торможение: граната остаётся там, куда упала,
     // а не отскакивает и не катится по уклону. Шар в PhysX катится без трения качения, торможение его останавливает
     void OnCollisionEnter(Collision collision)
@@ -207,7 +217,7 @@ public class Grenade : MonoBehaviour
             return;
         landed = true;
         float impactSpeed = collision.relativeVelocity.magnitude;
-        if (bounceDust != null && impactSpeed > 2.2f && collision.contactCount > 0)
+        if (bounceDust != null && impactSpeed > 2.2f && collision.contactCount > 0 && !water.Wet)
         {
             var contact = collision.GetContact(0);
             bounceDust.transform.SetPositionAndRotation(contact.point + contact.normal * 0.03f, Quaternion.LookRotation(contact.normal));
@@ -317,9 +327,10 @@ public class Grenade : MonoBehaviour
 
         // При баффах экипировки на радиус взрыва визуальный масштаб волны и пламени растёт соразмерно
         float fxScale = Mathf.Lerp(1f, blastScale, 0.7f);
+        bool drowned = WaterFx.Current is { } sea && sea.IsUnderwater(center);
         foreach (var particles in explosionParticles)
         {
-            if (particles == null)
+            if (particles == null || (drowned && System.Array.IndexOf(dryParticles, particles) >= 0))
                 continue;
             if (!Mathf.Approximately(fxScale, 1f))
             {
@@ -334,6 +345,7 @@ public class Grenade : MonoBehaviour
         PlayExplosionSound();
         BlastCameraShake.Trigger(center, 26f * Mathf.Max(1f, blastScale), blastShakeScale * Mathf.Clamp(blastScale, 0.85f, 1.5f));
 
+        WaterFx.Current?.Blast(center, BlastRadius);
         ApplyVoxelBlast(center);
 
         // Ушедший с карты рейдер (Withdraw) выключен: его взрыв не задевает.

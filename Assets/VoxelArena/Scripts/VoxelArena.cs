@@ -32,6 +32,8 @@ public partial class VoxelArena : MonoBehaviour
     [SerializeField] Material material;
     [Tooltip("Материал воды: второй сабмеш мешей чанков и узлов")]
     [SerializeField] Material waterMaterial;
+    [Tooltip("Своя вода у биомов. Биому не из списка достаётся waterMaterial")]
+    [SerializeField] BiomeWater[] biomeWaters = Array.Empty<BiomeWater>();
     [SerializeField] GameAudioSettings audioSettings;
     [SerializeField] int sizeX = 400;
     [SerializeField] int sizeY = 48;
@@ -89,7 +91,9 @@ public partial class VoxelArena : MonoBehaviour
 
     public int3 Dims => dims;
     public Material Material => material;
-    public Material WaterMaterial => waterMaterial;
+    /// <summary>Материал воды текущей карты: свой у биома или общий. Известен к событию Generated</summary>
+    public Material WaterMaterial => nodeMaterials[1];
+    internal WaterMap Water => waterMap;
     public int ChunkTotal => chunks.Length;
     public float VoxelSize => voxelSize;
     public int CellVoxels => cellVoxels;

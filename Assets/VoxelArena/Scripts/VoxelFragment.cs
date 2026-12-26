@@ -44,6 +44,12 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     bool hasLeaves;
     bool hasHeavyTimber;
     Vector3 timberAxis;
+    // Точки тела у воды: длинный ствол ложится на неё по очереди всей длиной, а не одним всплеском посередине
+    const int MaxWaterPoints = 8;
+    const float WaterPointStep = 0.7f;
+    struct WaterPoint { public Vector3 local; public float radius; public WaterContact contact; }
+    readonly WaterPoint[] waterPoints = new WaterPoint[MaxWaterPoints];
+    int waterPointCount;
 
     internal void Initialize(VoxelArena owner, NativeArray<VoxelArena.RemovedVoxel> blocks)
     {
@@ -136,9 +142,62 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         body.ResetInertiaTensor();
         body.WakeUp();
         UpdateImpactMaterials();
+        UpdateWaterPoints();
         // Скорость до удара: новая часть раскола летит со скоростью, которую ей дал FinishSplit
         lastVelocity = body.linearVelocity;
         lastSpin = body.angularVelocity;
+    }
+
+    // Тело делится на куски вдоль самой длинной стороны, точка куска — середина его коробок
+    void UpdateWaterPoints()
+    {
+        var bounds = mesh.bounds;
+        var size = bounds.size;
+        int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+        waterPointCount = Mathf.Clamp(Mathf.CeilToInt(size[axis] / WaterPointStep), 1, MaxWaterPoints);
+        System.Span<float> volumes = stackalloc float[MaxWaterPoints];
+        volumes.Clear();
+        for (int i = 0; i < waterPointCount; i++)
+            waterPoints[i] = default;
+        foreach (var box in shapes)
+        {
+            // Ровный ствол — один длинный ящик: делим его по отрезкам, иначе за водой следила бы только середина
+            float cell = size[axis] / waterPointCount;
+            float from = box.center[axis] - box.size[axis] * 0.5f, to = from + box.size[axis];
+            for (int slot = 0; slot < waterPointCount; slot++)
+            {
+                float start = Mathf.Max(from, bounds.min[axis] + cell * slot);
+                float end = Mathf.Min(to, bounds.min[axis] + cell * (slot + 1));
+                if (end - start < 1e-4f) continue;
+                float volume = box.size.x * box.size.y * box.size.z * (end - start) / box.size[axis];
+                var center = box.center;
+                center[axis] = (start + end) * 0.5f;
+                volumes[slot] += volume;
+                waterPoints[slot].local += center * volume;
+            }
+        }
+        int used = 0;
+        for (int i = 0; i < waterPointCount; i++)
+        {
+            if (volumes[i] <= 0f) continue;
+            // Радиус шара того же объёма: у пустотелой кроны он меньше её размаха, и всплеск по весу
+            waterPoints[used++] = new WaterPoint
+            {
+                local = waterPoints[i].local / volumes[i], radius = Mathf.Pow(volumes[i] * 0.239f, 1f / 3f)
+            };
+        }
+        waterPointCount = used;
+    }
+
+    void TrackWater()
+    {
+        if (WaterFx.Current is not { } fx || body.IsSleeping()) return;
+        var pose = GridPose;
+        for (int i = 0; i < waterPointCount; i++)
+        {
+            ref var point = ref waterPoints[i];
+            point.contact.Track(fx, pose.position + pose.rotation * point.local, point.radius, Time.fixedDeltaTime);
+        }
     }
 
     void UpdateImpactMaterials()
@@ -170,6 +229,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     {
         lastVelocity = body.linearVelocity;
         lastSpin = body.angularVelocity;
+        TrackWater();
         if (timberLanded)
         {
             unsupportedDrop = lastVelocity.y < 0f ? unsupportedDrop - lastVelocity.y * Time.fixedDeltaTime : 0f;

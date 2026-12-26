@@ -1037,6 +1037,7 @@ public class SurvivorShooter : MonoBehaviour
         Vector3 shotEnd = hasHit ? hit.point : target;
         lastShotEnd = shotEnd;
         weapon.RecordBullet(shotEnd);
+        SplashBullet(muzzle, shotEnd);
         if (!hasHit)
             return;
 
@@ -1109,6 +1110,7 @@ public class SurvivorShooter : MonoBehaviour
                 lastShotEnd = end;
             if (!barrelBlocked)
                 weapon.RecordBullet(end, i);
+            SplashBullet(start, end, 0.62f, i % 3 == 0);
             if (!hasHit)
                 continue;
 
@@ -1392,9 +1394,19 @@ public class SurvivorShooter : MonoBehaviour
         projectile.Launch(health, velocity, ownColliders);
     }
 
+    // Пуля вошла в воду по пути к цели
+    static void SplashBullet(Vector3 from, Vector3 end, float scale = 1f, bool sound = true)
+    {
+        if (WaterFx.Current is { } fx && fx.TryCross(from, end, out var at))
+            fx.Bullet(at, (end - from).normalized, scale, sound);
+    }
+
     void PlayImpact(HitSurface surface, RaycastHit hit, float distance,
         float visualScale = 1f, bool playSound = true, bool sandVisual = false)
     {
+        // Под водой пыли и стука нет: попадание показал всплеск. Кровь и удар по телу остаются
+        if (surface != HitSurface.Body && WaterFx.Current is { } fx && fx.IsUnderwater(hit.point + hit.normal * 0.04f))
+            return;
         int index = ImpactIndex(surface);
         if (index < 0)
             index = ImpactIndex(SurfaceImpact.FamilyOf(surface));
