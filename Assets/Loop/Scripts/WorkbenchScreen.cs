@@ -45,6 +45,7 @@ public partial class WorkbenchScreen : MonoBehaviour, ITransactionScreen
     internal uint ViewRevision { get; private set; }
     uint ITransactionScreen.ViewRevision => ViewRevision;
     bool ITransactionScreen.CancelRequested => CancelRequested;
+    internal WorkbenchAudio Sound { get; set; }
     internal Sprite Glow => glow;
     internal Sprite Rounded => rounded;
     int openedFrame;
@@ -180,11 +181,13 @@ public partial class WorkbenchScreen : MonoBehaviour, ITransactionScreen
             int selectedPage = entry.category.recipes.IndexOf(entry) / PageSize;
             if (firstRecipe / PageSize != selectedPage)
             {
+                Sound.Select(step: true);
                 ShowPage(selectedPage);
                 FocusRecipe();
             }
             return;
         }
+        Sound.Select();
         selected = entry;
         ShowSelection();
         StartPreview();
@@ -386,6 +389,7 @@ public partial class WorkbenchScreen : MonoBehaviour, ITransactionScreen
             return;
         if (!CanMake(entry))
         {
+            Sound.Failed();
             Refresh();
             if (crafted != null)
                 UpdateRepeat(entry, false);
@@ -397,6 +401,7 @@ public partial class WorkbenchScreen : MonoBehaviour, ITransactionScreen
         }
         catch (PlayerPrefsException error)
         {
+            Sound.Failed();
             Debug.LogWarning($"Не удалось записать профиль при изготовлении «{entry.Name}». {error.Message}", this);
             if (crafted != null)
                 resultHeading.text = "ПРЕДЫДУЩАЯ ВЫДАЧА";
@@ -434,6 +439,7 @@ public partial class WorkbenchScreen : MonoBehaviour, ITransactionScreen
             for (int i = 0; i < piece.buffs.Length; i++)
                 buffRows[i].text = GearBuffs.Format(piece.buffs[i]);
             SetResultHeight(piece.buffs.Length);
+            Sound.Crafted(piece.quality, leveledUp);
         }
         else
         {
@@ -445,6 +451,7 @@ public partial class WorkbenchScreen : MonoBehaviour, ITransactionScreen
             resultNote.text = $"На складе теперь   {Profile.Current.stash[recipe.result]}";
             resultLevel.text = "Перед вылазкой переложи припасы в рюкзак.";
             SetResultHeight(0);
+            Sound.Supplied();
         }
         bool again = crafted != null;
         crafted = entry;
@@ -476,6 +483,7 @@ public partial class WorkbenchScreen : MonoBehaviour, ITransactionScreen
 
     void HideResult()
     {
+        Sound.Select();
         ViewRevision++;
         ShowSpent();
         crafted = null;

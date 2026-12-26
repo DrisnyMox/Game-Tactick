@@ -180,6 +180,9 @@ public static class ProbeWorkbenchRegression
         yield return null;
     }
 
+    static bool Sounds(string clip) => Array.Exists(Object.FindAnyObjectByType<BaseHub>().GetComponents<AudioSource>(),
+        source => source.isPlaying && source.clip.name.StartsWith(clip));
+
     static void Reject(Action craft)
     {
         try { craft(); }
@@ -208,6 +211,7 @@ public static class ProbeWorkbenchRegression
         yield return Click(make);
         Check(JsonUtility.ToJson(p) == before && recorded == null && !Field<CanvasGroup>("resultGroup").gameObject.activeSelf &&
             Field<Text>("reason").text.Contains("Не удалось сохранить"), "Отказ записи не списал материалы, не дал вещь и опыт");
+        Check(Sounds("TraderError") && !Sounds("WorkbenchCraft"), "Отказ записи звучит как отказ, а не как изготовление");
         failSave = false;
         Check(Field<Text>("detailName").text == Gear.Name(GearKind.NomadChest), "Выбрана туника");
         var target = Center(make);
@@ -238,6 +242,7 @@ public static class ProbeWorkbenchRegression
         yield return new WaitForSecondsRealtime(0.45f);
         Check(p.gear.Count == 1 && p.gear[0].quality == GearQuality.Gray &&
             Crafting.Level(GearSet.Nomads) == 3 && p.stash[ItemId.Tech] == 1, "Первая выдача и повышение уровня");
+        Check(Sounds("WorkbenchCraft") && Sounds("WorkbenchLevelUp"), "Слышны работа молотом и новый уровень комплекта");
         var again = Field<Button>("resultAgain");
         var position = Center(again);
         string first = recorded;
@@ -273,6 +278,7 @@ public static class ProbeWorkbenchRegression
         yield return new WaitForSecondsRealtime(0.4f);
         Check(p.stash[ItemId.RifleAmmo] == Items.PackSize(ItemId.RifleAmmo) && p.stash[ItemId.Scrap] == 3 &&
             p.stash[ItemId.Stone] == 2 && again.interactable, "После ошибки выдана ровно одна партия");
+        Check(Sounds("WorkbenchSupply") && !Sounds("WorkbenchCraft"), "Припасы звучат без молота");
         string afterOne = JsonUtility.ToJson(p);
         position = Center(again);
         yield return Pointer(position, false);

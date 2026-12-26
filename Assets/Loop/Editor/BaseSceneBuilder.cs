@@ -666,6 +666,7 @@ public static class BaseSceneBuilder
         so.FindProperty("arena").objectReferenceValue = arena;
         so.FindProperty("workbench").objectReferenceValue = workbench;
         BindTraderAudio(so);
+        BindWorkbenchAudio(so);
         so.FindProperty("raidMap").objectReferenceValue = raidMap;
         var list = so.FindProperty("stations");
         list.arraySize = stations.Count;
@@ -767,6 +768,22 @@ public static class BaseSceneBuilder
             sounds.FindPropertyRelative(cue.ToLowerInvariant()).objectReferenceValue =
                 RequiredAsset<AudioClip>($"Assets/Audio/Generated/Trader{cue}.wav");
     }
+
+    public static void BindWorkbenchAudio(SerializedObject hub)
+    {
+        var sounds = hub.FindProperty("workbenchAudio");
+        foreach (var (field, name) in new[] { ("ready", "Ready"), ("rare", "Rare"), ("levelUp", "LevelUp") })
+            sounds.FindPropertyRelative(field).objectReferenceValue = WorkbenchClip(name);
+        foreach (var (field, name, count) in new[] { ("craft", "Craft", 3), ("supply", "Supply", 2) })
+        {
+            var takes = sounds.FindPropertyRelative(field);
+            takes.arraySize = count;
+            for (int i = 0; i < count; i++)
+                takes.GetArrayElementAtIndex(i).objectReferenceValue = WorkbenchClip($"{name}_{i + 1}");
+        }
+    }
+
+    static AudioClip WorkbenchClip(string name) => RequiredAsset<AudioClip>($"Assets/Audio/Generated/Workbench{name}.wav");
 
     static T RequiredAsset<T>(string path) where T : UnityEngine.Object =>
         AssetDatabase.LoadAssetAtPath<T>(path) is { } asset && asset

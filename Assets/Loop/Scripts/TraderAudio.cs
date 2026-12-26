@@ -20,7 +20,7 @@ internal sealed class TraderAudio
         previous = Source(hub, 40);
     }
 
-    static AudioSource Source(GameObject hub, int priority)
+    internal static AudioSource Source(GameObject hub, int priority)
     {
         var source = hub.AddComponent<AudioSource>();
         source.playOnAwake = false;

@@ -158,6 +158,7 @@ public partial class WorkbenchScreen
     {
         if (!isOpen || crafted != null)
             return;
+        Sound.Select(step: true);
         ShowPage(firstRecipe / PageSize + step);
         FocusRecipe();
     }
