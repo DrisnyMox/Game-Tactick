@@ -23,7 +23,8 @@ public static class BaseSceneBuilder
     const string LoopMaterialDir = "Assets/Loop/Materials";
     const string BaseMaterialDir = "Assets/Loop/Materials/Base";
     const string ArenaMaterialPath = "Assets/VoxelArena/VoxelArena.mat";
-    const string WaterMaterialPath = "Assets/VoxelArena/VoxelWater.mat";
+    // Вода базы отражает небо базы, поэтому материал свой: его и текстуры делает Tools/Unity/SetupWater.cs
+    const string WaterMaterialPath = "Assets/VoxelArena/Water/BaseWater.mat";
     const string AudioSettingsPath = "Assets/Settings/GameAudioSettings.asset";
     const string ChartPath = "Assets/Loop/UI/RaidMap/Chart.png";
     const string IslandPreviewPath = "Assets/Loop/UI/RaidMap/Island.jpg";
@@ -135,7 +136,6 @@ public static class BaseSceneBuilder
         EnsureFolder("Assets/Loop", "Materials");
         return new Dictionary<string, Material>
         {
-            ["Ocean"] = EnsureSimpleLit(LoopMaterialDir + "/RaidOcean.mat", new Color(0.2f, 0.7f, 0.76f), 0.9f, null),
             ["Signal"] = EnsureSimpleLit(LoopMaterialDir + "/BaseSignal.mat", new Color(0.35f, 1f, 0.45f), 0.3f, new Color(0.3f, 1f, 0.4f) * 2f),
         };
     }

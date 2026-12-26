@@ -34,7 +34,6 @@ public partial class RaidDirector : MonoBehaviour
     /// <summary>Вылазка в этой сцене; null — сцена без вылазки (бой на арене)</summary>
     public static RaidDirector Current { get; private set; }
     static (ArenaShape shape, GearKind? issuedWeapon)? departure;
-    static readonly int OceanBaseColor = Shader.PropertyToID("_BaseColor");
 
     [SerializeField] CharacterHealth player;
     [Header("Материалы")]
@@ -43,8 +42,6 @@ public partial class RaidDirector : MonoBehaviour
     [SerializeField] ExtractionVfxConfig extractionVfx;
     [SerializeField] Material bagMaterial;
     [SerializeField] Material crateMaterial;
-    [Tooltip("Океан за краем карты острова")]
-    [SerializeField] Material oceanMaterial;
     [Header("Правила")]
     [Tooltip("Доля рейдеров, которые выходят на карту с карабином кочевника, остальные — с ScrapRifle")]
     [Range(0f, 1f)] [SerializeField] float raiderCarbineShare = 0.3f;
@@ -73,6 +70,7 @@ public partial class RaidDirector : MonoBehaviour
     CharacterController playerController;
     RaidHud hud;
     RaidLootView lootView;
+    Mesh oceanMesh;
     float nextStepNoise;
     float sprintNoiseScale = 1f;
     readonly List<CharacterHealth> raiders = new();
@@ -205,6 +203,9 @@ public partial class RaidDirector : MonoBehaviour
             Current = null;
         arena.Generated -= Arena_Generated;
         FrameBudget.Remove(populateWork);
+        // null — арена RTS или выход до конца генерации: океана не было
+        if (oceanMesh)
+            Destroy(oceanMesh);
         Backpack.Dropped -= Backpack_Dropped;
         if (playerBackpack)
         {
@@ -333,36 +334,37 @@ public partial class RaidDirector : MonoBehaviour
         return arena.VoxelToWorld(RaidGatherSpots.SiteRoot(arena, site.cell) + new float3(0.5f, 0f, 0.5f));
     }
 
-    // Океан за краем карты: четыре полосы на уровне воды вокруг арены. Внутри карты их нет:
-    // сквозь воду мелководья видно песчаное дно
+    // Океан за краем карты: рамка вокруг арены тем же материалом и на том же уровне, что вода карты, поэтому стыка нет.
+    // Внутри карты её нет: сквозь воду мелководья видно песчаное дно
     void SpawnOcean(ArenaLayout layout)
     {
-        float y = arena.VoxelToWorld(new float3(0f, layout.seaLevel * arena.CellVoxels - layout.waterDropVoxels, 0f)).y - 0.03f;
+        float y = arena.VoxelToWorld(new float3(0f, layout.seaLevel * arena.CellVoxels - layout.waterDropVoxels, 0f)).y;
         var b = arena.WorldBounds;
         const float far = 2000f;
-        OceanStrip(new Vector3(b.min.x - far, y, b.max.z), new Vector3(b.max.x + far, y, b.max.z + far));
-        OceanStrip(new Vector3(b.min.x - far, y, b.min.z - far), new Vector3(b.max.x + far, y, b.min.z));
-        OceanStrip(new Vector3(b.min.x - far, y, b.min.z), new Vector3(b.min.x, y, b.max.z));
-        OceanStrip(new Vector3(b.max.x, y, b.min.z), new Vector3(b.max.x + far, y, b.max.z));
-    }
-
-    void OceanStrip(Vector3 min, Vector3 max)
-    {
-        // Plane Unity — 10×10 м
-        var strip = GameObject.CreatePrimitive(PrimitiveType.Plane);
-        strip.name = "Ocean";
-        Destroy(strip.GetComponent<Collider>());
-        strip.transform.position = (min + max) * 0.5f;
-        strip.transform.localScale = new Vector3((max.x - min.x) / 10f, 1f, (max.z - min.z) / 10f);
-        var renderer = strip.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = oceanMaterial;
-        if (arena.Biome is ArenaBiome.RustAtoll or ArenaBiome.Terraces or ArenaBiome.Jungle)
+        // Четыре внутренних угла рамки, затем четыре наружных, по часовой стрелке сверху
+        var vertices = new Vector3[]
         {
-            var properties = new MaterialPropertyBlock();
-            properties.SetColor(OceanBaseColor, arena.Biome is ArenaBiome.Terraces or ArenaBiome.Jungle
-                ? new Color32(19, 154, 145, 255) : new Color32(54, 83, 104, 255));
-            renderer.SetPropertyBlock(properties);
+            new(b.min.x, y, b.min.z), new(b.min.x, y, b.max.z), new(b.max.x, y, b.max.z), new(b.max.x, y, b.min.z),
+            new(b.min.x - far, y, b.min.z - far), new(b.min.x - far, y, b.max.z + far),
+            new(b.max.x + far, y, b.max.z + far), new(b.max.x + far, y, b.min.z - far),
+        };
+        var triangles = new int[24];
+        for (int side = 0, t = 0; side < 4; side++)
+        {
+            int next = (side + 1) % 4;
+            foreach (int corner in new[] { side, side + 4, next + 4, side, next + 4, next })
+                triangles[t++] = corner;
         }
+        var normals = new Vector3[8];
+        var colors = new Color32[8];
+        System.Array.Fill(normals, Vector3.up);
+        System.Array.Fill(colors, new Color32(VoxelBlocks.SlotWater, 255, 0, 255));
+        oceanMesh = new Mesh { name = "Ocean", vertices = vertices, normals = normals, colors32 = colors, triangles = triangles };
+
+        var ocean = new GameObject("Ocean");
+        ocean.AddComponent<MeshFilter>().sharedMesh = oceanMesh;
+        var renderer = ocean.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = arena.WaterMaterial;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 

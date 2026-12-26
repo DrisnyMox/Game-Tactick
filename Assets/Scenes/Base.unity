@@ -1463,7 +1463,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9edf65ef94568254eb1a56833352c6c5, type: 2}
+  - {fileID: 2100000, guid: 9415ebf9aeea91f4dadde3ab946961bc, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -4252,7 +4252,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9edf65ef94568254eb1a56833352c6c5, type: 2}
+  - {fileID: 2100000, guid: 9415ebf9aeea91f4dadde3ab946961bc, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -8828,7 +8828,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9edf65ef94568254eb1a56833352c6c5, type: 2}
+  - {fileID: 2100000, guid: 9415ebf9aeea91f4dadde3ab946961bc, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -10337,7 +10337,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9edf65ef94568254eb1a56833352c6c5, type: 2}
+  - {fileID: 2100000, guid: 9415ebf9aeea91f4dadde3ab946961bc, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -12042,7 +12042,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VoxelArena
   material: {fileID: 2100000, guid: 9db67250b1c65c44db4336812fdc30d5, type: 2}
-  waterMaterial: {fileID: 2100000, guid: 9edf65ef94568254eb1a56833352c6c5, type: 2}
+  waterMaterial: {fileID: 2100000, guid: 9415ebf9aeea91f4dadde3ab946961bc, type: 2}
   audioSettings: {fileID: 11400000, guid: e4b406619912fb04b9a3944daa1cecd9, type: 2}
   sizeX: 320
   sizeY: 64
