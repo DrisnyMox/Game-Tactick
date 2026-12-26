@@ -3957,6 +3957,19 @@ MonoBehaviour:
     select: {fileID: 8300000, guid: 057b0a6b66bea3e4695d5fa885d70fcd, type: 3}
     dealVolume: 0.78
     controlVolume: 0.31
+  workbenchAudio:
+    craft:
+    - {fileID: 8300000, guid: f90ebc12ca226044a82256059eb27c60, type: 3}
+    - {fileID: 8300000, guid: 94800806e51e04348a640c535bc54b9b, type: 3}
+    - {fileID: 8300000, guid: 3db4cadf58c689a4d86d00d951eb8355, type: 3}
+    supply:
+    - {fileID: 8300000, guid: c7d5089b2fe37724092c54fc2101090b, type: 3}
+    - {fileID: 8300000, guid: ecbf7a9b8f8c94d4f9e48fefc6db4dfb, type: 3}
+    ready: {fileID: 8300000, guid: d49fb7fb5bac9e44caf804114864eb0f, type: 3}
+    rare: {fileID: 8300000, guid: 2c092db1dc856ba4cac8cc193e668da9, type: 3}
+    levelUp: {fileID: 8300000, guid: 8ccdbe2ce5483ef43aff7cf664b80d15, type: 3}
+    workVolume: 0.8
+    rewardVolume: 0.7
 --- !u!4 &429068630
 Transform:
   m_ObjectHideFlags: 0

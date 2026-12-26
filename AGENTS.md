@@ -9,6 +9,7 @@
 - **Цикл «база → вылазка → база»** — `Assets/Loop/Scripts`.
   - `BaseHub` + `BaseStation` открывают окна базы по E. Склад — `StashWindow`, торговец — `TraderWindow`, выбор района — `RaidMapScreen`. Все строят Canvas кодом через `BaseScreenUI`.
   - Верстак — `WorkbenchScreen`. `Tools/Unity/SetupWorkbench.cs` после `SetupEquipment.cs` настраивает Canvas, иконки и связи в Base. Разметку при первом открытии строит `WorkbenchScreen.Layout.cs`. Правила крафта и опыта — `Crafting`, рецепты — `GearRecipe.All` и `Recipe.All`. [Карта кода и проверки](Docs/Devlog.md#окно-верстака).
+  - Звуки верстака — `WorkbenchAudio` на `BaseHub`, клипы собирает `Tools/Audio/build_workbench_sounds.py`, ставит `Tools/Unity/SetupWorkbenchAudio.cs` ([состав и источники](Docs/WorkbenchFoley.md)). Только живые записи: синтезированных «пищалок» в игре не хотим.
   - `RaidDirector`: правила вылазки (старт, рейдеры, эвакуация, глубокая вода). HUD рисует `RaidHud` (IMGUI, подложки — `LoopGui.Strip`), итог эвакуации и поражения — `RaidResultWindow`, места добычи рейдеров — `RaidGatherSpots`, карман — `ProtectedPocket`.
   - `Profile`: сохранение в PlayerPrefs (JSON), итог вылазки `Profile.LastRaid`. Предметы — `ItemId`, `Items`, `ItemCounts`, `Recipe`, `Trader`. Имена сцен — `SceneNames`.
   - `Backpack`, `Pickup`, `ExtractionZone`, `Noise`, `LoopGui`.

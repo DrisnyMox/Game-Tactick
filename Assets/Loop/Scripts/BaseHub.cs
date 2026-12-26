@@ -23,6 +23,7 @@ public class BaseHub : MonoBehaviour
     [SerializeField] WorkbenchScreen workbench;
     [SerializeField] RaidMapScreen raidMap;
     [SerializeField] TraderAudio traderAudio = new();
+    [SerializeField] WorkbenchAudio workbenchAudio = new();
 
     TraderWindow trader;
     BaseStation near;
@@ -39,6 +40,8 @@ public class BaseHub : MonoBehaviour
         useGUILayout = false;
         traderAudio.Initialize(gameObject);
         raidMap.Sound = traderAudio;
+        workbenchAudio.Initialize(gameObject, traderAudio);
+        workbench.Sound = workbenchAudio;
         Cursor.lockState = CursorLockMode.Locked;
         characterController = player.GetComponent<CharacterController>();
         lastDry = player.transform.position;

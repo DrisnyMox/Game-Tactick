@@ -233,6 +233,7 @@ unity command run_script --file Tools/Unity/<Скрипт>.cs --project-path "D:
 11. `SetupWorkbench.cs` — после `SetupEquipment.cs`. Настраивает `Workbench Canvas` в `Base`,
     связывает `WorkbenchScreen` с `BaseHub`, игроком, спрайтами, иконками снаряжения и припасов
     (рендеры из `Tools/Blender/supply_icons.py`). Разметка создаётся при первом открытии окна.
+12. `SetupWorkbenchAudio.cs` — импорт [звуков верстака](Docs/WorkbenchFoley.md) и ссылки на них у `BaseHub`.
 
 Скрипты можно запускать повторно: готовое они не дублируют.
 
