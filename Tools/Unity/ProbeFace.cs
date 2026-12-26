@@ -11,7 +11,8 @@ using UnityEngine;
 // Перед запуском: editor_play, editor_focus, set_autotick --enable true.
 //     unity command run_script --file Tools/Unity/ProbeFace.cs [--args "[\"presets\"]"]
 // Режимы: "" — разделы и сохранение, "presets" — готовые лица, "extremes" — все ползунки раздела на краю,
-// "helmet" — шлемы и глаза, "blink" — моргание по долям.
+// "helmet" — шлемы и глаза, "blink" — моргание по долям, "idle" — 24 кадра живого лица за 12 с.
+// Мимика покоя (FaceIdle) в остальных режимах выключена, чтобы снимки не зависели от случая.
 public static class ProbeFace
 {
     const string Folder = "Temp/FaceShots/";
@@ -50,12 +51,14 @@ public static class ProbeFace
             }
             yield return steps.Current;
         }
+        UnityEngine.Object.FindAnyObjectByType<FaceIdle>().enabled = true;
         Profile.EndProbe("ProbeFace");
         File.AppendAllText(Folder + "report.txt", result + "\n");
     }
 
     static IEnumerator Run(EquipmentScreen screen, string mode, Func<string> saved)
     {
+        UnityEngine.Object.FindAnyObjectByType<FaceIdle>().enabled = mode == "idle";
         object Call(string name, params object[] args) => typeof(EquipmentScreen).GetMethod(name, Private).Invoke(screen, args);
         var section = typeof(EquipmentScreen).GetNestedType("FaceSection", BindingFlags.NonPublic);
         var face = UnityEngine.Object.FindAnyObjectByType<CharacterFace>();
@@ -125,6 +128,13 @@ public static class ProbeFace
                     face.Show(look);
                     yield return new WaitForSecondsRealtime(0.15f);
                     yield return Shot("all_" + (edge > 0 ? "max" : "min"));
+                }
+                break;
+            case "idle":
+                for (int i = 0; i < 24; i++)
+                {
+                    yield return new WaitForSecondsRealtime(0.45f);
+                    yield return Shot($"idle_{i:00}");
                 }
                 break;
             case "blink":

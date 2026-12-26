@@ -227,7 +227,7 @@ unity command run_script --file Tools/Unity/<Скрипт>.cs --project-path "D:
    Затем `SetupSideFlip.cs` — анимации и звуки сальто, `SurvivorAcrobatics` на `PlayerSurvivor`. Проверка —
    `ProbeSideFlip.cs`.
 9. `SetupGear.cs` — части снаряжения на варианте (подробно в [Docs/Gear.md](Docs/Gear.md)).
-    `SetupFace.cs` — лицо игрока: материалы, глаза под костью головы, `CharacterFace`. После `SetupPlayerModel.cs` и
+    `SetupFace.cs` — лицо игрока: материалы, глаза под костью головы, `CharacterFace` и `FaceIdle`. После `SetupPlayerModel.cs` и
     `SetupGear.cs`. Картинки и формы лица готовят скрипты [Tools/Blender/face](Tools/Blender/face/README.md).
 10. `SetupEquipment.cs` — окно снаряжения в `Base`: слой `Preview` (7), спрайты окна, иконки частей и стволов
     в каждом цвете качества (`Assets/Loop/UI`), CinemachineCamera «Outfit Camera» с мгновенным переходом `Assets/Loop/UI/OutfitBlends.asset`,
@@ -281,7 +281,7 @@ unity command run_script --file Tools/Unity/<Скрипт>.cs --project-path "D:
 | `ProbeWorkbench.cs` | [Пошаговые снимки](Docs/Devlog.md#как-проверить-верстак) в `Base`. Начать с закрытых окон базы. Проверяет создание вещей и патронов, опыт за добычу и уровень комплекта. Кадры в `Temp/WorkbenchShots`. |
 | `ProbeWorkbenchRegression.cs` | [Автоматическая проверка](Docs/Devlog.md#как-проверить-верстак) с открытым списком рецептов. Проверяет списания, смену выбора, повтор, отмену и отказ записи. Итог в `Temp/WorkbenchRegression.txt`. |
 | `ProbeEquipmentBlend.cs` | облёт камеры окна снаряжения к лицу и обратно: снимки по ходу облёта в `Temp/EquipmentShots/blend`, игрок должен быть в кадре на всех |
-| `ProbeFace.cs` | редактор лица в Play `Base` на копии профиля: разделы и сохранение, готовые лица (`presets`), крайние ползунки (`extremes`), моргание (`blink`), шлемы (`helmet`). Снимки в `Temp/FaceShots`, итог — `report.txt` |
+| `ProbeFace.cs` | редактор лица в Play `Base` на копии профиля: разделы и сохранение, готовые лица (`presets`), крайние ползунки (`extremes`), моргание (`blink`), шлемы (`helmet`), живая мимика (`idle`). Снимки в `Temp/FaceShots`, итог — `report.txt` |
 | `ProbeWeaponShots.cs` | ствол в руках (`ProbeWeaponShots.Weapon`, сейчас `SunLauncher`, в синем цвете) в `SurvivorPlayground` за три запуска: в прицеле — кадр игры, кисти вблизи, ствол с боков; очередь — вспышка и гильза; снимки в `Temp/WeaponShots` |
 
 Замеры в редакторе (i5, без сборки):
@@ -547,6 +547,8 @@ FPS в окне редактора шумный: редактор сам тра�
   прилипают к нулю. Ещё есть цвет глаз, восемь форм и цвета бровей, помада.
 - Восемь готовых лиц, «Случайное лицо», «Сбросить раздел» и «Вернуть как было» (лицо до открытия редактора).
 - «Готово» и **Esc** сохраняют лицо в профиль (`Profile.Data.face`) и возвращают к снаряжению. В вылазке лицо то же.
+- Лицо живое (`FaceIdle`): моргает, переводит взгляд, чуть двигает бровями и ртом, дышит. Сбитый с ног и мёртвый
+  закрывает глаза. Паузы и сила мимики — в компоненте на `PlayerSurvivor8b8745d5`.
 - Причёсок в редакторе нет, это отдельная задача. У рейдеров другая модель, их лица не меняются.
 
 Черты лица — формы (blend shapes), брови и помаду рисует шейдер `Game Tactick/Face`, глаза — отдельные шары.

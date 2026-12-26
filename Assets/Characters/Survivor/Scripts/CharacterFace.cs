@@ -39,8 +39,9 @@ public class CharacterFace : MonoBehaviour
     /// <summary>Атлас бровей: по нему же рисуются плитки выбора в редакторе</summary>
     public Texture BrowAtlas => body.sharedMaterials[faceMaterial].GetTexture("_BrowAtlas");
 
-    /// <summary>Видно ли лицо хоть одной камере: мимику невидимого лица считать незачем</summary>
-    public bool Visible => body.isVisible;
+    /// <summary>Видно ли лицо игроку: в вылазке камера обычно за спиной, мимику тогда считать незачем</summary>
+    public bool Visible => body.isVisible
+        && Vector3.Dot(Camera.main.transform.position - leftEye.position, leftEye.forward) > 0f;
 
     void Awake()
     {

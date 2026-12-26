@@ -5,7 +5,7 @@ using UnityEditor;
 using UnityEngine;
 
 // Лицо игрока (вариант PlayerSurvivor8b8745d5): текстуры и материалы из Assets/Characters/Survivor/Face, глаза
-// под костью головы и компонент CharacterFace. Меш с формами лица, веками и ресницами собирает при
+// под костью головы, компоненты CharacterFace и FaceIdle. Меш с формами лица, веками и ресницами собирает при
 // импорте FaceModelPostprocessor. Данные и картинки считает Tools/Blender/face (порядок — в README рядом с ними).
 // Запускать после SetupPlayerModel.cs (он ставит телу один материал) и SetupGear.cs. Можно повторно.
 //     unity command run_script --file Tools/Unity/SetupFace.cs
@@ -78,6 +78,8 @@ public static class SetupFace
         var face = root.GetComponent<CharacterFace>();
         if (face == null)
             face = root.AddComponent<CharacterFace>();
+        if (root.GetComponent<FaceIdle>() == null)
+            root.AddComponent<FaceIdle>();
         var so = new SerializedObject(face);
         so.FindProperty("body").objectReferenceValue = body;
         so.FindProperty("leftEye").objectReferenceValue = left;
