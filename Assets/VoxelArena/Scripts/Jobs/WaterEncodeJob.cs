@@ -15,10 +15,27 @@ struct WaterEncodeJob : IJobParallelFor
     const int Blur = 2;
     // За сколько вокселей до края карты начинается уход в глубину
     const float EdgeFade = 40f;
-    // Риф: на каком расстоянии от края карты вода начинает темнеть и где темна совсем, и сколько это вокселей глубины
-    const float ReefFrom = 96f, ReefTo = 44f, ReefDepth = 7f;
-    // Ближе этого к суше риф не темнеет: у островов и причалов остаётся мель
-    const float ReefShore = 22f;
+    // Дальше этого от края карты вода не темнеет ни на какой карте (с запасом на извилистость линии)
+    const float ReefReach = 124f;
+
+    /// <summary>Как вода темнеет к краю карты, в вокселях</summary>
+    public struct Reef
+    {
+        // На каком расстоянии от края вода начинает темнеть и где темна совсем, и на сколько глубже дна выглядит
+        public float from, to, depth;
+        // Ближе этого к суше риф не темнеет: у островов и причалов остаётся мель
+        public float shore;
+        // Насколько быстро вода вправе темнеть с удалением от берега
+        public float slope;
+    }
+
+    // Вылазка: обрыв глубокого кольца (IslandLayout.DeepRing) — в 44 вокселях от края. С запасом на извилистость линии
+    // он весь под тёмной водой, иначе в прозрачной воде видна прямая полоса
+    public static readonly Reef DeepRing = new() { from = 104f, to = 62f, depth = 16f, shore = 16f, slope = 0.45f };
+    // База: дно уходит вниз полого, обрыва нет, и светлая мель у пляжа шире
+    public static readonly Reef Slope = new() { from = 96f, to = 44f, depth = 7f, shore = 22f, slope = 0.3f };
+
+    public Reef reefShape;
 
     public int2 size;
     public int startRow;
@@ -56,15 +73,15 @@ struct WaterEncodeJob : IJobParallelFor
             far /= count;
 
             // У островов возле края карты обрыв кольца подходит к самому пляжу: вода темнеет не быстрее, чем уходит от берега
-            deep = math.min(deep, 2f + shore[i] * 0.3f);
+            deep = math.min(deep, 2f + shore[i] * reefShape.slope);
 
             float edge = math.min(math.min(x, size.x - 1 - x), math.min(z, size.y - 1 - z));
-            if (edge < ReefFrom + 20f)
+            if (edge < ReefReach)
             {
                 var p = new float2(x, z);
                 float line = edge + noise.snoise(p * 0.017f) * 14f + noise.snoise(p * 0.05f) * 6f;
-                float reef = math.smoothstep(ReefFrom, ReefTo, line) * math.saturate(shore[i] / ReefShore);
-                deep = math.max(deep, math.lerp(deep, ReefDepth + 2f, reef));
+                float reef = math.smoothstep(reefShape.from, reefShape.to, line) * math.saturate(shore[i] / reefShape.shore);
+                deep = math.max(deep, math.lerp(deep, reefShape.depth + 2f, reef));
             }
             float fade = math.saturate(1f - edge / EdgeFade);
             deep += fade * fade * WaterMap.DepthRange;

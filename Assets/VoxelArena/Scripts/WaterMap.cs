@@ -23,6 +23,8 @@ sealed class WaterMap : IDisposable
     readonly Texture2D texture;
     NativeArray<byte> depth;
     NativeArray<float> shore;
+    // Верх воды по столбцам, в вокселях: по нему эффекты (WaterFx) знают, где поверхность
+    NativeArray<byte> top;
 
     public WaterMap(int2 size)
     {
@@ -36,9 +38,13 @@ sealed class WaterMap : IDisposable
         };
         depth = new NativeArray<byte>(size.x * size.y, Allocator.Persistent);
         shore = new NativeArray<float>(size.x * size.y, Allocator.Persistent);
+        top = new NativeArray<byte>(size.x * size.y, Allocator.Persistent);
     }
 
     public int Rows => size.y;
+
+    /// <summary>Верх воды в столбце, в вокселях; 0 — воды нет. Читать после готовности карты</summary>
+    public int TopAt(int x, int z) => top[z * size.x + x];
 
     /// <summary>Глубина воды в столбцах rows строк, начиная с fromRow</summary>
     public JobHandle ScheduleDepth(NativeArray<byte> voxels, int3 dims, NativeArray<int> waterTop, int fromRow, int rows, JobHandle after) =>
@@ -50,12 +56,16 @@ sealed class WaterMap : IDisposable
             waterTop = waterTop,
             depth = depth,
             shore = shore,
+            top = top,
         }.Schedule(rows, 16, after);
 
     public JobHandle ScheduleShore(JobHandle after) => new WaterShoreJob { size = size, shore = shore }.Schedule(after);
 
-    /// <summary>Пиксели карты в rows строках, начиная с fromRow. Нужны глубина и берег всей карты</summary>
-    public JobHandle ScheduleEncode(int fromRow, int rows, JobHandle after) =>
+    /// <summary>
+    /// Пиксели карты в rows строках, начиная с fromRow. Нужны глубина и берег всей карты.
+    /// deepRing — у края карты дно обрывается (вылазка), а не уходит вниз полого (база)
+    /// </summary>
+    public JobHandle ScheduleEncode(int fromRow, int rows, bool deepRing, JobHandle after) =>
         new WaterEncodeJob
         {
             size = size,
@@ -63,6 +73,7 @@ sealed class WaterMap : IDisposable
             depth = depth,
             shore = shore,
             pixels = texture.GetPixelData<ushort>(0),
+            reefShape = deepRing ? WaterEncodeJob.DeepRing : WaterEncodeJob.Slope,
         }.Schedule(rows, 16, after);
 
     /// <summary>Отдаёт готовую карту видеокарте и всем материалам воды. Джобы должны закончиться</summary>
@@ -78,6 +89,7 @@ sealed class WaterMap : IDisposable
     {
         depth.Dispose();
         shore.Dispose();
+        top.Dispose();
         Object.Destroy(texture);
     }
 }

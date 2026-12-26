@@ -191,7 +191,7 @@ public partial class VoxelArena
         }
         for (int from = 0; from < waterMap.Rows; from += partRows)
         {
-            generationJobs = waterMap.ScheduleEncode(from, math.min(partRows, waterMap.Rows - from), generationJobs);
+            generationJobs = waterMap.ScheduleEncode(from, math.min(partRows, waterMap.Rows - from), generation.shape != ArenaShape.Base, generationJobs);
             if (parts)
             {
                 generationJobs.Complete();
@@ -210,6 +210,7 @@ public partial class VoxelArena
         yield return null;
 
         VoxelBlocks.WritePalette(paletteTexture, ArenaBiomes.Palette(Biome));
+        ApplyBiomeWater();
 
         BaseOne = CellTop(Layout.baseOne);
         BaseTwo = CellTop(Layout.baseTwo);

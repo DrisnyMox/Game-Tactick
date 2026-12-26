@@ -216,8 +216,9 @@ unity command run_script --file Tools/Unity/<Скрипт>.cs --project-path "D:
 4. `SetupArenaBot.cs` — слой `Hitbox`, рэгдолл и `CharacterHealth` на префабе, союзники и враги.
 5. `SetupVoxelDebris.cs` — система частиц осколков и её материал.
 6. `SetupFpsCounter.cs` — Canvas со счётчиком FPS.
-   `SetupWater.cs` — текстуры, небо и материалы воды (`Assets/VoxelArena/Water`), вода и океан в `Base`.
+   `SetupWater.cs` — текстуры, небо и материалы воды (`Assets/VoxelArena/Water`), вода и океан в `Base`, вода регионов в `Raid`.
    Запускать после смены неба в `Base` или `Raid`.
+   `SetupWaterFx.cs` — всплески: материалы, префаб `WaterFx` в `Base` и `Raid`, список сухих частиц у гранаты и снаряда.
 7. `SetupLoop.cs` — срез: `Backpack` на префабе, материалы `Assets/Loop/Materials`, сцены `Raid` и `Base`
    (копии `SampleScene`), порядок сцен в Build Settings.
 8. `SetupPlayerModel.cs` — вариант `PlayerSurvivor8b8745d5` с моделью `20261121003938_8b8745d5` и он же
@@ -267,7 +268,8 @@ unity command run_script --file Tools/Unity/<Скрипт>.cs --project-path "D:
 | `ProbeIslandShot.cs` | снимки карты сверху и под углом в `Temp/Shots` (вне `Assets`) |
 | `ProbeWater.cs` | глубина воды по карте, NavMesh на дне; ставит игрока на мелководье в 3 вокселя |
 | `ProbeWaterShots.cs` | снимки воды в `Base` и `Raid`: берег, отмель, край карты, вид сверху — в `Temp/WaterShots` |
-| `ProbeWaterShader.cs` | собирает шейдер воды под WebGL (GLES 3.0) без сборки игры и печатает ошибки |
+| `ProbeWaterShader.cs` | собирает шейдеры воды и всплесков под WebGL (GLES 3.0) без сборки игры и печатает ошибки |
+| `ProbeWaterFx.cs` | Play Mode в `Raid`: раскадровка всплеска в `Temp/WaterShots`. Аргумент: `shot`, `bullet`, `pellets`, `grenade`, `shore`, `stone`, `log`, `body`, `walk`, `run`, `wade`, `play`, `stroll`, `legs`, `legsrun`; `cost` — цена эффектов |
 | `ProbeGrenade.cs` | взрыв у ближайшего врага; при повторных запусках — его здоровье, сбит ли, выбитые воксели, гранаты ботов |
 | `ProbeEquipment.cs` | В Play Mode сцены `Base` по шагам проверяет сравнение, подробности, надевание, снятие, пустой слот, защиту оружия и выбор плана камеры. Снимки в `Temp/EquipmentShots`. Проба временно меняет профиль и восстанавливает его на последнем шаге. |
 | `ProbeTrader.cs` | Play Mode в `Base` с закрытыми окнами. Проверяет ввод, покупку, продажу, отмену и отказ записи на копии профиля. Отчёт в `Temp/TraderRegression.txt`. |

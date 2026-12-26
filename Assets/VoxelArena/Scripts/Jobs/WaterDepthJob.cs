@@ -4,7 +4,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 
 /// <summary>
-/// Глубина воды в вокселях по столбцам строки карты и заготовка расстояния до берега: 0 — сверху суша или постройка.
+/// Глубина и верх воды в вокселях по столбцам строки карты и заготовка расстояния до берега: 0 — сверху суша или постройка.
 /// </summary>
 [BurstCompile]
 struct WaterDepthJob : IJobParallelFor
@@ -18,6 +18,7 @@ struct WaterDepthJob : IJobParallelFor
     // Каждая строка пишет только в свои столбцы, пересечений между потоками нет
     [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<byte> depth;
     [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float> shore;
+    [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<byte> top;
 
     public void Execute(int index)
     {
@@ -30,6 +31,7 @@ struct WaterDepthJob : IJobParallelFor
                 deep++;
             depth[column] = (byte)math.min(deep, 255);
             shore[column] = deep > 0 ? WaterMap.ShoreRange * 2f : 0f;
+            top[column] = (byte)(deep > 0 ? math.min(waterTop[column], math.min(dims.y, 255)) : 0);
         }
     }
 }

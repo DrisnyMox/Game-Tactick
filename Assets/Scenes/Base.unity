@@ -4640,6 +4640,67 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 594789946}
   m_CullTransparentMesh: 1
+--- !u!1001 &599996762
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3353897062876683600, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3638779069474885859, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: arena
+      value: 
+      objectReference: {fileID: 1636558052}
+    - target: {fileID: 7450667344839069716, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
+      propertyPath: m_Name
+      value: WaterFx
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: fbe4f2a2ff84b084a8fd203811649063, type: 3}
 --- !u!1001 &624780728
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -12043,6 +12104,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VoxelArena
   material: {fileID: 2100000, guid: 9db67250b1c65c44db4336812fdc30d5, type: 2}
   waterMaterial: {fileID: 2100000, guid: 9415ebf9aeea91f4dadde3ab946961bc, type: 2}
+  biomeWaters: []
   audioSettings: {fileID: 11400000, guid: e4b406619912fb04b9a3944daa1cecd9, type: 2}
   sizeX: 320
   sizeY: 64
@@ -16240,3 +16302,4 @@ SceneRoots:
   - {fileID: 1963754801}
   - {fileID: 1636558053}
   - {fileID: 459375638}
+  - {fileID: 599996762}

@@ -168,6 +168,7 @@ public class CharacterHealth : MonoBehaviour, IShootable
             impacts[i].Init(this);
         }
         IgnoreOwnBones();
+        gameObject.AddComponent<WaterWader>().Init(animator, bones, hipsBody.transform, chestBody.transform, head);
 
         var behaviours = new List<Behaviour> { GetComponent<ThirdPersonController>() };
         behaviours.AddRange(GetComponents<SurvivorShooter>());

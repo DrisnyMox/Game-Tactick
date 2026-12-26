@@ -162,6 +162,8 @@ public class VoxelDebris : MonoBehaviour
             // Emit запускает симуляцию остановленной системы. Заполняем только новые места за живыми частицами.
             particleSystem.Emit(count);
             particleSystem.SetParticles(particles.AsArray(), count, alive);
+            if (WaterFx.Current is { } fx)
+                fx.Rain(particles.AsArray(), count, 9.81f * particleSystem.main.gravityModifierMultiplier);
         }
         LastEmitted = count;
         LastEmitMs = timer.Elapsed.TotalMilliseconds;

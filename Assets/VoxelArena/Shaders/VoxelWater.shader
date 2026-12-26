@@ -29,6 +29,7 @@ Shader "NoobGenerals/VoxelWater"
         [Header(Shore and bottom)]
         [NoScaleOffset] _DetailMap ("Пена (r), каустика (g), шум (b)", 2D) = "black" {}
         _Foam ("Пена у берега", Range(0, 1)) = 0.9
+        _FoamColor ("Цвет пены", Color) = (1, 0.991, 0.968, 1)
         _FoamWidth ("Ширина прибоя, м", Range(0.3, 3.5)) = 3
         _Caustics ("Солнечные блики на дне", Range(0, 2)) = 0.7
     }
@@ -72,6 +73,7 @@ Shader "NoobGenerals/VoxelWater"
                 half _Specular;
                 half _Shininess;
                 half _Foam;
+                half4 _FoamColor;
                 float _FoamWidth;
                 half _Caustics;
             CBUFFER_END
@@ -225,7 +227,7 @@ Shader "NoobGenerals/VoxelWater"
                     half amount = max(rim * 0.8, crest) * _Foam;
                     half foam = smoothstep(0.9 - amount, 1.2 - amount, lace) * saturate(amount * 2.5);
 
-                    half3 foamColor = mainLight.color * half3(1.0, 0.98, 0.93) * (sunUp * lerp(0.35, 1.0, shadow)) + SampleSH(half3(0, 1, 0)) * 0.6;
+                    half3 foamColor = _FoamColor.rgb * (mainLight.color * (sunUp * lerp(0.35, 1.0, shadow)) + SampleSH(half3(0, 1, 0)) * 0.6);
                     color = lerp(color, foamColor, foam);
                     alpha = lerp(alpha, 1.0, foam);
                 }

@@ -16,7 +16,10 @@ using Random = Unity.Mathematics.Random;
 //     Unity, и на базе вода отражала бы серое небо вместо тропического;
 //  3. материалы VoxelWater.mat (вылазка и арены) и BaseWater.mat (база): небо и текстуры. Остальные настройки
 //     существующего материала не трогает, их правят в инспекторе;
-//  4. в сцене Base ставит BaseWater.mat арене и полосам океана.
+//  4. в сцене Base ставит BaseWater.mat арене и полосам океана;
+//  5. вода регионов вылазки: TropicWater, JungleWater, TerracesWater и AtollWater — варианты VoxelWater.mat, у каждого
+//     заданы только отличия, остальное наследуется. Числа Look пишет только в новый материал, потом их правят
+//     в инспекторе. В сцене Raid кладёт их арене в biomeWaters. Отдельно от остального — --entry SetupWater.Regions.
 // После смены неба сцены запустить снова. Открытая сцена с несохранёнными правками — ошибка: скрипт открывает другие.
 // Запуск: unity command run_script --file Tools/Unity/SetupWater.cs --project-path "<путь к проекту>"
 public static class SetupWater
@@ -31,14 +34,90 @@ public static class SetupWater
     const int Size = 512;
     const int SkySize = 64;
 
-    public static string Main()
+    // Чем вода региона отличается от общей
+    static readonly (ArenaBiome biome, string name, Color foam, (string property, float value)[] look)[] Looks =
+    {
+        // Открытая лагуна: дно видно дальше всего, яркие блики на песке, широкий прибой
+        (ArenaBiome.Tropic, "TropicWater", Color.white, new[]
+        {
+            ("_Absorption", 1.25f), ("_Caustics", 0.75f), ("_Foam", 1f), ("_SwellStrength", 0.26f),
+        }),
+        // Стоячая вода в джунглях: почти зеркало, прибоя нет
+        (ArenaBiome.Jungle, "JungleWater", Color.white, new[]
+        {
+            ("_Absorption", 2.2f), ("_WaveScale", 5f), ("_WaveStrength", 0.09f), ("_SwellStrength", 0.06f), ("_WaveSpeed", 0.45f),
+            ("_Tide", 0.006f), ("_Reflection", 1f), ("_Foam", 0f), ("_Caustics", 0.4f),
+        }),
+        // Проливы у дворца: чистая вода, мелкая частая рябь, узкая кромка пены
+        (ArenaBiome.Terraces, "TerracesWater", Color.white, new[]
+        {
+            ("_Absorption", 1.5f), ("_WaveScale", 1.9f), ("_WaveStrength", 0.3f), ("_SwellStrength", 0.08f),
+            ("_Foam", 0.75f), ("_FoamWidth", 1.2f), ("_Caustics", 0.9f),
+        }),
+        // Верфи: мутная вода, тяжёлая зыбь, грязная пена, дно почти без бликов
+        (ArenaBiome.RustAtoll, "AtollWater", new Color(0.72f, 0.68f, 0.59f), new[]
+        {
+            ("_Absorption", 3.2f), ("_WaveStrength", 0.42f), ("_SwellStrength", 0.4f), ("_WaveSpeed", 1.2f), ("_Caustics", 0.12f),
+        }),
+    };
+
+    static string CheckScene()
     {
         if (EditorApplication.isPlaying)
             throw new InvalidOperationException("Остановите Play Mode");
         var active = SceneManager.GetActiveScene();
         if (active.isDirty)
             throw new InvalidOperationException($"В сцене {active.path} есть несохранённые правки: сохраните их и запустите снова");
-        string activePath = active.path;
+        return active.path;
+    }
+
+    /// <summary>Только вода регионов: материалы и список у арены в Raid. Текстуры и небо не пересобирает.</summary>
+    public static string Regions()
+    {
+        string activePath = CheckScene();
+        EditorSceneManager.OpenScene(RaidScene, OpenSceneMode.Single);
+        SetRegions();
+        AssetDatabase.SaveAssets();
+        if (!string.IsNullOrEmpty(activePath))
+            EditorSceneManager.OpenScene(activePath, OpenSceneMode.Single);
+        return "Вода регионов готова: " + string.Join(", ", Looks.Select(look => look.name));
+    }
+
+    // Сцена Raid открыта
+    static void SetRegions()
+    {
+        var common = AssetDatabase.LoadAssetAtPath<Material>(RaidMaterialPath);
+        var arena = new SerializedObject(Object.FindObjectsByType<VoxelArena>().Single());
+        var list = arena.FindProperty("biomeWaters");
+        list.arraySize = Looks.Length;
+        for (int i = 0; i < Looks.Length; i++)
+        {
+            var (biome, name, foam, look) = Looks[i];
+            string path = $"{Folder}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(common) { parent = common };
+                material.RevertAllPropertyOverrides();
+                foreach (var (property, value) in look)
+                    material.SetFloat(property, value);
+                if (foam != Color.white)
+                    material.SetColor("_FoamColor", foam);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            var entry = list.GetArrayElementAtIndex(i);
+            entry.FindPropertyRelative("biome").intValue = (int)biome;
+            entry.FindPropertyRelative("material").objectReferenceValue = material;
+        }
+        arena.ApplyModifiedPropertiesWithoutUndo();
+        var scene = SceneManager.GetActiveScene();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+    }
+
+    public static string Main()
+    {
+        string activePath = CheckScene();
 
         if (!AssetDatabase.IsValidFolder(Folder))
             AssetDatabase.CreateFolder("Assets/VoxelArena", "Water");
@@ -47,6 +126,7 @@ public static class SetupWater
 
         EditorSceneManager.OpenScene(RaidScene, OpenSceneMode.Single);
         SetMaterial(RaidMaterialPath, BakeSky("SkyRaid"));
+        SetRegions();
 
         var scene = EditorSceneManager.OpenScene(BaseScene, OpenSceneMode.Single);
         var baseWater = SetMaterial(BaseMaterialPath, BakeSky("SkyBase"));
