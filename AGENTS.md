@@ -65,6 +65,8 @@
 - В Play: `ProbeLoop.cs`, `ProbeLoopStep.cs`, `ProbeRaidRules.cs` (вылазка), `ProbeGrenade.cs` (граната). После `editor_play` нужен `editor_focus`, а на время проб — `unity command set_autotick --enable true` и `Application.runInBackground = true` (пробы ставят его сами), иначе Editor в фоне почти не идёт: без `runInBackground` Play стоит на втором кадре.
 - Верстак в Play Mode сцены `Base` — [порядок запуска](Docs/Devlog.md#как-проверить-верстак). Для `ProbeWorkbenchRegression.cs` нужен открытый список рецептов, для пошагового `ProbeWorkbench.cs` — закрытые окна базы. Обе проверки используют `Profile.BeginProbe` и `Profile.EndProbe` с изолированным профилем в памяти. В регрессионном тесте ожидаются три предупреждения «Тестовый отказ записи». Признак успеха — последняя строка `PASS` в `Temp/WorkbenchRegression.txt`.
 - Снаряжение: перед работой с надеваемыми частями читать `Docs/Gear.md` (что вышло с каждой частью, на чём уже ошиблись, какой скрипт посадки брать и порядок проверки) и скилл `.agents/skills/gear-fit`. Системного Python нет (`python` — заглушка Windows), скрипты — через Blender: `E:\Software\Blender\blender.exe --background --factory-startup --python`.
+- Большие изношенные поверхности — шейдер `Game Tactick/Worn Surface` (`Assets/Surfaces`): плитка чистая, ржавчину кладёт маска по миру, без повторов. Материал — `SetupWornSurface.cs`, проверка — `ProbeWornSurface.cs`.
+- Текстуры поверхностей (металл, доски, камень, песок, ткань) с картами для URP считает Blender по рецептам — скилл `.agents/skills/game-texture`.
 - Вылазка в Play забирает рюкзак профиля (`Profile.TakeCarriedForRaid`) и сохраняет. Перед пробами в `Raid` копировать ключ `Profile.v1` в PlayerPrefs и возвращать после.
 
 ## Правила кода

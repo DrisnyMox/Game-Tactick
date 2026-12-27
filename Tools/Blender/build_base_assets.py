@@ -12,6 +12,7 @@
 
 Запуск из корня проекта:
     E:\Software\Blender\blender.exe --background --factory-startup --python Tools/Blender/build_base_assets.py
+Одна модель без пересчёта текстур: добавить в конец `-- --only stash` (имя функции build_*).
 """
 import math
 import os
@@ -179,8 +180,9 @@ def add_box(bm, center, size, rot_euler=(0, 0, 0), mat_idx=0, uv_layer=None, atl
     if bevel > 0.0:
         edges = list({e for f in faces for e in f.edges})
         bev = bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=1, affect='EDGES')
-        faces = list(set(bev['faces']) | set(faces))
-        faces = [f for f in faces if f.is_valid]
+        # bev['faces'] - только скосы, прежние грани коробки Blender заменяет новыми. Без них грань остаётся
+        # с первым материалом модели и пустой развёрткой.
+        faces = list({f for v in bev['verts'] for f in v.link_faces})
     bmesh.ops.recalc_face_normals(bm, faces=faces)
     assign_mat(faces, mat_idx, smooth=smooth)
     if uv_layer is not None:
@@ -727,8 +729,9 @@ def build_stash():
     uv = ensure_uv(bm)
 
     cw, cd, ch = 2.45, 4.65, 2.48
-    # Пол, крыша с рёбрами, задняя стенка, гофрированные боковые стены
-    add_box(bm, (0, 0, 0.07), (cw, cd, 0.14), (0, 0, 0), 2, uv)
+    # Пол, крыша с рёбрами, задняя стенка, гофрированные боковые стены. Пол чуть уже стен, иначе их грани
+    # лежат в одной плоскости и мерцают.
+    add_box(bm, (0, 0, 0.07), (cw - 0.02, cd - 0.02, 0.14), (0, 0, 0), 2, uv)
     add_box(bm, (0, 0, ch - 0.06), (cw, cd, 0.12), (0, 0, 0), 0, uv)
     add_box(bm, (0, cd * 0.5 - 0.06, ch * 0.5), (cw, 0.12, ch), (0, 0, 0), 0, uv)
     for sx in (-cw * 0.5 + 0.06, cw * 0.5 - 0.06):
@@ -1143,6 +1146,9 @@ def build_flora_and_horizon():
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    if '--only' in sys.argv:
+        globals()['build_' + sys.argv[sys.argv.index('--only') + 1]]()
+        return
     base_textures.generate_all(TEX_DIR, size=512)
     build_pier()
     build_chart_table()

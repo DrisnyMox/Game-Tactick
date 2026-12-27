@@ -300,6 +300,11 @@ public static class BaseSceneBuilder
                 if (kv.Value != null && kv.Key.StartsWith("Base"))
                     importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
             }
+            // Контейнер и крыша рубки - бирюзовый металл без повторов (Tools/Unity/SetupWornSurface.cs).
+            string teal = modelName switch { "BaseStash" => "BaseContainerTeal", "BaseBoat" => "BaseBoatTeal", _ => null };
+            if (teal != null)
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "BaseContainerRust"),
+                    RequiredAsset<Material>($"Assets/Surfaces/Materials/{teal}.mat"));
             importer.SaveAndReimport();
         }
         log.AppendLine($"fbx: {ModelFiles.Length} models imported and remapped");

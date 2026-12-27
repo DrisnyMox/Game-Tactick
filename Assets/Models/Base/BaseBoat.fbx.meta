@@ -18,7 +18,7 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: BaseContainerRust
-    second: {fileID: 2100000, guid: 00abb9c7725f6894ca7ef56ba43ec5b8, type: 2}
+    second: {fileID: 2100000, guid: 335de551393a47a4db84a29fc627ed6f, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
