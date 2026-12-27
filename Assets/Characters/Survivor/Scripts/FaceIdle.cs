@@ -2,7 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// Живое лицо в покое: моргает, переводит взгляд, чуть двигает бровями и ртом, дышит ноздрями, а время от времени
-/// задумывается: водит губами из стороны в сторону, вытягивает и поджимает их. Ничего из этого
+/// задумывается: водит губами из стороны в сторону, вытягивает и поджимает их. Шеей и головой заведует IdleHead,
+/// взгляд и голова поворачиваются вместе. Ничего из этого
 /// не идёт по кругу: каждая черта ждёт своё случайное время, поэтому повтора не видно. Работает поверх любой
 /// внешности (CharacterFace) и любой анимации тела: клипы лицо не трогают.
 /// </summary>
@@ -43,6 +44,9 @@ public class FaceIdle : MonoBehaviour
     [SerializeField] Vector2 thinkHold = new(0.6f, 1.5f);
     [Range(0f, 1f)] [SerializeField] float thinkStrength = 1f;
 
+    [Header("Шея и голова")]
+    [SerializeField] IdleHead head = new();
+
     // Лёгкое движение лица: до какой силы доходят черты
     struct Mood
     {
@@ -77,14 +81,17 @@ public class FaceIdle : MonoBehaviour
         new() { side = -0.45f, press = 0.95f }
     };
 
-    // Пока внешность правят в редакторе, рот стоит: иначе ползунки рта не с чем сравнить
+    // Пока внешность правят в редакторе, рот и голова стоят: иначе ползунки не с чем сравнить
     const float EditCalm = 2.5f;
+    // Дальше этого глаза в глазницах не уходят, градусы: остальное доворачивает голова
+    static readonly Vector2 EyeLimit = new(15f, 9f);
 
     CharacterFace face;
     CharacterHealth health;
     float blinkTime = float.PositiveInfinity;
     float nextBlink, nextGaze, nextMood;
-    Vector2 gaze, gazeFrom, gazeTo;
+    // look — точка взгляда относительно тела, gaze — поворот глаз в глазницах
+    Vector2 look, gaze, gazeFrom, gazeTo;
     float gazeStart, gazeDuration;
     Mood mood, target;
     float moodSpeed;
@@ -100,6 +107,7 @@ public class FaceIdle : MonoBehaviour
     {
         face = GetComponent<CharacterFace>();
         health = GetComponent<CharacterHealth>();
+        head.Init(gameObject);
         phase = Random.value * 10f;
     }
 
@@ -114,10 +122,21 @@ public class FaceIdle : MonoBehaviour
 
     void LateUpdate()
     {
-        if (!face.Visible)
+        // Вне кадра аниматор не пишет кости: повороты головы копились бы кадр за кадром
+        if (!face.OnScreen)
             return;
         float now = Time.time, dt = Time.deltaTime;
-        if (health.IsDead || health.KnockedDown)
+        bool down = health.IsDead || health.KnockedDown;
+        // Голова видна и со спины, поэтому движется, даже когда лица не видно
+        if (!down)
+        {
+            if (head.TryTurn(now, now - face.ShownAt < EditCalm))
+                LookTo(new Vector2(head.Target.y, gazeRest + head.Target.x), now, Random.Range(gazePause.x, gazePause.y));
+            head.Apply(now, dt, Breath(now));
+        }
+        if (!face.Visible)
+            return;
+        if (down)
         {
             Rest(dt, health.IsDead ? 0.92f : 0.75f);
             return;
@@ -177,14 +196,18 @@ public class FaceIdle : MonoBehaviour
     {
         if (now >= nextGaze)
         {
-            // Чаще взгляд возвращается вперёд, иначе персонаж всё время смотрит мимо
-            LookTo(Random.value < lookBackChance
-                ? new Vector2(Random.Range(-1.5f, 1.5f), gazeRest + Random.Range(-1f, 1f))
-                : new Vector2(Random.Range(-gazeRange.x, gazeRange.x), gazeRest + Random.Range(-gazeRange.y, gazeRange.y)),
+            // Чаще взгляд возвращается туда, куда повёрнута голова, иначе персонаж всё время смотрит мимо
+            var ahead = new Vector2(head.Target.y, gazeRest + head.Target.x);
+            LookTo(ahead + (Random.value < lookBackChance
+                ? new Vector2(Random.Range(-1.5f, 1.5f), Random.Range(-1f, 1f))
+                : new Vector2(Random.Range(-gazeRange.x, gazeRange.x), Random.Range(-gazeRange.y, gazeRange.y))),
                 now, Random.Range(gazePause.x, gazePause.y));
         }
         float t = Mathf.Clamp01((now - gazeStart) / Mathf.Max(gazeDuration, 0.001f));
-        gaze = Vector2.Lerp(gazeFrom, gazeTo, Mathf.SmoothStep(0f, 1f, t));
+        look = Vector2.Lerp(gazeFrom, gazeTo, Mathf.SmoothStep(0f, 1f, t));
+        // Взгляд задан относительно тела: глаза прыгают к точке сразу, а пока голова доезжает, возвращаются к середине
+        gaze.x = Mathf.Clamp(look.x - head.Turn.y, -EyeLimit.x, EyeLimit.x);
+        gaze.y = gazeRest + Mathf.Clamp(look.y - gazeRest - head.Turn.x, -EyeLimit.y, EyeLimit.y);
         // Глаз не бывает неподвижен: мелкая дрожь фиксации
         float shake = (now + phase) * 1.7f;
         face.Gaze(gaze.x + (Mathf.PerlinNoise(shake, 0.3f) - 0.5f) * 0.9f, gaze.y + (Mathf.PerlinNoise(0.7f, shake) - 0.5f) * 0.6f);
@@ -192,7 +215,7 @@ public class FaceIdle : MonoBehaviour
 
     void LookTo(Vector2 to, float now, float hold)
     {
-        gazeFrom = gaze;
+        gazeFrom = look;
         gazeTo = to;
         float turn = (gazeTo - gazeFrom).magnitude;
         gazeStart = now;
@@ -241,8 +264,12 @@ public class FaceIdle : MonoBehaviour
         stepsLeft = Random.Range(thinkSteps.x, thinkSteps.y + 1);
         // Задумался: взгляд уходит в сторону, брови чуть сдвинуты или подняты. Улыбка с поджатым ртом спорит, её нет
         if (Random.value < 0.75f)
-            LookTo(new Vector2(Random.Range(0.6f, 1f) * gazeRange.x * (Random.value < 0.5f ? -1f : 1f),
-                gazeRest + Random.Range(-1.1f, 0.6f) * gazeRange.y), now, Random.Range(1.2f, 2.6f));
+        {
+            float side = Random.value < 0.5f ? -1f : 1f;
+            head.Think(side, now);
+            LookTo(new Vector2(head.Target.y + side * Random.Range(0.4f, 0.8f) * gazeRange.x,
+                gazeRest + head.Target.x + Random.Range(-1f, 0.4f) * gazeRange.y), now, Random.Range(1.2f, 2.6f));
+        }
         target = Random.value < 0.6f ? new Mood { frown = 0.35f * strength, squint = 0.12f * strength }
             : new Mood { browUp = 0.35f * strength };
         moodSpeed = 3f;
@@ -279,9 +306,10 @@ public class FaceIdle : MonoBehaviour
             nextMood = now + Random.Range(moodPause.x, moodPause.y) * (next == 0 ? 1f : 0.6f);
         }
         Approach(dt);
-        float breath = Mathf.Sin((now + phase) * 2f * Mathf.PI / breathTime);
-        face.Express(FaceExpression.Nostrils, Mathf.Max(0f, breath) * 0.6f * strength);
+        face.Express(FaceExpression.Nostrils, Mathf.Max(0f, Breath(now)) * 0.6f * strength);
     }
+
+    float Breath(float now) => Mathf.Sin((now + phase) * 2f * Mathf.PI / breathTime);
 
     void Approach(float dt)
     {

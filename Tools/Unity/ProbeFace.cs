@@ -13,7 +13,8 @@ using UnityEngine;
 // Режимы: "" — разделы и сохранение, "presets" — готовые лица, "extremes" — все ползунки раздела на краю,
 // "helmet" — шлемы и глаза, "blink" — моргание по долям, "idle" — 40 кадров живого лица за 20 с,
 // "mouth" — высота рта и форма губ на краях, прокрутка панели и положения рта из раздумья на разных лицах, "lashes" — ресницы вблизи с трёх сторон, глаза открыты
-// и закрыты, приоткрытый рот и окно снаряжения издали.
+// и закрыты, приоткрытый рот и окно снаряжения издали, "head" — движения шеи и головы в покое: снимки и углы
+// по кадрам в head.csv.
 // Мимика покоя (FaceIdle) в остальных режимах выключена, чтобы снимки не зависели от случая.
 public static class ProbeFace
 {
@@ -60,7 +61,7 @@ public static class ProbeFace
 
     static IEnumerator Run(EquipmentScreen screen, string mode, Func<string> saved)
     {
-        UnityEngine.Object.FindAnyObjectByType<FaceIdle>().enabled = mode == "idle";
+        UnityEngine.Object.FindAnyObjectByType<FaceIdle>().enabled = mode is "idle" or "head";
         object Call(string name, params object[] args) => typeof(EquipmentScreen).GetMethod(name, Private).Invoke(screen, args);
         var section = typeof(EquipmentScreen).GetNestedType("FaceSection", BindingFlags.NonPublic);
         var face = UnityEngine.Object.FindAnyObjectByType<CharacterFace>();
@@ -71,6 +72,45 @@ public static class ProbeFace
         if (mode == "")
         {
             yield return Shot("0_window");
+        }
+        if (mode == "head")
+        {
+            // Поворот шеи и головы относительно тела каждый кадр 24 с, снимки раз в 1,2 с: сначала окно, потом крупный план
+            var animator = face.GetComponent<Animator>();
+            var neck = animator.GetBoneTransform(HumanBodyBones.Neck);
+            var skull = animator.GetBoneTransform(HumanBodyBones.Head);
+            var log = new System.Text.StringBuilder("t;neckYaw;neckPitch;neckRoll;headYaw;headPitch;headRoll;eyeYaw;eyePitch\n");
+            Quaternion neckRest = default, headRest = default;
+            var eye = (Transform)typeof(CharacterFace).GetField("leftEye", Private).GetValue(face);
+            var turn = (Quaternion)typeof(CharacterFace).GetField("leftTurn", Private).GetValue(face);
+            float start = Time.time, nextShot = start;
+            for (int i = 0; Time.time - start < 24f; i++)
+            {
+                if (Time.time - start > 12f && !(bool)typeof(EquipmentScreen).GetProperty("FaceOpen", Private).GetValue(screen))
+                    Call("OpenFace");
+                yield return new WaitForEndOfFrame();
+                var back = Quaternion.Inverse(face.transform.rotation);
+                Quaternion n = back * neck.rotation, h = back * skull.rotation;
+                if (i == 0)
+                    (neckRest, headRest) = (n, h);
+                static Vector3 Angles(Quaternion q)
+                {
+                    var e = q.eulerAngles;
+                    return new Vector3(Mathf.DeltaAngle(0f, e.x), Mathf.DeltaAngle(0f, e.y), Mathf.DeltaAngle(0f, e.z));
+                }
+                Vector3 a = Angles(n * Quaternion.Inverse(neckRest)), b = Angles(h * Quaternion.Inverse(headRest)), c = Angles(Quaternion.Inverse(turn) * eye.localRotation);
+                log.AppendLine(FormattableString.Invariant($"{Time.time - start:F3};{a.y:F2};{a.x:F2};{a.z:F2};{b.y:F2};{b.x:F2};{b.z:F2};{c.y:F2};{c.x:F2}"));
+                if (Time.time >= nextShot)
+                {
+                    nextShot += 1.2f;
+                    yield return Shot($"head_{Mathf.RoundToInt((Time.time - start) * 10f):000}");
+                }
+            }
+            File.WriteAllText(Folder + "head.csv", log.ToString());
+            Call("CloseFace");
+            Call("Close");
+            yield return new WaitForSecondsRealtime(1f);
+            yield break;
         }
         if (mode == "helmet")
         {
