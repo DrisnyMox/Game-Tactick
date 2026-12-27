@@ -69,13 +69,19 @@ sc=sc*(1-v[...,None]*np.array([.10,.55,.55])); sc*=(1-.35*np.exp(-((q-1.02)/.06)
 col=sc*(1-iris[...,None])+g[...,None]*iris[...,None]
 save('Eye',np.dstack([col,iris*(1-pup*.0)]))
 # ---- ресницы: нижняя половина картинки — нижние, верхняя — верхние; u вдоль века, v от корня
+# волоски собраны в пучки по 3-5: кончики пучка сходятся. Ровный частокол издали сливается в серую кромку, а пучки читаются
 W2,H2=1024,256; lash=np.zeros((2*H2,W2),np.float32)
 for up in (0,1):
-    cv=np.zeros((H2,W2),np.float32); n=92 if up else 60
-    for i in range(n):
-        u=(i+r.uniform(.15,.85))/n; L=H2*r.uniform(.72,.97) if up else H2*r.uniform(.5,.92); lean=(u-.42)*(70 if up else 40)+r.normal(0,14); w=r.uniform(3.0,4.4) if up else r.uniform(1.7,2.6)
-        p=[np.array([u*W2+lean*(t**1.6),t*L+1]) for t in np.linspace(0,1,8)]; stroke(cv,np.array(p),w,1.0 if up else .75)
-    y=np.arange(H2)[:,None]/H2; cv=np.maximum(cv,(.95 if up else .35)*ss(.075,.02,y)); x=np.arange(W2)[None]/W2; cv=cv*ss(0,.02,x)*ss(1,.98,x)
+    cv=np.zeros((H2,W2),np.float32); u=0.
+    while u<1:
+        k=r.integers(3,6) if up else r.integers(3,5); gap=.0105 if up else .0125; mid_=u+k*gap*.5
+        lean=(mid_-.42)*(90 if up else 40)+r.normal(0,9); top=H2*r.uniform(.84,.98) if up else H2*r.uniform(.74,.96)
+        for i in range(k):
+            x0=(u+(i+r.uniform(.2,.8))*gap)*W2; x1=x0+lean+(mid_*W2-x0)*r.uniform(.55,.9); L=top*r.uniform(.80,1.); w=r.uniform(4.2,5.6) if up else r.uniform(4.4,5.6)
+            stroke(cv,np.array([[x0+(x1-x0)*q_**1.5,q_*L+1] for q_ in np.linspace(0,1,9)]),w,1.)
+        u+=k*gap+(r.uniform(.001,.005) if up else r.uniform(.004,.011))
+    # тёмный корень: сплошная линия у самого века
+    y=np.arange(H2)[:,None]/H2; cv=np.maximum(cv,(1. if up else .85)*ss(.13 if up else .12,.03,y)); x=np.arange(W2)[None]/W2; cv=cv*ss(0,.02,x)*ss(1,.98,x)
     lash[up*H2:(up+1)*H2]=np.clip(cv,0,1)
 save('Lashes',np.stack([lash*0+1]*3+[lash],2))
 print('SMALL ok')

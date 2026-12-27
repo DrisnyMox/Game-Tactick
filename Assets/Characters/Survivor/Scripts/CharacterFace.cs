@@ -36,6 +36,9 @@ public class CharacterFace : MonoBehaviour
     /// <summary>Что показано сейчас</summary>
     public FaceLook Look { get; private set; }
 
+    /// <summary>Когда внешность меняли последний раз (Time.time): пока её правят в редакторе, рот не двигается сам</summary>
+    public float ShownAt { get; private set; }
+
     /// <summary>Атлас бровей: по нему же рисуются плитки выбора в редакторе</summary>
     public Texture BrowAtlas => body.sharedMaterials[faceMaterial].GetTexture("_BrowAtlas");
 
@@ -75,6 +78,7 @@ public class CharacterFace : MonoBehaviour
     public void Show(FaceLook look)
     {
         Look = look;
+        ShownAt = Time.time;
         for (int i = 0; i < shapeIndex.Length; i++)
             body.SetBlendShapeWeight(shapeIndex[i], look.shapes[i] * 100f);
 
@@ -134,7 +138,7 @@ public class CharacterFace : MonoBehaviour
         block.SetColor(BrowColorId, FaceLook.BrowColors[look.browColor]);
     }
 
-    /// <summary>Мимика, 0…1. Моргание само учитывает раскрытие глаз этого лица</summary>
+    /// <summary>Мимика, 0…1 (MouthSide — от −1 до 1). Моргание само учитывает раскрытие глаз этого лица</summary>
     public void Express(FaceExpression kind, float weight)
     {
         int i = (int)kind;

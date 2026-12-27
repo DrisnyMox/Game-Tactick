@@ -47,7 +47,7 @@ public static class SetupFace
 
         var lashes = Material("Lashes", "Universal Render Pipeline/Unlit");
         lashes.SetTexture("_BaseMap", Texture("Lashes"));
-        lashes.SetColor("_BaseColor", new Color(0.045f, 0.033f, 0.028f, 1f));
+        lashes.SetColor("_BaseColor", new Color(0.012f, 0.009f, 0.008f, 1f));
         lashes.SetFloat("_Surface", 1f);
         lashes.SetFloat("_Cull", 0f);
         lashes.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);

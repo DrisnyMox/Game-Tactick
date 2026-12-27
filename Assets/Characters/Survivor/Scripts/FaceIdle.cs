@@ -1,7 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Живое лицо в покое: моргает, переводит взгляд, чуть двигает бровями и ртом, дышит ноздрями. Ничего из этого
+/// Живое лицо в покое: моргает, переводит взгляд, чуть двигает бровями и ртом, дышит ноздрями, а время от времени
+/// задумывается: водит губами из стороны в сторону, вытягивает и поджимает их. Ничего из этого
 /// не идёт по кругу: каждая черта ждёт своё случайное время, поэтому повтора не видно. Работает поверх любой
 /// внешности (CharacterFace) и любой анимации тела: клипы лицо не трогают.
 /// </summary>
@@ -33,6 +34,15 @@ public class FaceIdle : MonoBehaviour
     [Tooltip("Вдох и выдох, с")]
     [SerializeField] float breathTime = 3.6f;
 
+    [Header("Раздумье")]
+    [Tooltip("Пауза между раздумьями, с")]
+    [SerializeField] Vector2 thinkPause = new(2f, 4.5f);
+    [Tooltip("Сколько положений рта сменяется за одно раздумье, от и до")]
+    [SerializeField] Vector2Int thinkSteps = new(2, 4);
+    [Tooltip("Сколько держится одно положение рта, с")]
+    [SerializeField] Vector2 thinkHold = new(0.6f, 1.5f);
+    [Range(0f, 1f)] [SerializeField] float thinkStrength = 1f;
+
     // Лёгкое движение лица: до какой силы доходят черты
     struct Mood
     {
@@ -51,6 +61,25 @@ public class FaceIdle : MonoBehaviour
         new() { smile = 0.16f, press = 0.20f }
     };
 
+    // Положение рта в раздумье. side — в какую сторону уехали губы: знак выбирается случаем
+    struct Mouth
+    {
+        public float side, pucker, shrug, press;
+    }
+
+    static readonly Mouth[] Mouths =
+    {
+        new() { side = 0.95f, pucker = 0.45f },
+        new() { side = 0.80f, press = 0.55f },
+        new() { pucker = 0.85f },
+        new() { shrug = 0.85f, press = 0.45f },
+        new() { side = 0.50f, shrug = 0.65f, press = 0.30f },
+        new() { side = -0.45f, press = 0.95f }
+    };
+
+    // Пока внешность правят в редакторе, рот стоит: иначе ползунки рта не с чем сравнить
+    const float EditCalm = 2.5f;
+
     CharacterFace face;
     CharacterHealth health;
     float blinkTime = float.PositiveInfinity;
@@ -61,6 +90,11 @@ public class FaceIdle : MonoBehaviour
     float moodSpeed;
     int lastMood;
     float phase;
+    Mouth mouth, mouthTarget, mouthSpeed;
+    float nextThought, mouthTime = 0.2f;
+    int stepsLeft, lastMouth;
+    float lastSide = 1f;
+    bool thinking;
 
     void Awake()
     {
@@ -75,6 +109,7 @@ public class FaceIdle : MonoBehaviour
         nextBlink = now + Random.Range(0.6f, blinkPause.x);
         nextGaze = now + Random.Range(gazePause.x, gazePause.y);
         nextMood = now + Random.Range(moodPause.x, moodPause.y) * 0.5f;
+        nextThought = now + Random.Range(1f, thinkPause.x);
     }
 
     void LateUpdate()
@@ -87,6 +122,7 @@ public class FaceIdle : MonoBehaviour
             Rest(dt, health.IsDead ? 0.92f : 0.75f);
             return;
         }
+        Think(now);
         Gaze(now);
         Express(now, dt);
         Blink(now, dt);
@@ -100,6 +136,7 @@ public class FaceIdle : MonoBehaviour
         face.Express(FaceExpression.BlinkR, lids * blinkTime);
         target = new Mood { jaw = 0.12f };
         moodSpeed = 3f;
+        StopThinking(Time.time);
         Approach(dt);
         nextBlink = Time.time + 0.4f;
         if (blinkTime >= 1f)
@@ -140,24 +177,87 @@ public class FaceIdle : MonoBehaviour
     {
         if (now >= nextGaze)
         {
-            gazeFrom = gaze;
             // Чаще взгляд возвращается вперёд, иначе персонаж всё время смотрит мимо
-            gazeTo = Random.value < lookBackChance
+            LookTo(Random.value < lookBackChance
                 ? new Vector2(Random.Range(-1.5f, 1.5f), gazeRest + Random.Range(-1f, 1f))
-                : new Vector2(Random.Range(-gazeRange.x, gazeRange.x), gazeRest + Random.Range(-gazeRange.y, gazeRange.y));
-            float turn = (gazeTo - gazeFrom).magnitude;
-            gazeStart = now;
-            gazeDuration = 0.035f + turn * 0.004f;
-            nextGaze = now + Random.Range(gazePause.x, gazePause.y);
-            // Большой перевод взгляда обычно идёт вместе с морганием
-            if (turn > 9f && Random.value < 0.6f && float.IsInfinity(blinkTime))
-                nextBlink = now;
+                : new Vector2(Random.Range(-gazeRange.x, gazeRange.x), gazeRest + Random.Range(-gazeRange.y, gazeRange.y)),
+                now, Random.Range(gazePause.x, gazePause.y));
         }
         float t = Mathf.Clamp01((now - gazeStart) / Mathf.Max(gazeDuration, 0.001f));
         gaze = Vector2.Lerp(gazeFrom, gazeTo, Mathf.SmoothStep(0f, 1f, t));
         // Глаз не бывает неподвижен: мелкая дрожь фиксации
         float shake = (now + phase) * 1.7f;
         face.Gaze(gaze.x + (Mathf.PerlinNoise(shake, 0.3f) - 0.5f) * 0.9f, gaze.y + (Mathf.PerlinNoise(0.7f, shake) - 0.5f) * 0.6f);
+    }
+
+    void LookTo(Vector2 to, float now, float hold)
+    {
+        gazeFrom = gaze;
+        gazeTo = to;
+        float turn = (gazeTo - gazeFrom).magnitude;
+        gazeStart = now;
+        gazeDuration = 0.035f + turn * 0.004f;
+        nextGaze = now + hold;
+        // Большой перевод взгляда обычно идёт вместе с морганием
+        if (turn > 9f && Random.value < 0.6f && float.IsInfinity(blinkTime))
+            nextBlink = now;
+    }
+
+    // Раздумье: несколько положений рта подряд, затем рот возвращается в покой
+    void Think(float now)
+    {
+        if (now - face.ShownAt < EditCalm)
+        {
+            StopThinking(now);
+            return;
+        }
+        if (now < nextThought)
+            return;
+        if (!thinking)
+            StartThinking(now);
+        if (stepsLeft-- <= 0)
+        {
+            StopThinking(now);
+            return;
+        }
+        // Сдвиг по кругу: два одинаковых положения подряд не выпадают
+        lastMouth = (lastMouth + Random.Range(1, Mouths.Length)) % Mouths.Length;
+        mouthTarget = Mouths[lastMouth];
+        // Губы чаще перекатываются на другую сторону, чем остаются на прежней
+        if (Random.value < 0.7f)
+            lastSide = -lastSide;
+        float power = thinkStrength * Random.Range(0.8f, 1f);
+        mouthTarget.side *= power * lastSide;
+        mouthTarget.pucker *= power;
+        mouthTarget.shrug *= power;
+        mouthTarget.press *= power;
+        mouthTime = Random.Range(0.13f, 0.24f);
+        nextThought = now + Random.Range(thinkHold.x, thinkHold.y);
+    }
+
+    void StartThinking(float now)
+    {
+        thinking = true;
+        stepsLeft = Random.Range(thinkSteps.x, thinkSteps.y + 1);
+        // Задумался: взгляд уходит в сторону, брови чуть сдвинуты или подняты. Улыбка с поджатым ртом спорит, её нет
+        if (Random.value < 0.75f)
+            LookTo(new Vector2(Random.Range(0.6f, 1f) * gazeRange.x * (Random.value < 0.5f ? -1f : 1f),
+                gazeRest + Random.Range(-1.1f, 0.6f) * gazeRange.y), now, Random.Range(1.2f, 2.6f));
+        target = Random.value < 0.6f ? new Mood { frown = 0.35f * strength, squint = 0.12f * strength }
+            : new Mood { browUp = 0.35f * strength };
+        moodSpeed = 3f;
+        lastMood = 1;
+        nextMood = float.PositiveInfinity;
+    }
+
+    void StopThinking(float now)
+    {
+        mouthTarget = default;
+        mouthTime = 0.28f;
+        if (thinking)
+            nextMood = now + 0.3f;
+        thinking = false;
+        nextThought = now + Random.Range(thinkPause.x, thinkPause.y);
     }
 
     void Express(float now, float dt)
@@ -192,13 +292,22 @@ public class FaceIdle : MonoBehaviour
         mood.smile = Mathf.Lerp(mood.smile, target.smile, k);
         mood.press = Mathf.Lerp(mood.press, target.press, k);
         mood.jaw = Mathf.Lerp(mood.jaw, target.jaw, k);
+        // Губы трогаются и останавливаются плавно, а пока держатся на месте, чуть жуют
+        mouth.side = Mathf.SmoothDamp(mouth.side, mouthTarget.side, ref mouthSpeed.side, mouthTime, float.PositiveInfinity, dt);
+        mouth.pucker = Mathf.SmoothDamp(mouth.pucker, mouthTarget.pucker, ref mouthSpeed.pucker, mouthTime, float.PositiveInfinity, dt);
+        mouth.shrug = Mathf.SmoothDamp(mouth.shrug, mouthTarget.shrug, ref mouthSpeed.shrug, mouthTime, float.PositiveInfinity, dt);
+        mouth.press = Mathf.SmoothDamp(mouth.press, mouthTarget.press, ref mouthSpeed.press, mouthTime, float.PositiveInfinity, dt);
+        float chew = 1f + (Mathf.PerlinNoise((Time.time + phase) * 1.6f, 8.3f) - 0.5f) * 0.5f;
+        face.Express(FaceExpression.MouthSide, Mathf.Clamp(mouth.side * chew, -1f, 1f));
+        face.Express(FaceExpression.Pucker, Mathf.Clamp01(mouth.pucker * chew));
+        face.Express(FaceExpression.LipShrug, Mathf.Clamp01(mouth.shrug * chew));
         // Лицо чуть «дышит» и между движениями: медленный шум на бровях и углах рта
         float slow = (Time.time + phase) * 0.35f;
         face.Express(FaceExpression.BrowUp, mood.browUp + Mathf.PerlinNoise(slow, 1.1f) * 0.12f * strength);
         face.Express(FaceExpression.BrowFrown, mood.frown);
         face.Express(FaceExpression.Squint, mood.squint + Mathf.PerlinNoise(2.3f, slow) * 0.06f * strength);
         face.Express(FaceExpression.Smile, mood.smile + Mathf.PerlinNoise(slow, 4.7f) * 0.10f * strength);
-        face.Express(FaceExpression.LipPress, mood.press);
+        face.Express(FaceExpression.LipPress, Mathf.Clamp01(mood.press + mouth.press));
         face.Express(FaceExpression.JawOpen, mood.jaw);
     }
 }

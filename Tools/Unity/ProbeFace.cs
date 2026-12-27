@@ -11,7 +11,9 @@ using UnityEngine;
 // Перед запуском: editor_play, editor_focus, set_autotick --enable true.
 //     unity command run_script --file Tools/Unity/ProbeFace.cs [--args "[\"presets\"]"]
 // Режимы: "" — разделы и сохранение, "presets" — готовые лица, "extremes" — все ползунки раздела на краю,
-// "helmet" — шлемы и глаза, "blink" — моргание по долям, "idle" — 24 кадра живого лица за 12 с.
+// "helmet" — шлемы и глаза, "blink" — моргание по долям, "idle" — 40 кадров живого лица за 20 с,
+// "mouth" — положения рта из раздумья на разных лицах, "lashes" — ресницы вблизи с трёх сторон, глаза открыты
+// и закрыты, приоткрытый рот и окно снаряжения издали.
 // Мимика покоя (FaceIdle) в остальных режимах выключена, чтобы снимки не зависели от случая.
 public static class ProbeFace
 {
@@ -131,11 +133,70 @@ public static class ProbeFace
                 }
                 break;
             case "idle":
-                for (int i = 0; i < 24; i++)
+                for (int i = 0; i < 40; i++)
                 {
                     yield return new WaitForSecondsRealtime(0.45f);
                     yield return Shot($"idle_{i:00}");
                 }
+                break;
+            case "lashes":
+                var preview = typeof(EquipmentScreen).GetField("preview", Private).GetValue(screen);
+                var yaw = typeof(OutfitPreview).GetField("yaw", Private);
+                Call("SelectSection", Enum.ToObject(section, 1));
+                yield return new WaitForSecondsRealtime(0.8f);
+                float front = (float)yaw.GetValue(preview);
+                foreach (float turn in new[] { 0f, 45f, 85f })
+                {
+                    yaw.SetValue(preview, front + turn);
+                    foreach (float closed in new[] { 0f, 1f })
+                    {
+                        face.Express(FaceExpression.BlinkL, closed);
+                        face.Express(FaceExpression.BlinkR, closed);
+                        yield return new WaitForSecondsRealtime(0.5f);
+                        yield return Shot($"lashes_{turn:00}_{closed}");
+                    }
+                }
+                yaw.SetValue(preview, front);
+                face.Express(FaceExpression.BlinkL, 0f);
+                face.Express(FaceExpression.BlinkR, 0f);
+                Call("SelectSection", Enum.ToObject(section, 5));
+                foreach (float open in new[] { 0.08f, 0.16f, 0.5f })
+                {
+                    face.Express(FaceExpression.JawOpen, open);
+                    yield return new WaitForSecondsRealtime(0.8f);
+                    yield return Shot($"lashes_jaw_{open}");
+                }
+                face.Express(FaceExpression.JawOpen, 0f);
+                Call("CloseFace");
+                yield return new WaitForSecondsRealtime(1f);
+                yield return Shot("lashes_window");
+                Call("OpenFace");
+                break;
+            case "mouth":
+                Call("SelectSection", Enum.ToObject(section, 5));
+                yield return new WaitForSecondsRealtime(0.8f);
+                foreach (float edge in new[] { 0f, -1f, 1f })
+                {
+                    var look = new FaceLook();
+                    for (int i = 0; i < FaceLook.ShapeCount; i++)
+                        look.shapes[i] = edge;
+                    face.Show(look);
+                    foreach (var (name, side, pucker, shrug, press) in new[]
+                    {
+                        ("0rest", 0f, 0f, 0f, 0f), ("1left", -0.95f, 0.45f, 0f, 0f), ("2right", 0.8f, 0f, 0f, 0.55f),
+                        ("3pucker", 0f, 0.85f, 0f, 0f), ("4shrug", 0f, 0f, 0.85f, 0.45f), ("5press", 0f, 0f, 0f, 0.95f)
+                    })
+                    {
+                        face.Express(FaceExpression.MouthSide, side);
+                        face.Express(FaceExpression.Pucker, pucker);
+                        face.Express(FaceExpression.LipShrug, shrug);
+                        face.Express(FaceExpression.LipPress, press);
+                        yield return null;
+                        yield return Shot($"mouth_{edge}_{name}");
+                    }
+                }
+                foreach (var kind in new[] { FaceExpression.MouthSide, FaceExpression.Pucker, FaceExpression.LipShrug, FaceExpression.LipPress })
+                    face.Express(kind, 0f);
                 break;
             case "blink":
                 Call("SelectSection", Enum.ToObject(section, 1));

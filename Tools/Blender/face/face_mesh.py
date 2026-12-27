@@ -221,6 +221,18 @@ def jaw(Q):
     return np.c_[np.zeros(len(Q)),dy*np.cos(an)-dz*np.sin(an)-dy,dy*np.sin(an)+dz*np.cos(an)-dz]
 S['JawOpen']=jaw
 S['Nostrils']=lambda Q:vec(ell(Q,(.0100,-.049,.984),(.009,.012,.008)),.0009,0,.0003,Q)
+# задумчивый рот. MouthSide: рот едет вбок, угол с той стороны поднимается, с другой опускается; -1 - зеркально
+def mouth_side(Q):
+    w=mid(Q,(0,-.046,.968),(.034,.026,.019),.25); c=ell(Q,(.0170,-.043,.9685),(.013,.018,.0115))
+    return np.c_[w*.0046,np.zeros(len(Q)),c*sg(Q)*.0016]
+S['MouthSide']=mouth_side
+# губы трубочкой: углы сходятся к середине, губы выходят вперёд и чуть полнеют
+def pucker(Q):
+    w=mid(Q,(0,-.046,.968),(.031,.026,.0175),.2); f=mid(Q,(0,-.050,.968),(.021,.020,.0130),.1)
+    return np.c_[-(Q[:,0]-X0)*.36*w,-.0036*f,(Q[:,2]-.968)*.16*f]
+S['Pucker']=pucker
+# «хм»: подбородок подпирает нижнюю губу, обе губы идут вверх, углы опускаются
+S['LipShrug']=lambda Q:vec(mid(Q,(0,-.049,.966),(.021,.02,.0125),.15),0,-.0010,.0022,Q)+vec(ell(Q,(.0170,-.043,.9675),(.0105,.016,.0095)),0,.0002,-.0026,Q)+vec(mid(Q,(0,-.046,.951),(.018,.02,.011)),0,-.0006,.0018,Q)
 def strip(A,B):
     i=j=0;T=[]
     while i<len(A)-1 or j<len(B)-1:
@@ -242,21 +254,24 @@ def smooth_curve(pts,n):
     out=np.c_[[np.interp(t,d,pts[:,k]) for k in range(3)]].T
     for _ in range(2): out[1:-1]=(out[:-2]+2*out[1:-1]+out[2:])/4
     return out,t
-def lash(s,up):
+def lash(s,up,layer=0):
+    """Полоска ресниц вдоль века. Верхних слоёв два: второй короче и ниже, просветы между пучками не доходят до века"""
     C=ECS[s]; base=P[side(LID_UP if up else LID_LO,s)]
-    n=15; root,t=smooth_curve(base,n); V=[];R=[];UVs=[];T=[]
+    n=21; root,t=smooth_curve(base,n); V=[];R=[];UVs=[];T=[]
     out=(root-C); out/=np.linalg.norm(out,axis=1)[:,None]
     side_=np.zeros((n,3)); side_[:,0]=s*np.clip((t-.35)*1.1,-.35,.75)
     if up:
-        L=.0042*(ss(-.05,.30,t)*.55+.45*ss(.2,.75,t))*(1-.35*ss(.9,1.,t)); L=np.maximum(L,.0009)
-        rows=[(0,0),(.40,-.02),(.75,.18),(1.0,.52)]
+        # у переносицы коротко, длиннее всего у внешней трети
+        L=(.0088 if layer==0 else .0070)*(.48+.52*ss(.05,.70,t))*(1-.22*ss(.88,1.,t)); lift=(-8,70) if layer==0 else (-20,42)
     else:
-        L=.0020*(.35+.65*ss(.15,.7,t))*(1-.4*ss(.92,1,t)); rows=[(0,0),(.55,-.05),(1.,-.32)]
+        L=np.full(n,.0054)*(.55+.45*ss(.10,.65,t))*(1-.3*ss(.92,1,t)); lift=(-14,-46)
+    # изгиб: волосок выходит вперёд и плавно загибается (наклон в градусах у корня и у кончика)
+    m_=7 if up else 4; an=np.radians(np.linspace(lift[0],lift[1],m_-1)); step=1/(m_-1)
+    rows=list(zip(np.r_[0,np.cumsum(np.cos(an))*step],np.r_[0,np.cumsum(np.sin(an))*step]))
     fw=out*np.array([.6,1.,.15 if up else .5]); fw=fw+side_*.6; fw/=np.linalg.norm(fw,axis=1)[:,None]
-    m_=len(rows)
     for r,(f_,z) in enumerate(rows):
         q=root+fw*(L*f_)[:,None]; q[:,2]+=z*L; q-=out*(.00025 if r==0 else 0)
-        V.append(q);R.append(root);UVs.append(np.c_[t,np.full(n,r/(m_-1))])
+        V.append(q);R.append(root);UVs.append(np.c_[t*.985+.015*layer,np.full(n,r/(m_-1))])
     for r in range(m_-1):
         for i in range(n-1):
             a=r*n+i;b=a+1;c=a+n;d=c+1
@@ -277,7 +292,7 @@ def eyeball(seg=28,rings=12,cap=1.95):
             a=1+r*seg+k;b=1+r*seg+(k+1)%seg;c=a+seg;d=b+seg
             T+=[(a,c,d),(a,d,b)]
     return np.array(V),T
-LASH=[(s,up)+lash(s,up) for s in (1,-1) for up in (True,False)]
+LASH=[(s,up)+lash(s,up,layer) for s in (1,-1) for up,layer in ((True,0),(True,1),(False,0))]
 EYE=eyeball()
 def lash_delta(name,s,up,V,R):
     f_=S[name]

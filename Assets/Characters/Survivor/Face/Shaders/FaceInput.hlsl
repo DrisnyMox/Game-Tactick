@@ -21,6 +21,8 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
 {
     InitializeStandardLitSurfaceData_Lit(uv, outSurfaceData);
     half3 mask = SAMPLE_TEXTURE2D(_FaceMask, sampler_FaceMask, uv).rgb;
+    // Тень между губами — узкая полоска, на дальних уровнях текстуры она тает, и в уголках рта горят точки. Её читаем чётче
+    mask.b = max(mask.b, SAMPLE_TEXTURE2D_BIAS(_FaceMask, sampler_FaceMask, uv, -2.5).b);
     // Как у текстуры тела: иначе по шее шёл бы шов
     outSurfaceData.metallic = 0.05h;
     outSurfaceData.smoothness = mask.g;
