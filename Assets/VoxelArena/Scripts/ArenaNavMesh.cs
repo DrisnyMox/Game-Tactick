@@ -12,8 +12,8 @@ using UnityEngine.AI;
 /// источников в своей коробке (на арене 800×800 вокселей ~300 мс рабочих потоков, физика кадра ждёт их), а с коробкой
 /// меньше арены выкидывает плитки за коробкой.
 /// Соседние NavMeshData Unity не соединяет. Поэтому на каждом шве между областями стоят связки (NavMesh.AddLink):
-/// пол столбца по одну сторону шва и пол столбца по другую на той же высоте или на воксель выше/ниже. Связки соседних
-/// столбцов с одинаковыми высотами склеены в одну широкую.
+/// пол столбца по одну сторону шва и пол столбца по другую на той же высоте или на уступ агента выше/ниже
+/// (agentClimb, тот же, что у Recast внутри области). Связки соседних столбцов с одинаковыми высотами склеены в одну широкую.
 /// Источники области - меши формы своих чанков и чанков на один вокруг: по ним Recast видит геометрию за краем
 /// области, и NavMesh доходит до шва без отступа на радиус агента.
 /// Работу ведёт FrameBudget (Pack): одна пачка — запуск сборки одной области или связки одного шва.
@@ -21,6 +21,8 @@ using UnityEngine.AI;
 /// Дальше изменённые области встают в очередь и собираются по одной: сборка области стоит единицы миллисекунд.
 /// С включённым vehicles — два NavMesh из одних источников: пехота (тип агента из настроек) и техника (свой тип с большим радиусом,
 /// создаётся в коде). У каждого свои связки.
+/// Упавшие деревья и куски построек в источники не входят: улёгшийся обломок вырезает себя из готового NavMesh
+/// (FragmentCuts), по одному за кадр.
 /// У каждого чанка два источника: суша (ходить можно) и вода (Not Walkable) -
 /// непроходимая поверхность воды закрывает и дно под ней.
 /// </summary>
@@ -30,10 +32,15 @@ public class ArenaNavMesh : MonoBehaviour
     [SerializeField] int agentTypeID = 0;
     [Tooltip("Сколько клеток навмеша приходится на один воксель по ширине")]
     [SerializeField] int navCellsPerVoxel = 3;
-    [Tooltip("Высота уступа, на который агент заходит без линков, в вокселях")]
+    [Tooltip("Высота уступа, на который персонаж заходит шагом, в вокселях. NavMesh берёт и выше, до Step Height типа агента: там бот прыгает")]
     [SerializeField] float stepHeightInVoxels = 1.05f;
+    [Tooltip("Во сколько раз дороже обычной связка шва с уступом выше шага: прыжок медленный и ненадёжный, короткий обход лучше")]
+    [SerializeField, Min(1f)] float jumpLinkCost = 6f;
     [Tooltip("Сторона области NavMesh в чанках. Область меньше - пересборка дешевле, но больше швов и связок")]
     [SerializeField, Min(1)] int regionChunks = 2;
+
+    [Tooltip("Обломок не выше этого над землёй бот перепрыгивает, м. Под остальными в NavMesh вырезается дыра, и бот обходит")]
+    [SerializeField] float jumpOverHeight = 1f;
 
     [Tooltip("Строить второй NavMesh для техники. Каждая область собирается тогда дважды, а в шутере техники нет")]
     [SerializeField] bool vehicles;
@@ -52,6 +59,8 @@ public class ArenaNavMesh : MonoBehaviour
         public bool created;
         /// <summary>Сколько вокселей воздуха нужно над полом, чтобы агент прошёл: по ним ставятся связки</summary>
         public int clearance;
+        /// <summary>Уступ агента (agentClimb) в целых вокселях: шов проходим там же, где и середина области</summary>
+        public int climb;
         /// <summary>Через сколько столбцов от шва стоят концы связки: Recast срезает NavMesh области на радиус
         /// агента от края её коробки, конец связки должен лечь за этот срез</summary>
         public int reach;
@@ -98,6 +107,12 @@ public class ArenaNavMesh : MonoBehaviour
     // Швы, которым нужны новые связки: шов * число типов агентов + тип. Набор — чтобы шов не вставал в очередь дважды
     readonly Queue<int> seamQueue = new();
     readonly HashSet<int> seamQueued = new();
+    // Обломки, которые улеглись, сдвинулись или исчезли: их дыры ждут очереди. Набор — чтобы обломок не вставал дважды.
+    // Кадр последней дыры: Unity вырежет её к следующему
+    readonly Queue<VoxelFragment> cutQueue = new();
+    readonly HashSet<VoxelFragment> cutQueued = new();
+    FragmentCuts cuts;
+    int cutFrame = -1;
     FrameWork work;
 
     // Сборка после генерации: все области, потом связки всех швов
@@ -114,10 +129,13 @@ public class ArenaNavMesh : MonoBehaviour
         public bool crossX;
         public float rise;
         public float width;
+        /// <summary>На пути через шов есть уступ выше шага персонажа: бот берёт его прыжком</summary>
+        public bool jump;
         public NavMeshLinkInstance instance;
 
         public bool SameAs(SeamLink other) =>
-            position == other.position && crossX == other.crossX && rise == other.rise && width == other.width;
+            position == other.position && crossX == other.crossX && rise == other.rise && width == other.width &&
+            jump == other.jump;
     }
 
     // Связки швов по типу агента: ключ - шов (область * 2 + 0 левый шов / 1 задний)
@@ -129,6 +147,8 @@ public class ArenaNavMesh : MonoBehaviour
     int collectedFrame = -1;
     // Правка ближе стольких вокселей к краю области меняет NavMesh и соседней
     int regionBorder;
+    // Обломок ближе стольких вокселей к шву мешает его связкам: до конца связки и ещё радиус агента
+    float seamReach;
 
     static readonly Unity.Profiling.ProfilerMarker StartMarker = new("ArenaNavMesh.StartUpdate");
     static readonly Unity.Profiling.ProfilerMarker LinksMarker = new("ArenaNavMesh.UpdateSeams");
@@ -144,7 +164,8 @@ public class ArenaNavMesh : MonoBehaviour
     public bool HasNavMesh { get; private set; }
     /// <summary>Растёт, когда NavMesh где-то изменился: пути, посчитанные раньше, могли устареть</summary>
     public int Version { get; private set; }
-    public bool IsBusy => running.Count > 0 || regionQueue.Count > 0 || seamQueue.Count > 0;
+    public bool IsBusy => running.Count > 0 || regionQueue.Count > 0 || seamQueue.Count > 0 ||
+                          cutQueue.Count > 0 || cutFrame >= 0;
 
     /// <summary>
     /// Готовность сборки всей арены после генерации, от 0 до 1: собранные области с долей идущих, потом связки швов
@@ -171,6 +192,8 @@ public class ArenaNavMesh : MonoBehaviour
     public double FullBuildMs { get; private set; }
     public int QueuedRegions => regionQueue.Count;
     public int LinkCount { get; private set; }
+    /// <summary>Сколько коробок обломков вырезано из NavMesh</summary>
+    public int CutCount => cuts?.Count ?? 0;
     public double LastSeamsMs { get; private set; }
     public int TileSize => layers != null ? layers[0].settings.tileSize : 0;
     public int AgentTypeID => agentTypeID;
@@ -186,6 +209,7 @@ public class ArenaNavMesh : MonoBehaviour
         arena.ChunkMeshChanged += Chunk_MeshChanged;
         arena.GenerationStarted += Arena_GenerationStarted;
         arena.Generated += Arena_Generated;
+        arena.FragmentRestChanged += Fragment_RestChanged;
     }
 
     void OnEnable() => FrameBudget.Add(work, false);
@@ -197,7 +221,9 @@ public class ArenaNavMesh : MonoBehaviour
         arena.ChunkMeshChanged -= Chunk_MeshChanged;
         arena.GenerationStarted -= Arena_GenerationStarted;
         arena.Generated -= Arena_Generated;
+        arena.FragmentRestChanged -= Fragment_RestChanged;
         seamRuns.Dispose();
+        cuts?.Dispose();
 
         if (layers == null)
             return;
@@ -236,10 +262,15 @@ public class ArenaNavMesh : MonoBehaviour
             layers = new[] { CreateLayer(infantry, false) };
         }
 
+        cuts = new FragmentCuts(arena, infantry.agentHeight, jumpOverHeight);
+
         // Плитка читает кайму вокруг себя: радиус агента и ещё 3 клетки NavMesh. Воксель сверху — запас
         float radius = 0f;
         foreach (var layer in layers)
+        {
             radius = Mathf.Max(radius, layer.settings.agentRadius);
+            seamReach = Mathf.Max(seamReach, layer.reach + 1 + layer.settings.agentRadius / arena.VoxelSize);
+        }
         regionBorder = Mathf.CeilToInt(radius / arena.VoxelSize) + Mathf.CeilToInt(3f / navCellsPerVoxel) + 1;
 
         var dims = arena.Dims;
@@ -291,6 +322,7 @@ public class ArenaNavMesh : MonoBehaviour
         settings = settings,
         created = created,
         clearance = Mathf.CeilToInt(settings.agentHeight / arena.VoxelSize - 0.01f),
+        climb = Mathf.FloorToInt(settings.agentClimb / arena.VoxelSize + 0.01f),
         reach = Mathf.CeilToInt((settings.agentRadius + 0.1f) / arena.VoxelSize),
     };
 
@@ -313,6 +345,35 @@ public class ArenaNavMesh : MonoBehaviour
         for (int rz = Mathf.Max(0, min.z - regionBorder) / side; rz <= Mathf.Min(regionsZ - 1, (max.z + regionBorder) / side); rz++)
             for (int rx = Mathf.Max(0, min.x - regionBorder) / side; rx <= Mathf.Min(regionsX - 1, (max.x + regionBorder) / side); rx++)
                 Enqueue(rz * regionsX + rx);
+    }
+
+    void Fragment_RestChanged(VoxelFragment fragment, bool _)
+    {
+        // Взрыв сдвигает сразу много обломков: и старые дыры снимаются по одной за кадр, а не все здесь
+        if (cutQueued.Add(fragment))
+            cutQueue.Enqueue(fragment);
+    }
+
+    // changed — в вокселях от угла арены
+    void CutsChanged(Bounds changed)
+    {
+        cutFrame = Time.frameCount;
+        // Во время полной сборки все швы и так встанут в очередь
+        if (fullBuild || !HasNavMesh)
+            return;
+        // Швы, до связок которых достаёт обломок
+        float side = regionChunks * VoxelArena.ChunkSize;
+        changed.Expand(2f * seamReach);
+        var min = changed.min / side;
+        var max = changed.max / side;
+        for (int rz = Mathf.Max(0, Mathf.FloorToInt(min.z)); rz <= Mathf.Min(regionsZ - 1, Mathf.FloorToInt(max.z)); rz++)
+            for (int rx = Mathf.Max(0, Mathf.FloorToInt(min.x)); rx <= Mathf.Min(regionsX - 1, Mathf.FloorToInt(max.x)); rx++)
+            {
+                if (rx >= min.x)
+                    QueueSeam((rz * regionsX + rx) * 2);
+                if (rz >= min.z)
+                    QueueSeam((rz * regionsX + rx) * 2 + 1);
+            }
     }
 
     void Enqueue(int region)
@@ -367,6 +428,22 @@ public class ArenaNavMesh : MonoBehaviour
         {
             collectedFrame = Time.frameCount;
             CollectFinished();
+        }
+        // Дыра прошлого кадра уже вырезана: пути через неё устарели
+        if (cutFrame >= 0 && cutFrame < Time.frameCount)
+        {
+            cutFrame = -1;
+            Version++;
+        }
+        // Режет сам Unity, вне пачки, поэтому не больше одного обломка за кадр и не вместе с вставкой собранной области.
+        // Пока NavMesh новой карты не готов, ждать незачем: дыры прошлой снимаются до связок швов
+        if (cutQueue.Count > 0 && running.Count == 0 && (cutFrame < 0 || !HasNavMesh))
+        {
+            var fragment = cutQueue.Dequeue();
+            cutQueued.Remove(fragment);
+            if (cuts.Refresh(fragment, out var changed))
+                CutsChanged(changed);
+            return true;
         }
         if (seamQueue.Count > 0)
         {
@@ -576,7 +653,7 @@ public class ArenaNavMesh : MonoBehaviour
                 startPosition = new Vector3(0f, 0f, -half),
                 endPosition = new Vector3(0f, link.rise, half),
                 width = link.width,
-                costModifier = -1,
+                costModifier = link.jump ? jumpLinkCost : -1f,
                 bidirectional = true,
                 area = 0,
                 agentTypeID = agent,
@@ -601,6 +678,8 @@ public class ArenaNavMesh : MonoBehaviour
 
         new SeamLinksJob
         {
+            cuts = cuts.All,
+            cutRadius = layer.settings.agentRadius / arena.VoxelSize,
             voxels = arena.Voxels,
             dims = dims,
             left = left,
@@ -611,7 +690,8 @@ public class ArenaNavMesh : MonoBehaviour
             end = Mathf.Min(start + regionChunks * VoxelArena.ChunkSize, left ? dims.z : dims.x),
             clearance = layer.clearance,
             reach = layer.reach,
-            climb = Mathf.Max(1, Mathf.FloorToInt(stepHeightInVoxels)),
+            climb = layer.climb,
+            walkStep = Mathf.Max(1, Mathf.FloorToInt(stepHeightInVoxels)),
             runs = seamRuns,
         }.Run();
 
@@ -629,6 +709,7 @@ public class ArenaNavMesh : MonoBehaviour
                 crossX = left,
                 rise = run.rise * size,
                 width = (run.to - run.from) * size,
+                jump = run.jump,
             });
         }
     }

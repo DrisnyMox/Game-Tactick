@@ -416,6 +416,52 @@ public sealed class SurvivorAcrobatics : MonoBehaviour
         }
     }
 
+    // Самое дальнее сальто (переднее) пролетает 5,3 м: столько места впереди нужно боту
+    const float BotFlipReach = 5.5f;
+
+    /// <summary>
+    /// Сальто бота примерно в сторону direction: вперёд, назад или вбок от его корпуса. Игрок видит, куда прыгает, а бот
+    /// сначала проверяет место и землю. false — сейчас нельзя, не по оси корпуса или негде приземлиться
+    /// </summary>
+    public bool TryBotFlip(Vector3 direction)
+    {
+        if (!isActiveAndEnabled || IsFlipping || health.IsDead || health.KnockedDown || Time.time < nextFlipAllowed
+            || !thirdPerson.Grounded || ArenaLoadingScreen.IsShown || Time.timeScale == 0f)
+            return false;
+        var local = transform.InverseTransformDirection(direction);
+        local.y = 0f;
+        local.Normalize();
+        bool along = Mathf.Abs(local.z) > Mathf.Abs(local.x);
+        // Летит ровно по оси корпуса: наискосок бот улетел бы не туда, куда шёл
+        if (Mathf.Abs(along ? local.z : local.x) < 0.9f)
+            return false;
+        int side = (along ? local.z : local.x) < 0f ? -1 : 1;
+        if (!HasRoomToFlip((along ? transform.forward : transform.right) * side))
+            return false;
+        if (!along)
+            StartFlip(side);
+        else if (side > 0)
+            StartFrontFlip();
+        else
+            StartBackFlip();
+        return true;
+    }
+
+    bool HasRoomToFlip(Vector3 axis)
+    {
+        var feet = transform.position;
+        var layers = thirdPerson.GroundLayers;
+        const float radius = 0.25f;
+        if (Physics.Raycast(feet + Vector3.up * 1.5f, Vector3.up, 1.6f, layers, QueryTriggerInteraction.Ignore)
+            || Physics.CapsuleCast(feet + Vector3.up * 0.55f, feet + Vector3.up * 1.6f, radius, axis, BotFlipReach, layers, QueryTriggerInteraction.Ignore))
+            return false;
+        // Земля на середине и в конце примерно на той же высоте: не в яму и не с обрыва
+        for (int i = 1; i <= 2; i++)
+            if (!Physics.Raycast(feet + axis * (BotFlipReach * 0.5f * i) + Vector3.up, Vector3.down, 1.7f, layers, QueryTriggerInteraction.Ignore))
+                return false;
+        return true;
+    }
+
     /// <summary>
     /// Запускает боковое сальто: -1 влево (A), +1 вправо (D).
     /// Как обратная пара к Jedi Academy: без прицела — прямое «солнышко», при прицеле/стрельбе — компактная группировка.

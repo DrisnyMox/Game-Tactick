@@ -17,8 +17,10 @@ using UnityEngine.AI;
 ///  * видит и цель ближе - стоит и шагает вбок, меняя сторону; совсем близко - отходит;
 ///  * стреляет очередями после задержки реакции, прицел плавно гуляет вокруг груди цели на spreadDegrees;
 ///  * упёрся в уступ (хочет идти, а стоит на месте) - прыгает;
+///  * застрял (BotEscape) - идёт прямо к цели, спрыгивая и расстреливая преграду, а если не вышло - бросает эту цель;
 ///  * расходится с союзниками ближе separation, чтобы команда не бежала одной толпой;
 ///  * рейдер слышит шум врага (Noise: выстрел, бег, взрыв) и идёт проверить место, осматриваясь investigateTime;
+///  * делает сальто (TryFlip): в бою вбок и назад, чаще под огнём, на бегу изредка вперёд;
 ///  * раз в grenadeInterval бросает гранату (GrenadeThrower) в цель на средней дистанции, а в спрятавшуюся —
 ///    навесом туда, где видел её последний раз.
 /// Компонент и ссылки ставит Tools/Unity/SetupArenaBot.cs.
@@ -71,6 +73,12 @@ public class ShooterBot : MonoBehaviour
     [Tooltip("Сколько секунд рейдер проверяет место, где услышал врага (Noise): идёт туда и осматривается")]
     [SerializeField] float investigateTime = 12f;
 
+    [Header("Сальто")]
+    [Tooltip("Пауза между сальто, с")]
+    [SerializeField] Vector2 flipInterval = new(7f, 16f);
+    [Tooltip("Если в бота попали, он уходит в сальто раньше, но не чаще этого, с")]
+    [SerializeField] float dodgeFlipInterval = 3f;
+
     [Header("Гранаты")]
     [Tooltip("Ближе этого к цели граната не летит: взрыв задел бы самого бота, м")]
     [SerializeField] float grenadeMinDistance = 10f;
@@ -86,6 +94,7 @@ public class ShooterBot : MonoBehaviour
     SurvivorShooter shooter;
     GrenadeThrower thrower;
     SurvivorMedkit medkit;
+    SurvivorAcrobatics acrobatics;
     StarterAssetsInputs input;
     CharacterController controller;
     CharacterHealth self;
@@ -112,6 +121,9 @@ public class ShooterBot : MonoBehaviour
     float stuckTime;
     float noiseSeed;
     float nextGrenade;
+    // Место для сальто проверяют лучи: не нашлось — следующая проверка не раньше nextFlipCheck
+    const float FlipCheckInterval = 0.25f;
+    float nextFlip, lastFlip, nextFlipCheck;
 
     // Рейдер
     Backpack backpack;
@@ -138,6 +150,9 @@ public class ShooterBot : MonoBehaviour
         raidStart = Time.time;
         gatherSpot = -1;
         heardUntil = float.NegativeInfinity;
+        abandonedPickups.Clear();
+        abandonedExit = null;
+        escape.Rest(transform.position);
         DelayFirstGrenade();
     }
 
@@ -156,6 +171,18 @@ public class ShooterBot : MonoBehaviour
     Vector3 pathGoal;
     // ArenaNavMesh.Version, при которой посчитан путь
     int pathVersion = -1;
+    // Путь доходит до цели, а не до ближайшей к ней точки
+    bool pathComplete;
+
+    readonly BotEscape escape = new();
+    // Бот в этом кадре идёт к цели, а не стоит нарочно
+    bool travelling;
+    // Сюда рейдер не смог дойти: пока не забудет (AbandonMemory), выбирает другое
+    const float AbandonMemory = 60f;
+    readonly HashSet<Pickup> abandonedPickups = new();
+    Vector3? abandonedExit;
+    float forgetAbandoned;
+    Pickup goalPickup;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -202,6 +229,7 @@ public class ShooterBot : MonoBehaviour
         shooter = GetComponent<SurvivorShooter>();
         thrower = GetComponent<GrenadeThrower>();
         medkit = GetComponent<SurvivorMedkit>();
+        acrobatics = GetComponent<SurvivorAcrobatics>();
         input = GetComponent<StarterAssetsInputs>();
         controller = GetComponent<CharacterController>();
         self = GetComponent<CharacterHealth>();
@@ -210,6 +238,7 @@ public class ShooterBot : MonoBehaviour
         noiseSeed = Random.value * 100f;
         path = new NavMeshPath();
         DelayFirstGrenade();
+        nextFlip = Time.time + Random.Range(flipInterval.x, flipInterval.y);
     }
 
     void Start()
@@ -236,6 +265,15 @@ public class ShooterBot : MonoBehaviour
     }
 
     void Update()
+    {
+        travelling = false;
+        Think();
+        // Сбитый с ног лежит, а не застрял
+        if (!travelling || self.KnockedDown)
+            escape.Rest(transform.position);
+    }
+
+    void Think()
     {
         if (Time.time >= nextTargetCheck || target == null || target.IsDead)
             ChooseTarget();
@@ -322,13 +360,38 @@ public class ShooterBot : MonoBehaviour
         else
         {
             bool remembers = Time.time - lastSeenTime <= chaseMemory;
-            move = FollowPath(sees || !remembers ? target.transform.position : lastSeenPosition);
+            // Видит цель, а дойти не может — стреляет с места, выбираться незачем
+            move = sees ? FollowPath(target.transform.position) : TravelTo(remembers ? lastSeenPosition : target.transform.position);
         }
         move = move.normalized + Separation();
 
-        input.sprint = !sees && Time.time - lastSeenTime > aimMemory;
+        input.sprint = !sees && !escape.Active && Time.time - lastSeenTime > aimMemory;
         SetMove(move);
         UpdateStuck(move);
+        TryFlip(move, sees);
+    }
+
+    // Сальто по ходу движения. Не прыгает навстречу врагу, которого видит, и там, где застрял: из застревания выводит
+    // обычный прыжок, он короче и точнее
+    void TryFlip(Vector3 move, bool fighting)
+    {
+        bool hit = Time.time - self.LastHitTime < 1f && Time.time - lastFlip > dodgeFlipInterval;
+        if ((Time.time < nextFlip && !hit) || Time.time < nextFlipCheck || escape.Active || stuckTime > 0f || move.sqrMagnitude < 0.25f ||
+            thrower.IsActive || (medkit != null && medkit.IsUsing))
+            return;
+        if (fighting)
+        {
+            if (Vector3.Dot(move.normalized, Flat(target.transform.position - transform.position).normalized) > 0.5f)
+                return;
+        }
+        // Впереди должен быть прямой отрезок пути, иначе бот пролетит поворот
+        else if (!input.sprint || !hasPath || corner >= cornerCount || Flat(corners[corner] - transform.position).magnitude < 6f)
+            return;
+        nextFlipCheck = Time.time + FlipCheckInterval;
+        if (!acrobatics.TryBotFlip(move))
+            return;
+        lastFlip = Time.time;
+        nextFlip = Time.time + Random.Range(flipInterval.x, flipInterval.y);
     }
 
     // Ближайший видимый враг; если никого не видно - прежняя живая цель или ближайший враг
@@ -427,9 +490,19 @@ public class ShooterBot : MonoBehaviour
         shooter.AimInput = false;
         var director = RaidDirector.Current;
         Vector3 goal;
+        float holdRadius = 0f;
 
+        if (Time.time >= forgetAbandoned)
+        {
+            abandonedPickups.Clear();
+            abandonedExit = null;
+        }
         if (WantsExtract)
-            goal = director.NearestExtraction(transform.position);
+        {
+            goal = director.NearestExtraction(transform.position, abandonedExit);
+            // Уже в зоне: стоит и ждёт отсчёта
+            holdRadius = ExtractionHoldRadius;
+        }
         else if (Investigating)
         {
             // Дошёл — стоит с поднятой винтовкой и смотрит в сторону шума, пока не выйдет время
@@ -490,10 +563,11 @@ public class ShooterBot : MonoBehaviour
             goal = gatherPoint;
         }
 
-        var move = FollowPath(goal).normalized + Separation();
-        input.sprint = Flat(goal - transform.position).magnitude > 12f;
+        var move = TravelTo(goal, holdRadius).normalized + Separation();
+        input.sprint = !escape.Active && Flat(goal - transform.position).magnitude > 12f;
         SetMove(move);
         UpdateStuck(move);
+        TryFlip(move, false);
     }
 
     void Watch(Vector3 center)
@@ -524,11 +598,14 @@ public class ShooterBot : MonoBehaviour
             return false;
         foreach (var pickup in Pickup.All)
         {
+            if (abandonedPickups.Contains(pickup))
+                continue;
             float d = Vector3.Distance(transform.position, pickup.transform.position);
             if (d < best)
             {
                 best = d;
                 position = pickup.transform.position;
+                goalPickup = pickup;
                 found = true;
             }
         }
@@ -567,13 +644,92 @@ public class ShooterBot : MonoBehaviour
     // Попадания луча взгляда: один массив на всех ботов, Physics.RaycastAll выделял бы новый на каждый луч
     static RaycastHit[] SightHits = new RaycastHit[64];
 
+    // Чуть меньше радиуса зоны (ExtractionZone): на самой границе рейдер то входил бы, то выходил
+    const float ExtractionHoldRadius = 3f;
+
+    // Направление к goal: по пути, а застряв — прямо, прыжками и стрельбой. Ближе holdRadius бот на месте и просто стоит
+    Vector3 TravelTo(Vector3 goal, float holdRadius = 0f)
+    {
+        var offset = goal - transform.position;
+        float distance = Flat(offset).magnitude;
+        var move = FollowPath(goal);
+        if (distance < holdRadius && Mathf.Abs(offset.y) < 2f)
+            return move;
+
+        travelling = true;
+        bool upward = offset.y > 1f;
+        if (escape.Tick(transform.position, hasPath && pathComplete, upward))
+            AbandonGoal(goal);
+        if (!escape.Active)
+            return move;
+        // Стоит вплотную, а цель всё та же: добычу не взять (полный рюкзак) — выбираться некуда
+        if (distance < 1.2f && Mathf.Abs(offset.y) < 2f)
+        {
+            escape.Rest(transform.position);
+            AbandonGoal(goal);
+            return move;
+        }
+
+        // К цели выше бот прокапывает ступеньки: повернув, он каждый раз начинал бы новую яму
+        var direction = (upward ? Quaternion.identity : escape.Turn) * (hasPath && pathComplete && move != Vector3.zero ? move : Flat(offset)).normalized;
+        if (escape.Shooting && (medkit == null || !medkit.IsUsing) && ObstacleAhead(direction, upward, out var point))
+        {
+            shooter.AimTarget = point;
+            shooter.AimInput = true;
+            shooter.FireInput = true;
+        }
+        return direction;
+    }
+
+    // Преграда вплотную впереди: по очереди у колен, груди и головы, чтобы пробить проход в рост.
+    // upward — цель выше: бьёт поверх ступеньки, на которую запрыгнет, иначе копал бы туннель вбок и не поднимался
+    bool ObstacleAhead(Vector3 direction, bool upward, out Vector3 point)
+    {
+        const float reach = 1.8f;
+        float height = (upward ? 1.3f : 0.4f) + (int)(Time.time * 4f) % 3 * 0.6f;
+        point = default;
+        float nearest = float.MaxValue;
+        bool character = false;
+        int count = PhysicsHits.Raycast(gameObject.scene.GetPhysicsScene(), transform.position + Vector3.up * height, direction, reach, ~0, ref SightHits);
+        for (int i = 0; i < count; i++)
+        {
+            var hit = SightHits[i];
+            if (hit.distance >= nearest || System.Array.IndexOf(ownColliders, hit.collider) >= 0)
+                continue;
+            nearest = hit.distance;
+            point = hit.point;
+            character = hit.collider.GetComponentInParent<CharacterHealth>() != null;
+        }
+        return nearest < float.MaxValue && !character;
+    }
+
+    // До цели не добраться: рейдер на время забывает о ней. Порядок тот же, что в Think и Roam
+    void AbandonGoal(Vector3 goal)
+    {
+        DropPath();
+        forgetAbandoned = Time.time + AbandonMemory;
+        if (target != null)
+        {
+            target = null;
+            lastSeenTime = float.NegativeInfinity;
+        }
+        else if (WantsExtract)
+            abandonedExit = goal;
+        else if (Investigating)
+            heardUntil = float.NegativeInfinity;
+        else if (goalPickup != null && goalPickup.transform.position == goal)
+            abandonedPickups.Add(goalPickup);
+        else
+            gatherSpot = -1;
+    }
+
     // Направление по пути к goal. Пока NavMesh не собран или пути нет - прямо на goal
     Vector3 FollowPath(Vector3 goal)
     {
         if (Time.time >= nextRepath)
         {
             nextRepath = Time.time + repathInterval;
-            if (!PathStillGood(goal))
+            if (escape.Active || !PathStillGood(goal))
             {
                 // До ответа бот идёт по прежнему пути
                 pathGoal = goal;
@@ -639,6 +795,7 @@ public class ShooterBot : MonoBehaviour
             cornerCount = path.GetCornersNonAlloc(corners);
         }
         hasPath = cornerCount > 1;
+        pathComplete = path.status == NavMeshPathStatus.PathComplete;
         corner = 1;
         pathVersion = navMesh.Version;
     }

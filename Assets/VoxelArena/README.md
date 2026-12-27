@@ -104,7 +104,11 @@ Unity **6000.6.8f1**, URP 17. В `Packages/manifest.json` явно добавл�
   `Tools/Unity/ProbeNavReach.cs` (пути), `Tools/Unity/ProbeBotWalk.cs` (рейдер сам идёт из края в край в `Raid`).
   `navCellsPerVoxel` — клеток NavMesh на воксель (в `SampleScene` 2). Соседнюю область правка пересобирает, только если
   она у самого края (`regionBorder`). Второй NavMesh, для техники, строится лишь с включённым `vehicles`.
-- `Scripts/Jobs/SeamLinksJob.cs` — связки одного шва по вокселям.
+- `Scripts/FragmentCuts.cs` — дыры в NavMesh под улёгшимися обломками: `NavMeshObstacle` на каждый кусок обломка, который
+  бот не перепрыгнет и под которым не пройдёт. Режет обломок `Jobs/FragmentCutJob.cs`, связки швов обходят куски
+  через `Jobs/SeamCut.cs`. За кадр меняется дыра одного обломка.
+- `Scripts/Jobs/SeamLinksJob.cs` — связки одного шва по вокселям. Уступ на шве — тот же, что внутри области
+  (Step Height агента). Связка с уступом выше шага персонажа помечена `jump` и дороже в `jumpLinkCost` раз: там бот прыгает.
 - `Scripts/VoxelBlocks.cs` — типы блоков и слоты палитры.
 - `Scripts/VoxelArenaShootable.cs` — ответ арены на попадание пули.
 - `Scripts/VoxelDebris.cs` — осколки.

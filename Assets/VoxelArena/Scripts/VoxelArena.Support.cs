@@ -51,6 +51,11 @@ public partial class VoxelArena
         support.dirty.Dispose();
     }
 
+    /// <summary>Обломок улёгся (true) или снова сдвинулся, раскололся, исчез (false). По нему ArenaNavMesh вырезает завалы</summary>
+    internal event System.Action<VoxelFragment, bool> FragmentRestChanged;
+
+    internal void ReportRest(VoxelFragment fragment, bool resting) => FragmentRestChanged?.Invoke(fragment, resting);
+
     // Во время VoxelsRemoved координаты ячеек заданы в сетке того тела, которое получило урон.
     internal Matrix4x4 DamageFrame { get; private set; }
 
@@ -234,6 +239,7 @@ public partial class VoxelArena
     {
         if (!fragments.Remove(fragment))
             return;
+        fragment.StopResting();
         fragment.CancelPendingBuild();
         fragment.gameObject.SetActive(false);
         if (fragmentPool.Count < MaxPooledFragments)

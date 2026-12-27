@@ -50,6 +50,19 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
     struct WaterPoint { public Vector3 local; public float radius; public WaterContact contact; }
     readonly WaterPoint[] waterPoints = new WaterPoint[MaxWaterPoints];
     int waterPointCount;
+    // Размер всего обломка для звука всплеска: иначе конец ствола звучал бы как камешек
+    float waterSize;
+
+    // Обломок лежит, если столько секунд почти не двигался. Сдвинулся или повернулся сильнее — уже не лежит
+    const float RestDelay = 0.5f, RestSpeed = 0.2f;
+    const float RestShift = 0.15f, RestTurn = 4f;
+    float stillTime;
+    Pose restPose;
+    /// <summary>Обломок улёгся и с тех пор не сдвинулся</summary>
+    internal bool Resting { get; private set; }
+    /// <summary>Коробки, которые вместе точно покрывают блоки обломка, и их общие границы: в осях обломка, м</summary>
+    internal NativeArray<Bounds> Boxes => shapes.AsArray();
+    internal Bounds LocalBounds => meshBounds.Value;
 
     internal void Initialize(VoxelArena owner, NativeArray<VoxelArena.RemovedVoxel> blocks)
     {
@@ -104,6 +117,8 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         Mesh.ApplyAndDisposeWritableMeshData(meshData, mesh, MeshUpdateFlags.DontRecalculateBounds);
         building = false;
         mesh.bounds = meshBounds.Value;
+        // Форма другая, а тело сейчас проснётся: уляжется — сообщит заново
+        StopResting();
 
         for (int i = 0; i < shapes.Length; i++)
         {
@@ -176,6 +191,10 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
                 waterPoints[slot].local += center * volume;
             }
         }
+        float whole = 0f;
+        for (int i = 0; i < waterPointCount; i++)
+            whole += volumes[i];
+        waterSize = Mathf.Pow(whole * 0.239f, 1f / 3f);
         int used = 0;
         for (int i = 0; i < waterPointCount; i++)
         {
@@ -196,7 +215,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         for (int i = 0; i < waterPointCount; i++)
         {
             ref var point = ref waterPoints[i];
-            point.contact.Track(fx, pose.position + pose.rotation * point.local, point.radius, Time.fixedDeltaTime);
+            point.contact.Track(fx, pose.position + pose.rotation * point.local, point.radius, Time.fixedDeltaTime, whole: waterSize);
         }
     }
 
@@ -230,11 +249,38 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
         lastVelocity = body.linearVelocity;
         lastSpin = body.angularVelocity;
         TrackWater();
+        TrackRest();
         if (timberLanded)
         {
             unsupportedDrop = lastVelocity.y < 0f ? unsupportedDrop - lastVelocity.y * Time.fixedDeltaTime : 0f;
             if (unsupportedDrop >= 0.75f) timberLanded = false;
         }
+    }
+
+    void TrackRest()
+    {
+        if (Resting)
+        {
+            if (body.IsSleeping()) return;
+            if ((body.position - restPose.position).sqrMagnitude > RestShift * RestShift ||
+                Quaternion.Angle(body.rotation, restPose.rotation) > RestTurn)
+                StopResting();
+            return;
+        }
+        bool still = lastVelocity.sqrMagnitude < RestSpeed * RestSpeed && lastSpin.sqrMagnitude < RestSpeed * RestSpeed;
+        stillTime = still ? stillTime + Time.fixedDeltaTime : 0f;
+        if (stillTime < RestDelay) return;
+        Resting = true;
+        restPose = GridPose;
+        arena.ReportRest(this, true);
+    }
+
+    internal void StopResting()
+    {
+        stillTime = 0f;
+        if (!Resting) return;
+        Resting = false;
+        arena.ReportRest(this, false);
     }
 
     void OnCollisionEnter(Collision collision)
@@ -532,7 +578,7 @@ public sealed class VoxelFragment : MonoBehaviour, IShootable
 
     // Берём физическую позу: Transform может отставать на шаг. У поворота PhysX бывает
     // погрешность длины, которую Matrix4x4.TRS уже считает недопустимой.
-    Pose GridPose => new(body.position, body.rotation.normalized);
+    internal Pose GridPose => new(body.position, body.rotation.normalized);
 
     static Vector3 LocalPoint(Pose pose, Vector3 world) => Quaternion.Inverse(pose.rotation) * (world - pose.position);
 
