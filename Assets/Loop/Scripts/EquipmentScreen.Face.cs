@@ -68,6 +68,7 @@ public partial class EquipmentScreen
         {
             new("Ширина", FaceShape.MouthWidth), new("Высота", FaceShape.MouthSize), new("Положение", FaceShape.MouthHeight),
             new("Выступ", FaceShape.MouthForward), new("Верхняя губа", FaceShape.UpperLip), new("Нижняя губа", FaceShape.LowerLip),
+            new("Изгиб верхней губы", FaceShape.LipBow), new("Полнота к краям", FaceShape.LipSides), new("Линия рта", FaceShape.LipLine),
             new("Уголки", FaceShape.MouthCorners)
         }
     };
@@ -78,6 +79,7 @@ public partial class EquipmentScreen
 
     CharacterFace face;
     RectTransform facePage, faceControls;
+    ScrollRect faceScroll;
     Button faceButton, faceUndo;
     Text faceSectionTitle;
     readonly List<Button> sectionButtons = new();
@@ -177,7 +179,8 @@ public partial class EquipmentScreen
         var right = Plate("Face controls", facePage, Panel, true);
         faceSectionTitle = LabelUI("Face section", right, "", 28, Ink, true);
         PlaceUI(faceSectionTitle.rectTransform, 24, 16, 400, 40);
-        faceControls = PrepRect("Controls", right, TopLeft, Vector2.zero, Vector2.zero);
+        faceScroll = BuildScroll(right);
+        faceControls = faceScroll.content;
 
         var random = MakeButton("Random face", right, "Случайное лицо", () => Change(look =>
         {
@@ -205,7 +208,7 @@ public partial class EquipmentScreen
         float right = width - left - rightWidth;
         PlaceUI((RectTransform)facePage.Find("Face sections"), left, top, leftWidth, 16 + SectionNames.Length * 70 + 18 + 38 + (FacePresets.Count + 1) / 2 * 57 + 10);
         PlaceUI((RectTransform)facePage.Find("Face controls"), right, top, rightWidth, height - top - Bottom);
-        PlaceUI(faceControls, 0, 66, rightWidth, height - top - Bottom - 66 - 236);
+        PlaceUI((RectTransform)faceScroll.transform, 0, 66, rightWidth - 2f, height - top - Bottom - 66 - 236);
         float centerLeft = left + leftWidth, centerWidth = right - centerLeft;
         preview.SetFraming((centerLeft + centerWidth * 0.5f) / width, (height - HeaderHeight) * 0.5f / height,
             (centerWidth - 20f) / width, (height - HeaderHeight - 20f) / height);
@@ -246,16 +249,20 @@ public partial class EquipmentScreen
         switch (faceSection)
         {
             case FaceSection.Eyes:
-                AddColors("Цвет глаз", FaceLook.EyeColors, y, look => look.eyeColor, (look, i) => look.eyeColor = i);
+                y = AddColors("Цвет глаз", FaceLook.EyeColors, y, look => look.eyeColor, (look, i) => look.eyeColor = i);
                 break;
             case FaceSection.Brows:
                 y = AddBrows(y);
-                AddColors("Цвет бровей", FaceLook.BrowColors, y, look => look.browColor, (look, i) => look.browColor = i);
+                y = AddColors("Цвет бровей", FaceLook.BrowColors, y, look => look.browColor, (look, i) => look.browColor = i);
                 break;
             case FaceSection.Mouth:
-                AddColors("Помада", FaceLook.LipColors, y, look => look.lipColor, (look, i) => look.lipColor = i);
+                y = AddColors("Помада", FaceLook.LipColors, y, look => look.lipColor, (look, i) => look.lipColor = i);
                 break;
         }
+        // Раздел выше панели прокручивается, новый раздел всегда открывается сверху
+        faceControls.sizeDelta = new Vector2(0f, y);
+        faceControls.anchoredPosition = Vector2.zero;
+        faceScroll.StopMovement();
         RefreshFaceControls();
     }
 
@@ -305,7 +312,7 @@ public partial class EquipmentScreen
         faceSliders.Add((slider, value, trait));
     }
 
-    void AddColors(string caption, Color[] palette, float y, Func<FaceLook, int> get, Action<FaceLook, int> set)
+    float AddColors(string caption, Color[] palette, float y, Func<FaceLook, int> get, Action<FaceLook, int> set)
     {
         var name = LabelUI(caption, faceControls, caption, 22, Ink);
         PlaceUI(name.rectTransform, 24, y, 300, 28);
@@ -318,6 +325,7 @@ public partial class EquipmentScreen
             AddChoice($"{caption} {i + 1}", new Rect(24 + i * step, y + 34, side, side), color, look => get(look) == index,
                 () => Change(look => set(look, index)));
         }
+        return y + 34f + side + 8f;
     }
 
     float AddBrows(float y)

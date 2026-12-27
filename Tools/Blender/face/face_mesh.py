@@ -213,6 +213,26 @@ def mouth_size(Q):
     w=mid(Q,(0,-.047,.968),(.0265,.022,.0150),.3); f=mid(Q,(0,-.050,.968),(.0200,.016,.0100),.1)
     return np.c_[np.zeros(len(Q)),-.0008*f,(Q[:,2]-.968)*.36*w]
 S['MouthSize']=mouth_size
+# форма губ. Черты зависят от расстояния до середины рта: 0 - середина, 3,5 мм - вершины «галочки», 9,5 мм - бока, 14 мм - углы
+def bell(Q,c,r): return (1-np.clip(np.abs(np.abs(Q[:,0]-X0)-c)/r,0,1)**2)**2
+def front(Q): return 1-ss(-.041,-.034,Q[:,1])
+def hill(v,c,lo,hi): return (1-np.clip(np.where(v<c,(c-v)/lo,(v-c)/hi),0,1)**2)**2
+# «галочка»: середина верхнего края вниз, вершины вверх
+def lip_bow(Q):
+    w=hill(Q[:,2],.9750,.0058,.0070)*front(Q)*(1-lower(Q))
+    return np.c_[np.zeros(len(Q)),-.0003*bell(Q,.0038,.0040)*w,(.0010*bell(Q,.0042,.0052)-.0010*bell(Q,0,.0038))*w]
+S['LipBow']=lip_bow
+# полнота к краям: бока губ толще, середина верхней чуть тоньше; -1 - губы бантиком. Линия смыкания стоит
+def lip_sides(Q):
+    low=lower(Q); d=Q[:,2]-.968; up=hill(Q[:,2],.9738,.0055,.0085)*ss(.0005,.0040,d)*(1-low); dn=hill(Q[:,2],.9632,.0055,.0085)*ss(.0005,.0040,-d)*low
+    k=bell(Q,.0095,.0080)-.25*bell(Q,0,.0050)*(1-low)
+    return np.c_[np.zeros(len(Q)),-.0011*k*(up+dn)*front(Q),k*(.0016*up-.0013*dn)*front(Q)]
+S['LipSides']=lip_sides
+# линия рта: обе губы вместе изгибаются волной - середина вниз, бока вверх, углы на месте
+def lip_line(Q):
+    w=hill(Q[:,2],.9683,.0065,.0065)*(1-ss(-.036,-.028,Q[:,1]))
+    return np.c_[np.zeros(len(Q)),np.zeros(len(Q)),(.0009*bell(Q,.0075,.0062)-.0009*bell(Q,0,.0060))*w]
+S['LipLine']=lip_line
 CUSTOM=list(S)
 # ---- мимика
 S['BlinkL']=lambda Q,root=None,frac=1.:blink(Q,1,1,1,frac,root)
