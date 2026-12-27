@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using StarterAssets;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,6 +23,7 @@ public static class LoopGui
     {
         ModalOpen = false;
         ClosedFrame = -1;
+        texts.Clear();
     }
 
     public static int FontSize => Mathf.Clamp(Screen.height / 34, 12, 30);
@@ -60,6 +62,25 @@ public static class LoopGui
 
     static GUIStyle label;
 
+    // Надписи IMGUI. GUI.Label со строкой и GUIContent.text при каждом присваивании склеивают новую строку
+    // (внутри GUIContent лежит копия текста с невидимым пробелом), даже если текст прежний. Поэтому у каждого
+    // текста свой готовый GUIContent. HUD вылазки рисует не IMGUI, а HudCanvas
+    // Счётчики всё время дают новые тексты: полный кэш просто собирается заново
+    const int MaxTexts = 256;
+    static readonly Dictionary<string, GUIContent> texts = new();
+
+    /// <summary>Готовый GUIContent с этим текстом. Общий на все экраны: менять его нельзя</summary>
+    public static GUIContent Content(string text)
+    {
+        if (texts.TryGetValue(text, out var content))
+            return content;
+        if (texts.Count >= MaxTexts)
+            texts.Clear();
+        content = new GUIContent(text);
+        texts.Add(text, content);
+        return content;
+    }
+
     /// <summary>Стиль надписи: один на все экраны, размер и выравнивание ставятся перед каждой надписью</summary>
     public static GUIStyle Label(int fontSize, TextAnchor anchor)
     {
@@ -67,17 +88,6 @@ public static class LoopGui
         label.fontSize = fontSize;
         label.alignment = anchor;
         return label;
-    }
-
-    /// <summary>Надпись с тёмной тенью: читается и на светлом песке, и на небе</summary>
-    public static void Shadowed(Rect rect, string text, GUIStyle style, Color color)
-    {
-        var old = style.normal.textColor;
-        style.normal.textColor = new Color(0f, 0f, 0f, 0.75f * color.a);
-        GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), text, style);
-        style.normal.textColor = color;
-        GUI.Label(rect, text, style);
-        style.normal.textColor = old;
     }
 
     internal static void Fill(Rect rect, Color color)
@@ -99,7 +109,7 @@ public static class LoopGui
         var style = Label(Mathf.RoundToInt(size), anchor);
         var old = style.normal.textColor;
         style.normal.textColor = color;
-        GUI.Label(rect, value, style);
+        GUI.Label(rect, Content(value), style);
         style.normal.textColor = old;
     }
 

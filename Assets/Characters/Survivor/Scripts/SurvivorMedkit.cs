@@ -92,12 +92,12 @@ public class SurvivorMedkit : MonoBehaviour
     float sandboxNextTime;
     float healFlashStart = float.NegativeInfinity;
     float lastHealedAmount;
+    string healedText;
     int lastClipIndex = -1;
 
     static readonly Color HealTint = new(0.45f, 1f, 0.82f);
     int shownTenths = -1;
     string remainingText;
-    GUIStyle toastStyle;
 
     /// <summary>Рюкзак с аптечками. null — свободный режим на арене/в песочнице</summary>
     public Backpack Supply { get; set; }
@@ -130,10 +130,11 @@ public class SurvivorMedkit : MonoBehaviour
 
     void Awake()
     {
-        useGUILayout = false;
         animator = GetComponent<Animator>();
         health = GetComponent<CharacterHealth>();
         shooter = GetComponent<SurvivorShooter>();
+        if (!shooter.BotControlled)
+            HudCanvas.Create("Medkit HUD Canvas", HudCanvas.MedkitOrder, this, DrawHud);
         acrobatics = GetComponent<SurvivorAcrobatics>();
         grenadeThrower = GetComponent<GrenadeThrower>();
         chestBone = animator.GetBoneTransform(HumanBodyBones.Chest);
@@ -339,6 +340,7 @@ public class SurvivorMedkit : MonoBehaviour
             return;
 
         lastHealedAmount = Mathf.Max(0f, health.Health - before);
+        healedText = $"+{Mathf.RoundToInt(lastHealedAmount)} HP";
         if (!shooter.BotControlled)
             healFlashStart = Time.time;
 
@@ -708,19 +710,17 @@ public class SurvivorMedkit : MonoBehaviour
             Destroy(col);
     }
 
-    void OnGUI()
+    void DrawHud(HudCanvas canvas)
     {
-        if (Event.current.type != EventType.Repaint || shooter.BotControlled)
-            return;
         if (LoopGui.ModalOpen || SettingsMenu.IsOpen || ArenaLoadingScreen.IsShown || Time.timeScale == 0f)
             return;
 
-        DrawHealScreenFlash();
+        DrawHealScreenFlash(canvas);
         if (active)
-            DrawChannelHud();
+            DrawChannelHud(canvas);
     }
 
-    void DrawHealScreenFlash()
+    void DrawHealScreenFlash(HudCanvas canvas)
     {
         float age = Time.time - healFlashStart;
         if (age < 0f || age > 0.72f)
@@ -728,36 +728,32 @@ public class SurvivorMedkit : MonoBehaviour
 
         float t = age / 0.72f;
         float alpha = (1f - t) * (1f - t) * 0.22f;
-        var prev = GUI.color;
-        GUI.color = new Color(0.18f, 0.96f, 0.74f, alpha);
+        var tint = new Color(0.18f, 0.96f, 0.74f, alpha);
         float border = Mathf.Max(8f, Screen.height * 0.022f);
-        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, border), Texture2D.whiteTexture);
-        GUI.DrawTexture(new Rect(0f, Screen.height - border, Screen.width, border), Texture2D.whiteTexture);
-        GUI.DrawTexture(new Rect(0f, border, border, Screen.height - border * 2f), Texture2D.whiteTexture);
-        GUI.DrawTexture(new Rect(Screen.width - border, border, border, Screen.height - border * 2f), Texture2D.whiteTexture);
-        GUI.color = new Color(0.18f, 0.96f, 0.74f, alpha * 0.45f);
+        canvas.Fill(new Rect(0f, 0f, Screen.width, border), tint);
+        canvas.Fill(new Rect(0f, Screen.height - border, Screen.width, border), tint);
+        canvas.Fill(new Rect(0f, border, border, Screen.height - border * 2f), tint);
+        canvas.Fill(new Rect(Screen.width - border, border, border, Screen.height - border * 2f), tint);
+        tint.a = alpha * 0.45f;
         float inner = border * 0.7f;
-        GUI.DrawTexture(new Rect(border, border, Screen.width - border * 2f, inner), Texture2D.whiteTexture);
-        GUI.DrawTexture(new Rect(border, Screen.height - border - inner, Screen.width - border * 2f, inner), Texture2D.whiteTexture);
-        GUI.color = prev;
+        canvas.Fill(new Rect(border, border, Screen.width - border * 2f, inner), tint);
+        canvas.Fill(new Rect(border, Screen.height - border - inner, Screen.width - border * 2f, inner), tint);
 
         if (lastHealedAmount >= 1f)
         {
             int font = Mathf.Clamp(Screen.height / 28, 14, 34);
-            toastStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = false, wordWrap = false };
-            toastStyle.fontSize = font;
             float rise = t * Screen.height * 0.055f;
             var rect = new Rect(Screen.width * 0.5f - 120f, Screen.height * 0.38f - rise, 240f, font * 1.5f);
-            LoopGui.Shadowed(rect, $"+{Mathf.RoundToInt(lastHealedAmount)} HP", toastStyle, new Color(0.45f, 1f, 0.80f, 1f - t * t));
+            canvas.Shadowed(rect, healedText, font, new Color(0.45f, 1f, 0.80f, 1f - t * t), bold: true);
         }
     }
 
-    void DrawChannelHud()
+    void DrawChannelHud(HudCanvas canvas)
     {
         float f = LoopGui.FontSize;
         var panel = new Rect((Screen.width - 17f * f) * 0.5f, Screen.height * 0.77f, 17f * f, 3.3f * f);
         var tint = doseApplied ? HealTint : BaseScreenUI.Accent;
-        LoopGui.Strip(panel, tint);
+        canvas.Strip(panel, tint);
 
         // Строка собирается заново, только когда меняются десятые доли секунды
         float healTime = Mathf.Max(0.25f, useDuration) * healFraction;
@@ -772,18 +768,18 @@ public class SurvivorMedkit : MonoBehaviour
             : "Ввожу сыворотку";
 
         float x = panel.x + 0.7f * f, width = panel.width - 1.4f * f;
-        LoopGui.Caption(new Rect(x, panel.y + 0.1f * f, width, 1.5f * f), status, 0.92f * f, tint);
+        canvas.Caption(new Rect(x, panel.y + 0.1f * f, width, 1.5f * f), status, 0.92f * f, tint);
         if (!doseApplied)
-            LoopGui.Caption(new Rect(x, panel.y + 0.1f * f, width, 1.5f * f), remainingText, 0.92f * f, BaseScreenUI.Ink,
+            canvas.Caption(new Rect(x, panel.y + 0.1f * f, width, 1.5f * f), remainingText, 0.92f * f, BaseScreenUI.Ink,
                 TextAnchor.MiddleRight);
 
         var bar = new Rect(x, panel.y + 1.65f * f, width, 0.3f * f);
-        LoopGui.Fill(bar, BaseScreenUI.Border);
+        canvas.Fill(bar, BaseScreenUI.Border);
         bar.width *= doseApplied ? 1f : Mathf.Clamp01(elapsed / healTime);
-        LoopGui.Fill(bar, tint);
+        canvas.Fill(bar, tint);
 
         // После дозы отменять уже нечего
-        LoopGui.Caption(new Rect(x, panel.y + 2f * f, width, 1.2f * f), doseApplied ? "Аптечка использована" : "ЛКМ / ПКМ / R — отмена",
+        canvas.Caption(new Rect(x, panel.y + 2f * f, width, 1.2f * f), doseApplied ? "Аптечка использована" : "ЛКМ / ПКМ / R — отмена",
             0.76f * f, BaseScreenUI.Muted);
     }
 }

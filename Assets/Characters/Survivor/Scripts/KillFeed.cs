@@ -24,11 +24,10 @@ public class KillFeed : MonoBehaviour
     }
 
     readonly List<Line> lines = new();
-    // Стиль строк: заводится в первом OnGUI (GUI.skin есть только там), чтобы не выделять память на новый в каждом
-    GUIStyle style;
+    // Отступ букв от верхнего края строки, пиксели
+    const float TextTop = 3f;
 
-    // Лента рисуется только GUI.Label, без GUILayout: без раскладки OnGUI не выделяет под неё память
-    void Awake() => useGUILayout = false;
+    void Awake() => HudCanvas.Create("Kill Feed Canvas", HudCanvas.FeedOrder, this, Draw);
 
     void OnEnable() => CharacterHealth.Killed += Character_Killed;
 
@@ -52,11 +51,10 @@ public class KillFeed : MonoBehaviour
 
     static Color TeamColor(CharacterHealth character) => character.Team == 0 ? BlueTeam : RedTeam;
 
-    void OnGUI()
+    void Draw(HudCanvas canvas)
     {
-        // OnGUI рисуется поверх любого Canvas: под экраном загрузки и меню настроек надписи не нужны
-        if (Event.current.type != EventType.Repaint || ArenaLoadingScreen.IsShown || SettingsMenu.IsOpen ||
-            LoopGui.ModalOpen || RaidDirector.Current && RaidDirector.Current.InventoryOpen)
+        if (ArenaLoadingScreen.IsShown || SettingsMenu.IsOpen || LoopGui.ModalOpen ||
+            RaidDirector.Current && RaidDirector.Current.InventoryOpen)
             return;
         // Циклом, а не RemoveAll с лямбдой: лямбда, которая читает поле, выделяет память при каждом вызове
         for (int i = lines.Count - 1; i >= 0; i--)
@@ -66,20 +64,16 @@ public class KillFeed : MonoBehaviour
             return;
 
         int fontSize = Mathf.Clamp(Screen.height / 44, 11, 28);
-        style ??= new GUIStyle(GUI.skin.label);
-        style.fontSize = fontSize;
         float y = 10f + fontSize * 2f;
         foreach (var line in lines)
         {
             float age = Time.time - line.time;
             float alpha = Mathf.Clamp01((lineTime - age) * 2.5f);
-            float width = line.text.Width(style) + fontSize;
+            float width = line.text.Width(canvas, fontSize) + fontSize;
             float x = Screen.width - 20 - width + fontSize * (1 - WorkbenchScreen.EaseOut(age / 0.22f));
-            var old = GUI.color;
-            GUI.color = new Color(1, 1, 1, alpha);
-            LoopGui.Strip(new Rect(x, y, width, fontSize * 1.65f), BaseScreenUI.Border, 0.8f);
-            line.text.Draw(x + fontSize * 0.55f, y, fontSize * 1.6f, style);
-            GUI.color = old;
+            canvas.Alpha = alpha;
+            canvas.Strip(new Rect(x, y, width, fontSize * 1.65f), BaseScreenUI.Border, 0.8f);
+            line.text.Draw(canvas, x + fontSize * 0.55f, y + TextTop, fontSize * 1.6f, fontSize);
             y += fontSize * 1.84f;
         }
     }

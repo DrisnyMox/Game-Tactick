@@ -3,7 +3,7 @@ using static BaseScreenUI;
 
 /// <summary>
 /// HUD стрелка-игрока: крест прицела, отметка попадания, стрелка урона, красная вспышка при попадании,
-/// патроны и здоровье. Рисует из SurvivorShooter.OnGUI
+/// патроны и здоровье. Рисует на HudCanvas, который заводит SurvivorShooter
 /// </summary>
 public sealed class ShooterHud
 {
@@ -22,10 +22,8 @@ public sealed class ShooterHud
     bool markerHead;
     bool markerKill;
 
-    // Стили и строки HUD. OnGUI зовётся по нескольку раз за кадр, и новый GUIStyle или новая строка в каждом вызове
-    // выделяли бы память. Стили заводятся в первом OnGUI игрока (GUI.skin есть только внутри OnGUI), строка патронов
-    // и строка здоровья собираются заново, только когда меняется число
-    GUIStyle arrowStyle;
+    HudCanvas canvas;
+    // Строка патронов и строка здоровья собираются заново, только когда меняется число
     string ammoText, healthText;
     int shownAmmo = -1, shownReserve = -1, shownHealth = -1;
 
@@ -42,19 +40,17 @@ public sealed class ShooterHud
         markerKill = kill;
     }
 
-    public void Draw(Transform cam)
+    /// <summary>Красная вспышка, когда в игрока попали: отдельный слой под метками вылазки</summary>
+    public void DrawFlash(HudCanvas canvas)
     {
-        if (Event.current.type != EventType.Repaint)
-            return;
-        arrowStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
-
         float hitFlash = 1f - (Time.time - health.LastHitTime) / HitFlashTime;
         if (hitFlash > 0f)
-        {
-            GUI.color = new Color(0.8f, 0f, 0f, 0.35f * hitFlash);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-        }
+            canvas.Flash(new Color(0.8f, 0f, 0f, 0.35f * hitFlash));
+    }
+
+    public void Draw(HudCanvas canvas, Transform cam)
+    {
+        this.canvas = canvas;
 
         if (shooter.AimWeight > 0.5f)
             DrawCrosshair();
@@ -83,13 +79,13 @@ public sealed class ShooterHud
         float healthRatio = Mathf.Clamp01(health.Health / health.MaxHealth);
         var tint = healthRatio > 0.3f ? Accent : WorkbenchScreen.Risk;
         float x = 0.85f * f;
-        LoopGui.Strip(new Rect(x, y, 15 * f, 2.75f * f), tint);
-        LoopGui.Caption(new Rect(x + 0.6f * f, y, 8 * f, 1.8f * f), "ЗДОРОВЬЕ", f * 0.82f, tint);
-        LoopGui.Caption(new Rect(x + 8 * f, y, 6.4f * f, 1.8f * f), healthText, f * 1.25f, Ink, TextAnchor.MiddleRight);
+        canvas.Strip(new Rect(x, y, 15 * f, 2.75f * f), tint);
+        canvas.Caption(new Rect(x + 0.6f * f, y, 8 * f, 1.8f * f), "ЗДОРОВЬЕ", f * 0.82f, tint);
+        canvas.Caption(new Rect(x + 8 * f, y, 6.4f * f, 1.8f * f), healthText, f * 1.25f, Ink, TextAnchor.MiddleRight);
         var bar = new Rect(x + 0.68f * f, y + 1.94f * f, f * 13.6f, f * 0.39f);
-        LoopGui.Fill(bar, Border);
+        canvas.Fill(bar, Border);
         bar.width *= healthRatio;
-        LoopGui.Fill(bar, tint);
+        canvas.Fill(bar, tint);
 
         // При открытом рюкзаке панель сдвигается от его нижнего края.
         bool inventory = RaidDirector.Current && RaidDirector.Current.InventoryOpen;
@@ -99,9 +95,9 @@ public sealed class ShooterHud
         float h = f * (inventory ? 2.22f : 2.75f);
         string label = shooter.Reloading ? "Зарядка…" : ammo == 0 && reserve == 0 ? "Пусто" :
             ammo < shooter.MagazineSize && reserve > 0 ? "[R] Зарядить" : shooter.Reserve == null ? "Магазин" : "Боезапас";
-        LoopGui.Strip(new Rect(x, y, f * (inventory ? 14 : 12), h), ammoTint);
-        LoopGui.Caption(new Rect(x + 0.55f * f, y, 6 * f, h), label, f * 0.82f, ammoTint);
-        LoopGui.Caption(new Rect(x + 5.8f * f, y, f * (inventory ? 7.6f : 5.6f), h), ammoText,
+        canvas.Strip(new Rect(x, y, f * (inventory ? 14 : 12), h), ammoTint);
+        canvas.Caption(new Rect(x + 0.55f * f, y, 6 * f, h), label, f * 0.82f, ammoTint);
+        canvas.Caption(new Rect(x + 5.8f * f, y, f * (inventory ? 7.6f : 5.6f), h), ammoText,
             f * (ammoText.Length > 8 ? 1.04f : 1.24f), Ink, TextAnchor.MiddleRight);
     }
 
@@ -121,13 +117,12 @@ public sealed class ShooterHud
         {
             // Первый проход - обводка на пиксель шире со всех сторон, второй - сам крест
             float o = pass == 0 ? 1f : 0f;
-            GUI.color = pass == 0 ? new Color(0f, 0f, 0f, 0.6f) : color;
-            GUI.DrawTexture(new Rect(center.x - gap - len - o, center.y - thick * 0.5f - o, len + 2 * o, thick + 2 * o), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(center.x + gap - o, center.y - thick * 0.5f - o, len + 2 * o, thick + 2 * o), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(center.x - thick * 0.5f - o, center.y - gap - len - o, thick + 2 * o, len + 2 * o), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(center.x - thick * 0.5f - o, center.y + gap - o, thick + 2 * o, len + 2 * o), Texture2D.whiteTexture);
+            var tint = pass == 0 ? new Color(0f, 0f, 0f, 0.6f) : color;
+            canvas.Fill(new Rect(center.x - gap - len - o, center.y - thick * 0.5f - o, len + 2 * o, thick + 2 * o), tint);
+            canvas.Fill(new Rect(center.x + gap - o, center.y - thick * 0.5f - o, len + 2 * o, thick + 2 * o), tint);
+            canvas.Fill(new Rect(center.x - thick * 0.5f - o, center.y - gap - len - o, thick + 2 * o, len + 2 * o), tint);
+            canvas.Fill(new Rect(center.x - thick * 0.5f - o, center.y + gap - o, thick + 2 * o, len + 2 * o), tint);
         }
-        GUI.color = Color.white;
     }
 
     // Косой крестик вокруг прицела после попадания во врага: белый, в голову - оранжевый,
@@ -145,15 +140,12 @@ public sealed class ShooterHud
         var color = markerKill ? new Color(1f, 0.2f, 0.15f) : markerHead ? new Color(1f, 0.6f, 0.1f) : Color.white;
         color.a = 1f - t * t;
 
-        var matrix = GUI.matrix;
-        GUI.color = color;
-        GUIUtility.RotateAroundPivot(45f, center);
-        GUI.DrawTexture(new Rect(center.x - gap - len, center.y - thick * 0.5f, len, thick), Texture2D.whiteTexture);
-        GUI.DrawTexture(new Rect(center.x + gap, center.y - thick * 0.5f, len, thick), Texture2D.whiteTexture);
-        GUI.DrawTexture(new Rect(center.x - thick * 0.5f, center.y - gap - len, thick, len), Texture2D.whiteTexture);
-        GUI.DrawTexture(new Rect(center.x - thick * 0.5f, center.y + gap, thick, len), Texture2D.whiteTexture);
-        GUI.matrix = matrix;
-        GUI.color = Color.white;
+        canvas.Rotate(45f, center);
+        canvas.Fill(new Rect(center.x - gap - len, center.y - thick * 0.5f, len, thick), color);
+        canvas.Fill(new Rect(center.x + gap, center.y - thick * 0.5f, len, thick), color);
+        canvas.Fill(new Rect(center.x - thick * 0.5f, center.y - gap - len, thick, len), color);
+        canvas.Fill(new Rect(center.x - thick * 0.5f, center.y + gap, thick, len), color);
+        canvas.Rotate(0f, default);
     }
 
     // Красная стрелка на кольце вокруг прицела: показывает, откуда прилетела последняя пуля
@@ -171,12 +163,9 @@ public sealed class ShooterHud
 
         var center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
         float size = Screen.height * 0.06f, radius = Screen.height * 0.16f;
-        arrowStyle.fontSize = Mathf.RoundToInt(size);
-        arrowStyle.normal.textColor = new Color(1f, 0.15f, 0.1f, 1f - t);
-
-        var matrix = GUI.matrix;
-        GUIUtility.RotateAroundPivot(angle, center);
-        GUI.Label(new Rect(center.x - size, center.y - radius - size, size * 2f, size * 2f), "▲", arrowStyle);
-        GUI.matrix = matrix;
+        canvas.Rotate(angle, center);
+        canvas.Caption(new Rect(center.x - size, center.y - radius - size, size * 2f, size * 2f), "▲", size,
+            new Color(1f, 0.15f, 0.1f, 1f - t), TextAnchor.MiddleCenter);
+        canvas.Rotate(0f, default);
     }
 }

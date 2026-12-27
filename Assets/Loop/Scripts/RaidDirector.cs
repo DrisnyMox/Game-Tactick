@@ -126,7 +126,6 @@ public partial class RaidDirector : MonoBehaviour
     void Awake()
     {
         Current = this;
-        useGUILayout = false;
         arena = GetComponent<VoxelArena>();
         navMesh = GetComponent<ArenaNavMesh>();
         if (departure is { } plan)
@@ -152,6 +151,7 @@ public partial class RaidDirector : MonoBehaviour
         playerThirdPerson = player.GetComponent<StarterAssets.ThirdPersonController>();
         playerController = player.GetComponent<CharacterController>();
         hud = new RaidHud(player, playerBackpack, pocketMaterials);
+        HudCanvas.Create("Raid HUD Canvas", HudCanvas.RaidOrder, this, DrawHud);
         lootView = RaidLootView.Create(gameObject.scene, playerBackpack, pocketMaterials, lootGearIcons, lootSupplyIcons, lootCardGlow);
         playerBackpack.Gained += PlayerBackpack_Gained;
         playerBackpack.GearGained += PlayerBackpack_GearGained;
@@ -443,15 +443,16 @@ public partial class RaidDirector : MonoBehaviour
         return arena.BaseTwo;
     }
 
-    /// <summary>Ближайшая к from точка эвакуации</summary>
-    public Vector3 NearestExtraction(Vector3 from)
+    /// <summary>Ближайшая к from точка эвакуации, кроме except: туда рейдер не смог дойти</summary>
+    public Vector3 NearestExtraction(Vector3 from, Vector3? except = null)
     {
-        var best = arena.BaseTwo;
+        // Другой зоны нет — остаётся та, от которой отказались
+        var best = except ?? arena.BaseTwo;
         float bestDistance = float.MaxValue;
         foreach (var zone in ExtractionZone.All)
         {
             float d = Flat(zone.transform.position - from).sqrMagnitude;
-            if (d < bestDistance)
+            if (d < bestDistance && zone.transform.position != except)
             {
                 bestDistance = d;
                 best = zone.transform.position;
@@ -697,11 +698,11 @@ public partial class RaidDirector : MonoBehaviour
 
     // ---------- HUD ----------
 
-    void OnGUI()
+    void DrawHud(HudCanvas canvas)
     {
         if (ArenaLoadingScreen.IsShown || SettingsMenu.IsOpen)
             return;
         if (state == State.Playing)
-            hud.Draw(cache, lootView.OpenInventoryBounds);
+            hud.Draw(canvas, cache, lootView.OpenInventoryBounds);
     }
 }

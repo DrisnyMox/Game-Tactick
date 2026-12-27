@@ -255,8 +255,6 @@ public class SurvivorShooter : MonoBehaviour
 
     void Awake()
     {
-        // HUD рисуется только GUI.*, без GUILayout: без раскладки Unity не гоняет OnGUI лишний раз и не выделяет под неё память
-        useGUILayout = false;
         animator = GetComponent<Animator>();
         var reloadMotion = System.Array.Find(animator.runtimeAnimatorController.animationClips, clip => clip.name == ReloadClipName)
             ?? throw new System.InvalidOperationException($"{name}: в контроллере нет анимации {ReloadClipName}");
@@ -318,6 +316,9 @@ public class SurvivorShooter : MonoBehaviour
         if (botControlled)
             return;
 
+        HudCanvas.Create("Damage Flash Canvas", HudCanvas.FlashOrder, this, DrawFlash);
+        HudCanvas.Create("Shooter HUD Canvas", HudCanvas.ShooterOrder, this, DrawHud);
+
         // Хитмаркер — экранный 2D-сигнал игрока; отдельный источник изолирует его от 3D-спада и pitch ствола.
         var markerAudio = new GameObject("HitMarkerAudio");
         markerAudio.transform.SetParent(transform, false);
@@ -349,7 +350,7 @@ public class SurvivorShooter : MonoBehaviour
 
     void Update()
     {
-        // Сбит с ног: компонент включён только ради HUD (OnGUI), кости ведёт рэгдолл, а потом подъём
+        // Сбит с ног: компонент включён только ради HUD, кости ведёт рэгдолл, а потом подъём
         if (health.KnockedDown)
         {
             firePressUntil = float.NegativeInfinity;
@@ -1494,14 +1495,18 @@ public class SurvivorShooter : MonoBehaviour
     // Попадания луча для Raycast: один массив на всех стрелков, Physics.RaycastAll выделял бы новый на каждый луч.
     static RaycastHit[] RayHits = new RaycastHit[64];
 
-    void OnGUI()
+    // Под экраном загрузки, меню настроек и окнами базы и вылазки (окно снаряжения, итог вылазки) надписи не нужны
+    static bool HudVisible => !ArenaLoadingScreen.IsShown && !SettingsMenu.IsOpen && !LoopGui.ModalOpen;
+
+    void DrawFlash(HudCanvas canvas)
     {
-        // OnGUI рисуется поверх любого Canvas: под экраном загрузки, меню настроек и окнами базы и вылазки
-        // (окно снаряжения, итог вылазки) надписи не нужны
-        if (ArenaLoadingScreen.IsShown || SettingsMenu.IsOpen || LoopGui.ModalOpen)
-            return;
-        if (botControlled)
-            return;
-        hud.Draw(cam);
+        if (HudVisible)
+            hud.DrawFlash(canvas);
+    }
+
+    void DrawHud(HudCanvas canvas)
+    {
+        if (HudVisible)
+            hud.Draw(canvas, cam);
     }
 }
