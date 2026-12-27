@@ -20,6 +20,10 @@ public class CharacterFootsteps : MonoBehaviour
     const float MinStepSpeed = 0.32f;
     const float TeleportThresholdSqr = 6.25f;
     const float StepSnapThreshold = 0.08f;
+    // Мельче этого, м, прыжок — шлепок по луже (Land_Water), глубже — тело уходит в воду
+    const float PlungeDepth = 0.35f;
+    // Скорость входа в воду, м/с: медленнее первой ноги просто ступают, на второй звук в полную силу
+    const float SoftPlunge = 2f, HardPlunge = 9f;
     static readonly int AimStrafeStateHash = Animator.StringToHash("Aim Strafe");
 
     [Tooltip("Глобальные настройки звука (Assets/Settings/GameAudioSettings.asset)")]
@@ -375,10 +379,28 @@ public class CharacterFootsteps : MonoBehaviour
         PlayClip(clip, contactPoint, bank.VolumeMultiplier, movementScale, basePitch, isPlayer);
     }
 
+    /// <summary>Ноги вошли в воду. С прыжка в глубокую воду звучит тело, и удара о дно потом не слышно</summary>
+    internal void EnterWater(Vector3 at, float fallSpeed)
+    {
+        if (!enabled || landingHandledForAirborne || fallSpeed < SoftPlunge || WaterFx.Current.DepthAt(at) < PlungeDepth)
+            return;
+        landingHandledForAirborne = true;
+        lastLandTime = Time.time;
+        lastStepTime = Time.time;
+        WaterFx.Current.PlayPlunge(at, Mathf.InverseLerp(SoftPlunge, HardPlunge, fallSpeed));
+    }
+
     void PlayLanding(Vector3 worldPos)
     {
         lastLandTime = Time.time;
         lastStepTime = Time.time;
+        // Прыгал, не вынимая ног из воды: сухой шлепок по луже здесь не к месту, вода колыхнулась тише, чем при входе
+        var water = WaterFx.Current;
+        if (water != null && water.TrySurface(worldPos, out float waterline) && waterline - worldPos.y > PlungeDepth)
+        {
+            water.PlayPlunge(new Vector3(worldPos.x, waterline, worldPos.z), 0f);
+            return;
+        }
         bool isPlayer = !shooter.BotControlled;
         if (!audioSettings.ShouldHearFootstep(worldPos, isPlayer, listenerTransform))
             return;

@@ -25,7 +25,7 @@ public sealed partial class WaterFx
     }
 
     /// <summary>Тело вошло в воду в точке at со скоростью velocity. radius — его размер, м, foam — доля пены, меньше 1 — и брызги цвета воды с белыми гребнями</summary>
-    public void Impact(Vector3 at, Vector3 velocity, float radius, bool sound = true, float foam = 1f)
+    public void Impact(Vector3 at, Vector3 velocity, float radius, bool sound = true, float foam = 1f, float whole = 0f)
     {
         if (!InRange(at, splashRange))
             return;
@@ -70,7 +70,7 @@ public sealed partial class WaterFx
         for (int i = Mathf.RoundToInt(force * 8f); i > 0; i--)
             Later(Random.Range(0.4f, 0.55f + force * 0.6f), at + Side(Random.value) * Random.Range(radius, radius + 0.4f + force * 1.8f), Random.Range(0.25f, 0.5f), 0.5f);
         if (sound)
-            PlaySplash(at, radius, speed);
+            PlaySplash(at, Mathf.Max(radius, whole), speed);
     }
 
     /// <summary>Тело движется, пересекая поверхность: круг от него и пена, если оно крупное и быстрое</summary>

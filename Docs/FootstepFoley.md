@@ -23,7 +23,12 @@
 | `Wood_01..06` | Дерево, доски, причал (`Wood`, `BaseWood`, `BaseDarkWood`) | `wood_planks_alec_463670`, `wood_walk_nox_543685` |
 | `Land_Hard_01..03` | Приземление на твёрдые блоки (`Stone`, `Masonry`, `Ore`) | `stone_jump_nox_558477` (Nox_Sound) |
 | `Land_Soft_01..03` | Приземление на мягкий грунт (`Earth`, `Sand`) | `sand_heavy_543699` |
-| `Land_Water_01..03` | Прыжок в воду (`Water`) | `water_stomps_chris_861370` |
+| `Land_Water_01..03` | Прыжок в лужу и на мелководье до 0,35 м (`Water`) | `water_stomps_chris_861370` |
+| `Plunge_Water_01..04` | Прыжок в воду глубже 0,35 м, падение тел и стволов | [434978](https://freesound.org/people/felix.blume/sounds/434978/) (felix.blume), [482952](https://freesound.org/people/genel/sounds/482952/) (genel), [280220](https://freesound.org/people/yurkobb/sounds/280220/) и [280219](https://freesound.org/people/yurkobb/sounds/280219/) (yurkobb) |
+
+## Прыжок в воду
+
+`Plunge_Water` — удар, уход под воду и опадающие брызги, 1,3–1,5 с. Режет [BuildWaterPlunge.cs](../Tools/Unity/BuildWaterPlunge.cs), клипы лежат в префабе `WaterFx`. Звук запускает `WaterWader`, когда ноги коснулись воды, а не дна; чем быстрее падение, тем громче и ниже. Играет источник `WaterFx`, а не шагов: у шагов два голоса, и второй шаг оборвал бы всплеск.
 
 ## Подключение
 

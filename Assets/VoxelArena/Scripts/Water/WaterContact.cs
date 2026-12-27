@@ -22,7 +22,8 @@ public struct WaterContact
     /// <summary>Тело собрано заново или перенесено: первый замер запомнит, в воде ли точка, без всплеска</summary>
     public void Reset() => tracked = false;
 
-    public void Track(WaterFx fx, Vector3 point, float radius, float dt, bool sound = true)
+    /// <param name="whole">Размер всего тела, м, если точек у него несколько: по нему звук</param>
+    public void Track(WaterFx fx, Vector3 point, float radius, float dt, bool sound = true, float whole = 0f)
     {
         var velocity = (point - last) / dt;
         bool known = tracked && velocity.sqrMagnitude < TeleportSpeed * TeleportSpeed;
@@ -46,7 +47,7 @@ public struct WaterContact
             // Вошёл сбоку, с берега: брызг меньше, чем при падении
             float speed = Mathf.Max(-velocity.y, velocity.magnitude * 0.5f);
             if (speed >= SplashSpeed)
-                fx.Impact(at, velocity.normalized * speed, radius, sound);
+                fx.Impact(at, velocity.normalized * speed, radius, sound, whole: whole);
             else
                 fx.Wake(at, radius, speed);
             path = 0f;

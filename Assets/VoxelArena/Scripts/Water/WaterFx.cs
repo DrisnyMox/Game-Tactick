@@ -148,6 +148,18 @@ public sealed partial class WaterFx : MonoBehaviour
         return wet;
     }
 
+    /// <summary>Глубина воды в столбце точки, м; 0 — воды там нет</summary>
+    public float DepthAt(Vector3 point)
+    {
+        if (!TryRestLevel(point, out _))
+            return 0f;
+        var cell = (int3)math.floor(arena.WorldToVoxel(point));
+        // За краем карты — открытый океан
+        if (math.any(cell.xz < 0) || math.any(cell.xz >= arena.Dims.xz))
+            return WaterMap.DepthRange * arena.VoxelSize;
+        return map.DepthAt(cell.x, cell.z) * arena.VoxelSize;
+    }
+
     /// <summary>Точка под водой</summary>
     public bool IsUnderwater(Vector3 point) => TrySurface(point, out float y) && point.y < y;
 

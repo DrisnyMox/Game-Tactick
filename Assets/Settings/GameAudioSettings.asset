@@ -75,7 +75,7 @@ MonoBehaviour:
   impactPitchVariation: 0.05
   botBlockMinDistance: 5
   botBodyMinDistance: 2.5
-  footstepVolume: 0.1
+  footstepVolume: 0.38
   walkVolumeScale: 0.82
   sprintVolumeScale: 1.08
   landingVolumeScale: 1.15

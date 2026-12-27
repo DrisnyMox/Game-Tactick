@@ -46,6 +46,9 @@ sealed class WaterMap : IDisposable
     /// <summary>Верх воды в столбце, в вокселях; 0 — воды нет. Читать после готовности карты</summary>
     public int TopAt(int x, int z) => top[z * size.x + x];
 
+    /// <summary>Глубина воды в столбце, в вокселях; 0 — воды нет. Читать после готовности карты</summary>
+    public int DepthAt(int x, int z) => depth[z * size.x + x];
+
     /// <summary>Глубина воды в столбцах rows строк, начиная с fromRow</summary>
     public JobHandle ScheduleDepth(NativeArray<byte> voxels, int3 dims, NativeArray<int> waterTop, int fromRow, int rows, JobHandle after) =>
         new WaterDepthJob

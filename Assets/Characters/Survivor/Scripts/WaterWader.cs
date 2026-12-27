@@ -41,6 +41,7 @@ public class WaterWader : MonoBehaviour
     Part[] parts;
     Vector3 lastRoot;
     float nextIdle;
+    CharacterFootsteps footsteps;
     bool wasRagdoll;
 
     public void Init(Animator animator, Rigidbody[] bones, Transform hips, Transform chest, Transform head)
@@ -56,6 +57,7 @@ public class WaterWader : MonoBehaviour
             parts[i] = new Part { bone = bone, body = bones[i], radius = radius, local = local };
         }
         lastRoot = transform.position;
+        footsteps = GetComponent<CharacterFootsteps>();
     }
 
     static Leg NewLeg(Animator animator, HumanBodyBones hip, HumanBodyBones knee, HumanBodyBones foot) => new()
@@ -127,9 +129,10 @@ public class WaterWader : MonoBehaviour
             {
                 leg.path = 0f;
                 leg.swinging = false;
+                // Звук — когда ноги коснулись воды, а не дна: иначе всплеск видно раньше, чем слышно
+                footsteps.EnterWater(at, -velocity.y);
                 if (velocity.y < -DiveSpeed)
                 {
-                    // Звук прыжка в воду даёт CharacterFootsteps
                     if (!dived)
                         fx.Impact(new Vector3(root.x, at.y, root.z), velocity, 0.3f, sound: false, foam: 0.45f);
                     dived = true;

@@ -142,6 +142,7 @@ public static class SetupWaterFx
             fx.FindProperty("mist").objectReferenceValue = mist;
             Clips(fx.FindProperty("lightSplashes"), "Water_0", 6);
             Clips(fx.FindProperty("heavySplashes"), "Land_Water_0", 3);
+            Clips(fx.FindProperty("plunges"), "Plunge_Water_0", 4);
             fx.ApplyModifiedPropertiesWithoutUndo();
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }
