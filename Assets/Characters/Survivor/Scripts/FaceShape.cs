@@ -8,5 +8,6 @@ public enum FaceShape
     EyeSize, EyeSpacing, EyeHeight, EyeDepth, EyeTilt, EyeOpen,
     NoseLength, NoseTip, NoseTipUp, NoseWidth, NoseBridgeWidth, NoseBridge,
     JawWidth, JawHeight, ChinLength, ChinWidth, ChinForward,
-    MouthWidth, MouthHeight, MouthForward, UpperLip, LowerLip, MouthCorners
+    MouthWidth, MouthHeight, MouthForward, UpperLip, LowerLip, MouthCorners,
+    MouthSize
 }

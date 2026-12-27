@@ -12,7 +12,7 @@ using UnityEngine;
 //     unity command run_script --file Tools/Unity/ProbeFace.cs [--args "[\"presets\"]"]
 // Режимы: "" — разделы и сохранение, "presets" — готовые лица, "extremes" — все ползунки раздела на краю,
 // "helmet" — шлемы и глаза, "blink" — моргание по долям, "idle" — 40 кадров живого лица за 20 с,
-// "mouth" — положения рта из раздумья на разных лицах, "lashes" — ресницы вблизи с трёх сторон, глаза открыты
+// "mouth" — высота рта на краях и положения рта из раздумья на разных лицах, "lashes" — ресницы вблизи с трёх сторон, глаза открыты
 // и закрыты, приоткрытый рот и окно снаряжения издали.
 // Мимика покоя (FaceIdle) в остальных режимах выключена, чтобы снимки не зависели от случая.
 public static class ProbeFace
@@ -175,6 +175,12 @@ public static class ProbeFace
             case "mouth":
                 Call("SelectSection", Enum.ToObject(section, 5));
                 yield return new WaitForSecondsRealtime(0.8f);
+                foreach (float size in new[] { -1f, 1f, 0f })
+                {
+                    Call("Change", new Action<FaceLook>(look => look[FaceShape.MouthSize] = size));
+                    yield return new WaitForSecondsRealtime(0.15f);
+                    yield return Shot($"mouth_size_{size}");
+                }
                 foreach (float edge in new[] { 0f, -1f, 1f })
                 {
                     var look = new FaceLook();

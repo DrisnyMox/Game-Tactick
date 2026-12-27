@@ -66,8 +66,9 @@ public partial class EquipmentScreen
         },
         new Trait[]
         {
-            new("Ширина", FaceShape.MouthWidth), new("Высота", FaceShape.MouthHeight), new("Выступ", FaceShape.MouthForward),
-            new("Верхняя губа", FaceShape.UpperLip), new("Нижняя губа", FaceShape.LowerLip), new("Уголки", FaceShape.MouthCorners)
+            new("Ширина", FaceShape.MouthWidth), new("Высота", FaceShape.MouthSize), new("Положение", FaceShape.MouthHeight),
+            new("Выступ", FaceShape.MouthForward), new("Верхняя губа", FaceShape.UpperLip), new("Нижняя губа", FaceShape.LowerLip),
+            new("Уголки", FaceShape.MouthCorners)
         }
     };
 
