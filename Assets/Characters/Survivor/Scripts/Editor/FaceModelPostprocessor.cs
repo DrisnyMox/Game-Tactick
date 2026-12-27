@@ -9,6 +9,7 @@ using UnityEngine;
 /// Tools/Blender/face/export.py. Что меняется в меше:
 ///  * старые глаза и сплошные ресницы убираются (вершины остаются: по ним маски снаряжения ищут места на теле);
 ///  * грани лица уходят во второй подмеш со своей текстурой, веки заделаны, третий подмеш — новые ресницы;
+///  * внутренний край нижней губы заходит за верхнюю, чтобы между сомкнутыми губами не было щели;
 ///  * добавляются формы (blend shapes) редактора лица и мимики.
 /// FBX не меняется, ссылки префабов на меш остаются. После переимпорта, если поменялись данные, запускать
 /// SetupGear.cs и SetupFace.cs: номера вершин в масках снаряжения записаны в префабе.
@@ -33,6 +34,8 @@ public sealed class FaceModelPostprocessor : AssetPostprocessor
     public sealed class Data
     {
         public float[] points;
+        public int[] sealIndex;
+        public float[] sealDelta;
         public int[] faceTris;
         public float[] faceUv;
         public int[] dropTris;
@@ -53,7 +56,7 @@ public sealed class FaceModelPostprocessor : AssetPostprocessor
 
     public static Vector3 Point(float[] values, int i) => new(-values[i * 3], values[i * 3 + 2], -values[i * 3 + 1]);
 
-    public override uint GetVersion() => 1;
+    public override uint GetVersion() => 2;
 
     void OnPostprocessModel(GameObject root)
     {
@@ -173,6 +176,13 @@ public sealed class FaceModelPostprocessor : AssetPostprocessor
         var lashTriangles = new List<int>(data.lashTris.Length);
         for (int i = 0; i < data.lashTris.Length; i += 3)
             lashTriangles.AddRange(new[] { lashStart + data.lashTris[i], lashStart + data.lashTris[i + 2], lashStart + data.lashTris[i + 1] });
+
+        var seal = new Dictionary<int, Vector3>();
+        for (int i = 0; i < data.sealIndex.Length; i++)
+            seal[canonical[data.sealIndex[i]]] = Point(data.sealDelta, i) * scale;
+        for (int v = 0; v < vertices.Count; v++)
+            if (seal.TryGetValue(pointOf[v], out var shift))
+                vertices[v] += shift;
 
         Tangents(vertices, normals, uvs, tangents, faceTriangles);
 

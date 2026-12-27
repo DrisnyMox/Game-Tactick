@@ -52,7 +52,8 @@ for s in (1,-1):
     near_=[e+(APEX[s],) for e in open_]+[tuple(sorted(set(a+b))) for a in open_ for b in open_ if a<b and len(set(a+b))==3]
     ADD+=[(tuple(int(x) for x in t[::k]),SOCKET) for t in near_ for k in (1,-1)]; print('SLITS',s,len(open_),len(near_))
 NA=lambda v,u:-N0[v] if u is DARK else N0[v]
-data=dict(points=r5(P),faceTris=[int(x) for i in fi for x in FV[i]],faceUv=r5([FN[i] for i in fi],5),dropTris=[int(x) for i in gone for x in FV[i]],
+seal=np.where(np.abs(SEAL).max(1)>1e-6)[0]; print('SEAL',len(seal))
+data=dict(points=r5(P),sealIndex=[int(i) for i in seal],sealDelta=r5(SEAL[seal]),faceTris=[int(x) for i in fi for x in FV[i]],faceUv=r5([FN[i] for i in fi],5),dropTris=[int(x) for i in gone for x in FV[i]],
  addTris=[int(x) for t,_ in ADD for x in t],addUv=r5([u for _,u in ADD],5),addNormals=r5([NA(v,u) for t,u in ADD for v in t],3),
  lashPoints=r5(np.vstack(LV)),lashNormals=r5(np.vstack(LN),3),lashUv=r5(np.vstack(LU),4),lashTris=[x for t in LTr for x in t],
  eyePoints=r5(EYE[0]),eyeTris=[int(x) for t in EYE[1] for x in t],eyeRadius=EYE_R,eyeLeft=r5(ECS[1]),eyeRight=r5(ECS[-1]),

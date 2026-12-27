@@ -38,7 +38,7 @@ def irisidx():
     return r
 eo={s:mk('e',EV,ET,[mw,mi,mp],irisidx()) for s in (1,-1)}
 def pose(W):
-    Q=P.copy()
+    Q=P+SEAL
     for n,w in W.items(): Q+=w*S[n](P)
     skin.data.vertices.foreach_set('co',Q.astype(np.float32).ravel()); skin.data.update()
     for ob,(s,up,V,R,U,T) in zip(lo_,LASH):
