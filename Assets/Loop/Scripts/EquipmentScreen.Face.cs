@@ -11,7 +11,7 @@ using UnityEngine.UI;
 /// </summary>
 public partial class EquipmentScreen
 {
-    enum FaceSection { Face, Eyes, Brows, Nose, Jaw, Mouth }
+    enum FaceSection { Face, Eyes, Brows, Nose, Jaw, Mouth, Hair }
 
     readonly struct Trait
     {
@@ -34,7 +34,7 @@ public partial class EquipmentScreen
         }
     }
 
-    static readonly string[] SectionNames = { "Лицо", "Глаза", "Брови", "Нос", "Челюсть", "Рот" };
+    static readonly string[] SectionNames = { "Лицо", "Глаза", "Брови", "Нос", "Челюсть", "Рот", "Волосы" };
 
     static readonly Trait[][] Traits =
     {
@@ -70,12 +70,13 @@ public partial class EquipmentScreen
             new("Выступ", FaceShape.MouthForward), new("Верхняя губа", FaceShape.UpperLip), new("Нижняя губа", FaceShape.LowerLip),
             new("Изгиб верхней губы", FaceShape.LipBow), new("Полнота к краям", FaceShape.LipSides), new("Линия рта", FaceShape.LipLine),
             new("Уголки", FaceShape.MouthCorners)
-        }
+        },
+        new Trait[] { }
     };
 
     // Высота кадра и сдвиг точки взгляда вверх от середины лица, м
     static readonly (float height, float lift)[] FaceViews =
-        { (0.44f, 0.0f), (0.25f, 0.022f), (0.25f, 0.034f), (0.27f, -0.018f), (0.33f, -0.045f), (0.25f, -0.054f) };
+        { (0.44f, 0.0f), (0.25f, 0.022f), (0.25f, 0.034f), (0.27f, -0.018f), (0.33f, -0.045f), (0.25f, -0.054f), (0.52f, 0.01f) };
 
     CharacterFace face;
     RectTransform facePage, faceControls;
@@ -255,6 +256,10 @@ public partial class EquipmentScreen
                 y = AddBrows(y);
                 y = AddColors("Цвет бровей", FaceLook.BrowColors, y, look => look.browColor, (look, i) => look.browColor = i);
                 break;
+            case FaceSection.Hair:
+                y = AddHair(y - 8f);
+                y = AddColors("Цвет волос", FaceLook.HairColors, y, look => look.hairColor, (look, i) => look.hairColor = i);
+                break;
             case FaceSection.Mouth:
                 y = AddColors("Помада", FaceLook.LipColors, y, look => look.lipColor, (look, i) => look.lipColor = i);
                 break;
@@ -346,6 +351,21 @@ public partial class EquipmentScreen
         return y + 2 * 53f + 8f;
     }
 
+    float AddHair(float y)
+    {
+        const float width = 206f, height = 60f;
+        for (int i = 0; i < FaceLook.HairNames.Length; i++)
+        {
+            int index = i;
+            var tile = AddChoice($"Hair {i + 1}", new Rect(24 + i % 2 * 215f, y + i / 2 * 69f, width, height), Surface,
+                look => look.hair == index, () => Change(look => look.hair = index));
+            var caption = LabelUI("Caption", tile, FaceLook.HairNames[i], 21, Ink);
+            caption.alignment = TextAnchor.MiddleCenter;
+            StretchIn(caption.rectTransform, 0, 0, 1, 1, 6, 0, -6, 0);
+        }
+        return y + (FaceLook.HairNames.Length + 1) / 2 * 69f + 8f;
+    }
+
     RectTransform AddChoice(string name, Rect place, Color color, Func<FaceLook, bool> chosen, UnityEngine.Events.UnityAction pick)
     {
         var rect = Plate(name, faceControls, Color.white, true);
@@ -377,6 +397,7 @@ public partial class EquipmentScreen
             case FaceSection.Eyes: look.eyeColor = 0; break;
             case FaceSection.Brows: look.browStyle = look.browColor = 0; break;
             case FaceSection.Mouth: look.lipColor = 0; break;
+            case FaceSection.Hair: (look.hair, look.hairColor) = (new FaceLook().hair, 0); break;
         }
     });
 

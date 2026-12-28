@@ -148,6 +148,8 @@ public static class SetupGear
             // У Nomad на правом плече накидка, у Atlantis — пластина. Наплечник Sun находится слева.
             item.FindPropertyRelative("coversRightShoulder").boolValue = pieces[i].renderer.name is "NomadChest" or "AtlantisChest";
             item.FindPropertyRelative("coversEyes").boolValue = pieces[i].eyes;
+            // Причёска (SetupHair.cs) прячется под любым головным убором
+            item.FindPropertyRelative("coversHair").boolValue = pieces[i].renderer.name.EndsWith("Head");
             var verts = item.FindPropertyRelative("hiddenVertices");
             verts.arraySize = pieces[i].hidden.Length;
             for (int k = 0; k < pieces[i].hidden.Length; k++)

@@ -5,7 +5,8 @@ using UnityEngine;
 /// Лицо игрока: переносит внешность (FaceLook) на модель и даёт мимике свои ручки.
 /// Черты лица — формы (blend shapes) меша тела, их вместе с веками и ресницами добавляет к модели
 /// FaceModelPostprocessor. Глаза — отдельные шары под костью головы: они поворачиваются (Gaze) и сдвигаются
-/// вслед за веками. Брови и цвет губ рисует шейдер Game Tactick/Face. Собирает Tools/Unity/SetupFace.cs.
+/// вслед за веками. Брови и цвет губ рисует шейдер Game Tactick/Face, причёску показывает WornGear: она прячется
+/// под шлемом. Собирает Tools/Unity/SetupFace.cs.
 /// </summary>
 public class CharacterFace : MonoBehaviour
 {
@@ -25,6 +26,7 @@ public class CharacterFace : MonoBehaviour
     static readonly int IrisColorId = Shader.PropertyToID("_IrisColor");
 
     MaterialPropertyBlock block;
+    WornGear worn;
     int[] shapeIndex, expressionIndex;
     float[] expression;
     Vector3 leftRest, rightRest;
@@ -52,6 +54,7 @@ public class CharacterFace : MonoBehaviour
     void Awake()
     {
         block = new MaterialPropertyBlock();
+        worn = GetComponent<WornGear>();
         var mesh = body.sharedMesh;
         shapeIndex = Indices<FaceShape>(mesh);
         expressionIndex = Indices<FaceExpression>(mesh);
@@ -103,6 +106,7 @@ public class CharacterFace : MonoBehaviour
         leftEye.GetComponent<Renderer>().SetPropertyBlock(block);
         rightEye.GetComponent<Renderer>().SetPropertyBlock(block);
         block.Clear();
+        worn.ShowHair(look.hair - 1, FaceLook.HairColors[look.hairColor]);
     }
 
     // Глаз в позе покоя смотрит вдоль взгляда модели, поэтому сдвиг задан в осях модели и поворачивается вместе с ним.

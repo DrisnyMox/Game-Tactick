@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Внешность игрока из редактора лица: лежит в профиле (Profile.Data.face), показывает её CharacterFace.
-/// Ползунки — от −1 до 1, ноль — исходное лицо модели. Цвета и формы бровей — номера в списках ниже:
+/// Ползунки — от −1 до 1, ноль — исходное лицо модели. Цвета, формы бровей и причёски — номера в списках ниже:
 /// номера в сохранениях, новые добавлять только в конец.
 /// </summary>
 [Serializable]
@@ -32,8 +32,21 @@ public sealed class FaceLook
         new(0.66f, 0.14f, 0.16f, 0.85f), new(0.48f, 0.12f, 0.18f, 0.85f), new(0.52f, 0.30f, 0.25f, 0.8f), new(0.40f, 0.20f, 0.34f, 0.8f)
     };
 
+    // Порядок причёсок — порядок WornGear.hairs, первой нет в списке: это голова без волос
+    public static readonly string[] HairNames = { "Без волос", "Каре", "Каре с чёлкой", "Кудри", "Низкие хвостики", "Высокие хвосты" };
+
+    // Среднее место волос, пряди светлее и темнее него. Первые — естественные, дальше крашеные
+    public static readonly Color[] HairColors =
+    {
+        new Color32(88, 56, 40, 255), new Color32(34, 29, 29, 255), new Color32(58, 39, 30, 255), new Color32(128, 84, 54, 255),
+        new Color32(190, 150, 98, 255), new Color32(146, 62, 34, 255), new Color32(168, 166, 166, 255), new Color32(40, 122, 132, 255),
+        new Color32(112, 70, 142, 255), new Color32(176, 78, 110, 255)
+    };
+
     public float[] shapes = new float[ShapeCount];
     public int eyeColor, browStyle, browColor, lipColor;
+    // Сохранения без причёсок получают каре: JsonUtility оставляет полям, которых нет в записи, эти значения
+    public int hair = 1, hairColor;
     public float browHeight, browSpacing, browTilt, browThickness;
 
     public float this[FaceShape shape]
@@ -59,6 +72,8 @@ public sealed class FaceLook
         browStyle = Mathf.Clamp(browStyle, 0, BrowStyles - 1);
         browColor = Mathf.Clamp(browColor, 0, BrowColors.Length - 1);
         lipColor = Mathf.Clamp(lipColor, 0, LipColors.Length - 1);
+        hair = Mathf.Clamp(hair, 0, HairNames.Length - 1);
+        hairColor = Mathf.Clamp(hairColor, 0, HairColors.Length - 1);
     }
 
     /// <summary>

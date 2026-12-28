@@ -20,6 +20,6 @@ blender.exe --background --factory-startup --python Tools/Blender/face/export.py
 | `preview.py` | раскадровка форм без Unity |
 
 После правки форм хватает `export.py`, после правки кожи — `paint.py`. Потом в Unity: `Tools/Unity/SetupGear.cs`
-(номера вершин в масках снаряжения), затем `Tools/Unity/SetupFace.cs`.
+(номера вершин в масках снаряжения), затем `Tools/Unity/SetupFace.cs` и `Tools/Unity/SetupHair.cs`.
 
 Новая форма: добавить её в `S`, а имя — в конец `FaceShape` или `FaceExpression`.

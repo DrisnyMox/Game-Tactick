@@ -398,7 +398,7 @@ def bleed_into(img, good, todo, steps=300):
     return img
 
 
-def own_uv(obj, sources, size, margin=0.004, tag='[Tex]', normal=None):
+def own_uv(obj, sources, size, margin=0.004, tag='[Tex]', normal=None, angle=60):
     """Своя развёртка (Smart UV Project) и перенос картинок sources (H x W x 4, строками снизу) со старой развёртки
     по тем же граням: точка грани в новой развёртке берёт цвет той же точки в старой. Нужна, когда часть вырезана
     из модели целого персонажа и её развёртка - сотни мелких кусков среди кожи (AtlantisPants: 899 кусков, 9 % текстуры
@@ -417,7 +417,7 @@ def own_uv(obj, sources, size, margin=0.004, tag='[Tex]', normal=None):
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=margin, area_weight=0.0)
     # плотнее упаковка с поворотом: после Smart UV Project под частью было 26-28 % текстуры
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True, margin=margin)
