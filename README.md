@@ -292,7 +292,7 @@ unity command run_script --file Tools/Unity/<Скрипт>.cs --project-path "D:
 | `ProbeEquipmentBlend.cs` | облёт камеры окна снаряжения к лицу и обратно: снимки по ходу облёта в `Temp/EquipmentShots/blend`, игрок должен быть в кадре на всех |
 | `ProbeShotgunKnockback.cs` | отброс дробью в вылазке, запуск из Play `Base`: урон, сбит ли рейдер и сколько метров отлетел с 0,7–10 м, лицо игрока стоя, сбитого и мёртвого. Отчёт в `Temp/ShotgunKnockback/report.txt` |
 | `ProbeFace.cs` | редактор лица в Play `Base` на копии профиля: разделы и сохранение, готовые лица (`presets`), крайние ползунки (`extremes`), моргание (`blink`), шлемы (`helmet`), положения рта (`mouth`), ресницы (`lashes`), живая мимика (`idle`). Снимки в `Temp/FaceShots`, итог — `report.txt` |
-| `ProbeHair.cs` | причёски в Play `Base` на копии профиля: раздел «Волосы» и сохранение, вид с разных сторон (`sides`), цвета (`colors`), крайние лица (`faces`), шлемы (`helmet`), качание прядей (`sway`), две кости на вершину (`bones`), бег в вылазке (`raid`, затем `run`). Снимки в `Temp/HairShots`, итог — `report.txt` |
+| `ProbeHair.cs` | причёски в Play `Base` на копии профиля: раздел «Волосы» и сохранение, вид с разных сторон (`sides`), цвета (`colors`), крайние лица (`faces`), шлемы (`helmet`), качание прядей (`sway`), две кости на вершину (`bones`), в вылазке (сначала `raid`) бег со снимками (`run`) и замер плавности (`feel`). Снимки в `Temp/HairShots`, итог — `report.txt` |
 | `ProbeWeaponShots.cs` | ствол в руках (`ProbeWeaponShots.Weapon`, сейчас `SunLauncher`, в синем цвете) в `SurvivorPlayground` за три запуска: в прицеле — кадр игры, кисти вблизи, ствол с боков; очередь — вспышка и гильза; снимки в `Temp/WeaponShots` |
 
 Замеры в редакторе (i5, без сборки):

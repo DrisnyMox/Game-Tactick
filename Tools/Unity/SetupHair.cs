@@ -138,6 +138,9 @@ public static class SetupHair
         so.FindProperty("restUp").vector3Value = Bind(head).MultiplyVector(Vector3.up).normalized;
         so.FindProperty("restLeftShoulder").vector3Value = Rest(left);
         so.FindProperty("restRightShoulder").vector3Value = Rest(right);
+        // Общие числа пишутся тоже: старые из префаба иначе перекрыли бы новые из кода
+        foreach (var (field, value) in new[] { ("weight", 0.6f), ("drag", 1.4f), ("together", 0.6f), ("steady", 0.5f), ("steadyUp", 0.88f), ("arc", 0.8f) })
+            so.FindProperty(field).floatValue = value;
         var list = so.FindProperty("strands");
         list.arraySize = data.kinds.Length;
         var meshBones = smr.bones;
@@ -154,12 +157,12 @@ public static class SetupHair
                 smr.sharedMesh.bindposes[last].MultiplyPoint3x4(FaceModelPostprocessor.Point(data.tips, s) * scale);
             entry.FindPropertyRelative("left").intValue = data.near[s * 2];
             entry.FindPropertyRelative("right").intValue = data.near[s * 2 + 1];
-            // Хвост тяжёлый и свободный, каре плотное, локон у лица короткий
+            // Хвост тяжёлый и свободный, каре плотное, локон у лица короткий. Затухание меньше 0,6 — волосы дрожат, как желе
             var (frequency, damping, angle, inward) = data.kinds[s] switch
             {
-                "tail" => (1.5f, 0.2f, 55f, 0.035f),
-                "lock" => (2.1f, 0.28f, 28f, 0.004f),
-                _ => (1.9f, 0.28f, 32f, 0.006f),
+                "tail" => (1.3f, 0.65f, 45f, 0.035f),
+                "lock" => (1.9f, 0.9f, 20f, 0.004f),
+                _ => (1.7f, 0.9f, 22f, 0.006f),
             };
             entry.FindPropertyRelative("frequency").floatValue = frequency;
             entry.FindPropertyRelative("damping").floatValue = damping;

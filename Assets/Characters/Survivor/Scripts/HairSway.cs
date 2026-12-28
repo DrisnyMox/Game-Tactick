@@ -2,9 +2,10 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Живые волосы: пряди и хвосты причёски отстают от головы, качаются, свисают при наклоне и относятся назад на бегу.
-/// Каждая прядь — цепочка костей под головой (Tools/Blender/place_hair.py), каждый сустав тянется пружиной к своему
-/// месту на причёске. Прядь не заходит внутрь головы и шеи глубже, чем лежала, не гнётся дальше maxAngle
+/// Живые волосы: пряди и хвосты причёски плавно отстают от головы, ложатся обратно, свисают при наклоне и относятся
+/// назад на бегу. Каждая прядь — цепочка костей под головой (Tools/Blender/place_hair.py), сустав возвращается к своему
+/// месту на причёске без раскачки: пружинящие волосы смотрятся как желе. Изгиб идёт от корня к концу одной дугой,
+/// толчки от шагов почти целиком гасит steadyUp. Прядь не заходит внутрь головы и шеи глубже, чем лежала, не гнётся дальше maxAngle
 /// и ложится на плечи. Считается после анимации, IdleHead и прицела. Кости и числа ставит Tools/Unity/SetupHair.cs.
 /// </summary>
 [DefaultExecutionOrder(170)]
@@ -35,16 +36,22 @@ public class HairSway : MonoBehaviour
     [Tooltip("Верх и плечи в осях головы, когда она стоит прямо. Причёску включают посреди игры, снимать их с позы поздно")]
     [SerializeField] Vector3 restUp, restLeftShoulder, restRightShoulder;
     [Tooltip("Доля силы тяжести: насколько прядь свисает, когда голова наклонена")]
-    [SerializeField] float weight = 0.7f;
+    [SerializeField] float weight = 0.6f;
     [Tooltip("Сопротивление воздуха: насколько волосы относит назад на бегу")]
-    [SerializeField] float drag = 0.9f;
+    [SerializeField] float drag = 1.4f;
     [Tooltip("Насколько соседние пряди тянут друг друга")]
-    [Range(0f, 0.5f)] [SerializeField] float together = 0.12f;
+    [Range(0f, 1f)] [SerializeField] float together = 0.6f;
+    [Tooltip("Доля движения головы, которую волосы проходят вместе с ней, не отставая: по земле и вверх-вниз (шаги, ступеньки)")]
+    [Range(0f, 1f)] [SerializeField] float steady = 0.5f, steadyUp = 0.88f;
+    [Tooltip("Насколько следующий сустав продолжает изгиб предыдущего: 1 — прядь гнётся одной дугой")]
+    [Range(0f, 1f)] [SerializeField] float arc = 0.8f;
     [Tooltip("Радиус плеч, м")]
     [SerializeField] float shoulderRadius = 0.075f;
 
     const float Step = 1f / 90f;
     const int MaxSteps = 6;
+    // Предел угла в расчёте — запас: на вид прядь мягко упирается в maxAngle в Pose
+    const float HardLimit = 2f;
     // Дальше этого голова за кадр сама не сдвигается: игрока переставили
     const float Teleport = 1.5f;
 
@@ -111,12 +118,22 @@ public class HairSway : MonoBehaviour
         var headPosition = head.position;
         for (int i = 0; i < rest.Length; i++)
             to[i] = head.TransformPoint(rest[i]);
+        bool moved = awake;
         if (!awake || (headPosition - lastHead).sqrMagnitude > Teleport * Teleport || dt > 0.25f)
         {
             Array.Copy(to, position, to.Length);
             Array.Copy(to, from, to.Length);
             Array.Clear(velocity, 0, velocity.Length);
             awake = true;
+            moved = false;
+        }
+        // Часть пути волосы проходят вместе с головой. Иначе каждый шаг бега и каждая ступенька вокселя — удар по прядям
+        var carry = headPosition - lastHead;
+        carry = new Vector3(carry.x * steady, carry.y * steadyUp, carry.z * steady);
+        for (int i = 0; i < position.Length && moved; i++)
+        {
+            position[i] += carry;
+            from[i] += carry;
         }
         lastHead = headPosition;
 
@@ -139,18 +156,19 @@ public class HairSway : MonoBehaviour
             int first = start[s];
             position[first] = Vector3.Lerp(from[first], to[first], part);
             float pull = strand.frequency * 2f * Mathf.PI;
+            var bend = Quaternion.identity;
             for (int i = first + 1; i < start[s + 1]; i++)
             {
                 var home = Vector3.Lerp(from[i], to[i], part);
                 var homeVelocity = (to[i] - from[i]) / dt;
                 var parentHome = Vector3.Lerp(from[i - 1], to[i - 1], part);
-                // Дальше по пряди место наполовину ведёт предыдущий сустав: конец хлещет, а не ходит вместе с корнем
-                var goal = home + (position[i - 1] - parentHome) * 0.6f;
+                // Место сустава ведёт предыдущий: прядь гнётся дугой, а не ломается волной
+                var goal = position[i - 1] + Quaternion.Slerp(Quaternion.identity, bend, arc) * (home - parentHome);
                 var before = position[i];
                 var v = velocity[i];
-                v += (pull * pull * (goal - before) + 2f * strand.damping * pull * (homeVelocity - v) - drag * v + sag) * h;
+                var beside = Pull(strand.left, i - first, part, before - home) + Pull(strand.right, i - first, part, before - home);
+                v += (pull * pull * (goal - before + beside) + 2f * strand.damping * pull * (homeVelocity - v) - drag * v + sag) * h;
                 var p = before + v * h;
-                p += Pull(strand.left, i - first, part, p - home) + Pull(strand.right, i - first, part, p - home);
 
                 // Внутрь головы и шеи — не глубже, чем разрешено, наружу свободно
                 var side = headTurn * outward[i];
@@ -163,8 +181,9 @@ public class HairSway : MonoBehaviour
                     if (gap < clearance[i] && gap > 1e-4f)
                         p = nearest + (p - nearest) * (clearance[i] / gap);
                 }
-                var direction = Vector3.RotateTowards(home - parentHome, p - position[i - 1], strand.maxAngle * Mathf.Deg2Rad, 0f);
+                var direction = Vector3.RotateTowards(home - parentHome, p - position[i - 1], strand.maxAngle * HardLimit * Mathf.Deg2Rad, 0f);
                 p = position[i - 1] + direction.normalized * length[i];
+                bend = Quaternion.FromToRotation(home - parentHome, direction);
                 position[i] = p;
                 velocity[i] = (p - before) / h;
             }
@@ -193,11 +212,17 @@ public class HairSway : MonoBehaviour
         for (int s = 0; s < strands.Length; s++)
         {
             var bones = strands[s].bones;
+            var at = position[start[s]];
             for (int k = 0; k < bones.Length; k++)
             {
                 int i = start[s] + k;
-                var bend = Quaternion.FromToRotation(to[i + 1] - to[i], position[i + 1] - position[i]);
-                bones[k].SetPositionAndRotation(position[i], bend * headTurn * turn[i]);
+                Vector3 home = to[i + 1] - to[i], now = position[i + 1] - position[i];
+                // Чем ближе к пределу, тем труднее гнуть: об жёсткий предел прядь стукалась бы
+                float angle = Vector3.Angle(home, now), limit = strands[s].maxAngle;
+                float shown = limit * (float)Math.Tanh(angle / limit);
+                var bend = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(home, now), angle > 0.01f ? shown / angle : 1f);
+                bones[k].SetPositionAndRotation(at, bend * headTurn * turn[i]);
+                at += bend * home;
             }
         }
     }

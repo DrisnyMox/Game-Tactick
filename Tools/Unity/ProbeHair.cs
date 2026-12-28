@@ -17,7 +17,8 @@ using UnityEngine;
 // на вершину при качестве Mobile (skinWeights 2): пряди согнуты рукой, с двумя костями каре
 // угловатее, но рваться не должно.
 // "raid" — уйти в вылазку с хвостами, профиль остаётся изолированным до выхода из Play; когда карта готова, "run" —
-// бег, прыжок и остановка с камеры игрока (хвосты, затем каре).
+// бег, прыжок и остановка с камеры игрока (хвосты, затем каре), "feel" — то же без снимков при ровных 60 кадрах:
+// насколько плавно ходят концы прядей (feel.csv, итог в report.txt).
 public static class ProbeHair
 {
     const string Folder = "Temp/HairShots/";
@@ -35,14 +36,16 @@ public static class ProbeHair
             var trip = JsonUtility.FromJson<Profile.Data>(JsonUtility.ToJson(Profile.Current));
             trip.face = new FaceLook { hair = 5 };
             Profile.BeginProbe("ProbeHairRaid", trip, _ => { });
+            // Одна и та же карта: замеры до и после правки сравнимы
+            UnityEngine.Random.InitState(7);
             RaidDirector.Depart(ArenaShape.Island);
             return "вылазка";
         }
-        if (mode == "run")
+        if (mode is "run" or "feel")
         {
             if (!RaidDirector.Current || !RaidDirector.Current.IsPlaying)
                 return "вылазка ещё не началась";
-            RaidDirector.Current.StartCoroutine(Guard(RunRaid()));
+            RaidDirector.Current.StartCoroutine(Guard(mode == "run" ? RunRaid() : Feel()));
             return "проба бега запущена";
         }
         var screen = UnityEngine.Object.FindAnyObjectByType<EquipmentScreen>();
@@ -71,6 +74,7 @@ public static class ProbeHair
             }
             yield return steps.Current;
         }
+        Time.captureFramerate = 0;
         if (Profile.ActiveProbe == "ProbeHair")
         {
             UnityEngine.Object.FindAnyObjectByType<FaceIdle>().enabled = true;
@@ -208,6 +212,8 @@ public static class ProbeHair
                 var player = face.transform;
                 var (place, facing) = (player.position, player.rotation);
                 var log = new StringBuilder("hair;t;move;swayMax;swayMean\n");
+                // Снимки не сбивают шаг времени
+                Time.captureFramerate = 60;
                 foreach (int hair in new[] { 1, 3, 5 })
                 {
                     int index = hair;
@@ -239,6 +245,7 @@ public static class ProbeHair
                         }
                     }
                 }
+                Time.captureFramerate = 0;
                 player.SetPositionAndRotation(place, facing);
                 File.WriteAllText(Folder + "sway.csv", log.ToString());
                 break;
@@ -280,6 +287,62 @@ public static class ProbeHair
             }
             (input.move, input.sprint) = (Vector2.zero, false);
         }
+    }
+
+    static IEnumerator Feel()
+    {
+        var face = UnityEngine.Object.FindAnyObjectByType<CharacterFace>();
+        var input = face.GetComponent<StarterAssets.StarterAssetsInputs>();
+        var head = face.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+        face.GetComponent<WornGear>().Show(new Dictionary<string, Color> { ["NomadPants"] = Color.white, ["NomadBoots"] = Color.white });
+        var place = face.transform.position;
+        var log = new StringBuilder("hair;t;move;x;y;z\n");
+        Time.captureFramerate = 60;
+        foreach (int hair in new[] { 5, 1 })
+        {
+            var body = face.GetComponent<CharacterController>();
+            body.enabled = false;
+            face.transform.position = place;
+            body.enabled = true;
+            face.Show(new FaceLook { hair = hair });
+            for (int i = 0; i < 60; i++)
+                yield return null;
+            var sway = face.GetComponentInChildren<HairSway>();
+            var bones = sway.GetComponent<SkinnedMeshRenderer>().bones;
+            // Конец одного хвоста или задней пряди каре
+            var end = bones.Last(b => b.name.StartsWith(hair == 5 ? "Hair05_TailL" : "Hair01_Lock1"));
+            var path = new List<Vector3>();
+            for (int i = 0; i < 270; i++)
+            {
+                float t = i / 60f;
+                // Стоит, бежит вперёд, резко вбок, встал
+                input.sprint = t is > 0.3f and < 2.4f;
+                input.move = t is > 0.3f and < 1.6f ? Vector2.up : t is >= 1.6f and < 2.4f ? Vector2.right : Vector2.zero;
+                yield return new WaitForEndOfFrame();
+                var at = head.InverseTransformPoint(end.position + end.rotation * Vector3.up * 0.04f) * head.lossyScale.x;
+                path.Add(at);
+                log.AppendLine(FormattableString.Invariant($"{hair};{t:F3};{input.move.x + input.move.y:F0};{at.x:F4};{at.y:F4};{at.z:F4}"));
+            }
+            string Part(string name, int from, int to)
+            {
+                float speed = 0f, jerk = 0f, reach = 0f;
+                int turns = 0;
+                for (int i = from + 2; i < to; i++)
+                {
+                    Vector3 a = path[i - 1] - path[i - 2], b = path[i] - path[i - 1];
+                    speed += b.magnitude * 60f;
+                    jerk += (b - a).magnitude * 3600f;
+                    if (Vector3.Dot(a, b) < 0f && b.magnitude > 2e-4f)
+                        turns++;
+                    reach = Mathf.Max(reach, Vector3.Distance(path[i], path[0]));
+                }
+                int n = to - from - 2;
+                return FormattableString.Invariant($"{name}: размах {reach * 100f:F1} см, скорость {speed / n:F2} м/с, рывок {jerk / n:F1} м/с², разворотов в секунду {turns * 60f / n:F1}; ");
+            }
+            File.AppendAllText(Folder + "report.txt", $"причёска {hair} — " + Part("бег", 18, 144) + Part("встал", 150, 270) + "\n");
+        }
+        Time.captureFramerate = 0;
+        File.WriteAllText(Folder + "feel.csv", log.ToString());
     }
 
     static IEnumerator Shot(string name)
