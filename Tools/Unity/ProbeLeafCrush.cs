@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 // Play Mode. Листья обломка и карты рассыпаются при сильном ударе (VoxelFragment, VoxelArena.CrushLeaves):
 // балка со слоем листьев снизу, упавшая с высоты, ложится деревом на землю; такая же балка, опустившаяся на землю
 // с 0,5 м, листья сохраняет; деревянный блок, упавший на листву карты, сминает её.
-// Запуск: unity command run_script --file Tools/Unity/ProbeLeafCrush.cs
+// Запуск: unity command script run --file Tools/Unity/ProbeLeafCrush.cs
 public static class ProbeLeafCrush
 {
     const int Size = 48;

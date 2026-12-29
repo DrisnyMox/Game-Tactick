@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 // Шейдер Worn Surface: сборка под GLES 3.0 (WebGL 2) без сборки игры и снимки стены 24 x 8 м, куба и шара при солнце
 // открытой сцены. По снимкам смотреть, не повторяются ли пятна и нет ли полосы на рёбрах. Сцену не меняет:
 // предметы временные и не сохраняются. Снимки - Temp/WornSurface.
-// Запуск: unity command run_script --file Tools/Unity/ProbeWornSurface.cs
+// Запуск: unity command script run --file Tools/Unity/ProbeWornSurface.cs
 public static class ProbeWornSurface
 {
     const string Folder = "Temp/WornSurface";

@@ -18,8 +18,8 @@ using UnityEngine.SceneManagement;
 //  3. Игрок (короткий tap G глядя высоко вверх): переход Prepare -> сразу GrenadeThrowLob без Holding и без паузы;
 //  4. Бот PlayerSurvivor (ShooterBot / ThrowAt): корректная Humanoid-анимация и выпуск гранаты из кисти на базовой модели;
 //  5. Гранатомёт SunLauncherShell: полёт без ошибок при отключённых узлах ручной гранаты и компактный взрыв при ударе.
-// Запуск в Play Mode (после editor_play, editor_focus, set_autotick --enable true):
-//     unity command run_script --file Tools/Unity/ProbeGrenadeThrow.cs
+// Запуск в Play Mode (после editor.playmode start, editor focus, editor set_auto_tick --enabled true):
+//     unity command script run --file Tools/Unity/ProbeGrenadeThrow.cs
 public static class ProbeGrenadeThrow
 {
     const string ResultPath = "Temp/ProbeGrenadeThrow.txt";

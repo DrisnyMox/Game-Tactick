@@ -197,7 +197,7 @@ Unity **6000.6.11f1**, URP 17, Cinemachine 3, Input System (старый `Input`
 Всё собирается скриптами из `Tools/Unity` (вне `Assets`). Запуск — Unity CLI:
 
 ```
-unity command run_script --file Tools/Unity/<Скрипт>.cs --project-path "D:\Game Tactick"
+unity command script run --file Tools/Unity/<Скрипт>.cs
 ```
 
 Порядок с нуля:
@@ -262,7 +262,7 @@ unity command run_script --file Tools/Unity/<Скрипт>.cs --project-path "D:
 Компиляция в открытом редакторе: `Tools\Unity\CheckCompile.ps1` — проект, `Tools\Unity\CheckTools.ps1` — скрипты
 `Tools/Unity` (подробнее в [AGENTS.md](AGENTS.md)).
 
-Скрипты `Tools/Unity/Probe*.cs` запускаются в Play тем же `run_script` и печатают замеры:
+Скрипты `Tools/Unity/Probe*.cs` запускаются в Play тем же `script run` и печатают замеры:
 
 | Скрипт | Что печатает |
 |---|---|

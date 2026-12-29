@@ -2,7 +2,7 @@
 Ставит скелет Unity Humanoid в готовую модель выжившего (один меш из FBX без костей) для Blender 5.x.
 
 Запуск (из корня проекта):
-    "D:\\Blender 5.2\\blender.exe" --background --factory-startup --python Tools/Blender/rig_survivor_fbx.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/rig_survivor_fbx.py -- ^
         --src "<FBX без костей>" --out "<FBX с костями>" [--blend "<файл .blend>"]
 
 Что делает:

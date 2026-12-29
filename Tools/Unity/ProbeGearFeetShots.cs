@@ -12,8 +12,8 @@ using UnityEngine;
 // временные камеры у каждой ступни: снаружи, изнутри, спереди, сзади, две камеры на обе ноги и четыре на пояс. Снимки -
 // Temp/GearShots/feet_<состояние>_<время>_*.png. В тот же момент пишет, насколько подошва каждого ботинка
 // ниже земли под ним (луч вниз по слою Default). Повторные запуски печатают ход, в конце - итог.
-// Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
-// Запуск: unity command run_script --file Tools/Unity/ProbeGearFeetShots.cs
+// Перед запуском: editor.playmode start, editor focus, editor set_auto_tick --enabled true (AGENTS.md, «Проверка после правки кода»).
+// Запуск: unity command script run --file Tools/Unity/ProbeGearFeetShots.cs
 public static class ProbeGearFeetShots
 {
     const string Folder = "Temp/GearShots";
@@ -21,7 +21,7 @@ public static class ProbeGearFeetShots
     const int Size = 640;
     const float ClearAhead = 25f;
     const int HitboxLayer = 6;  // кости рэгдолла самого игрока
-    // run_script каждый раз собирает новую сборку и её статика начинается заново, поэтому ход - в SessionState
+    // script run каждый раз собирает новую сборку и её статика начинается заново, поэтому ход - в SessionState
     const string Running = "ProbeGearFeetShots.running", ProgressKey = "ProbeGearFeetShots.progress";
 
     // Сценарий: имя, длительность, ввод, прицел, моменты снимков от начала состояния

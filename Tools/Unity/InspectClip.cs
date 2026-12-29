@@ -3,7 +3,7 @@ using UnityEditor;
 using UnityEngine;
 
 // Печатает громкость звука по кускам в 50 мс: где в нём удар, где тишина.
-// Запуск: unity command run_script --file Tools/Unity/InspectClip.cs --project-path "D:\Game Tactick" -- --args "[\"Assets/....wav\"]"
+// Запуск: unity command script run --file Tools/Unity/InspectClip.cs -- --args "[\"Assets/....wav\"]"
 public static class InspectClip
 {
     public static string Main(string path)

@@ -15,7 +15,7 @@ using UnityEngine;
 //  5. сохраняет сцену.
 // Если открытая сцена с несохранёнными правками, скрипт ничего не делает: SampleScene открывается вместо неё.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/SetupArenaPlayer.cs --project-path "D:\Game Tactick"
+//     unity command script run --file Tools/Unity/SetupArenaPlayer.cs
 public static class SetupArenaPlayer
 {
     const string ScenePath = "Assets/Scenes/SampleScene.unity";

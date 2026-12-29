@@ -4,7 +4,7 @@ Assets/Models/20261121003938_8b8745d5.fbx, на его скелет. Первы�
 Корпорации «Атлантис» AtlantisHead.
 
 Запуск (из корня проекта):
-    "E:\Software\Blender\blender.exe" --background --factory-startup --python Tools/Blender/place_head_fitted.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/place_head_fitted.py -- ^
         --part sun_head --src "<FBX убора>" --out Assets/Models/Gear/SunHead.fbx [--png "<папка>"] [--texture-only]
     (шлем: --part atlantis_head --out Assets/Models/Gear/AtlantisHead.fbx)
 

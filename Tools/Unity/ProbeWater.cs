@@ -7,7 +7,7 @@ using UnityEngine.AI;
 // Вода архипелага в Play mode: сколько столбцов какой глубины (в вокселях), есть ли NavMesh на дне мелководья.
 // Переносит игрока на мелководье глубиной 3 вокселя в середине карты: следующий запуск через пару секунд
 // покажет, остался ли он там (глубже 3 вокселей RaidDirector возвращает на сушу).
-// Запуск: unity command run_script --file Tools/Unity/ProbeWater.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeWater.cs
 public static class ProbeWater
 {
     public static string Main()

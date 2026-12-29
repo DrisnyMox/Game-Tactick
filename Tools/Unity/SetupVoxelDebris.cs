@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 //     отскок от земли, сжатие в конце жизни) и компонент VoxelDebris со ссылкой на арену;
 //  3. сохраняет сцену.
 // Повторный запуск пересобирает объект заново.
-// Запуск: unity command run_script --file Tools/Unity/SetupVoxelDebris.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/SetupVoxelDebris.cs
 public static class SetupVoxelDebris
 {
     const string MaterialPath = "Assets/VoxelArena/VoxelDebris.mat";

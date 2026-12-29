@@ -46,11 +46,22 @@
 
 ## Скрипты Tools/Unity
 
-Лежат вне `Assets`. Собирают сцены (`Setup*`) и проверяют игру (`Probe*`). Компилируются отдельно при запуске через `unity command run_script`, поэтому ошибки в них сборка проекта не показывает.
+Лежат вне `Assets`. Собирают сцены (`Setup*`) и проверяют игру (`Probe*`). Компилируются отдельно при запуске через `unity command script run`, поэтому ошибки в них сборка проекта не показывает.
 
 - Многие пробы читают закрытые поля и методы через рефлексию по имени: `ShooterHud.markerStart`, `KillFeed.lines`, `ArenaNavMesh.seamLinks`, `RaidDirector.ReturnToBase`, `Profile.data` и другие. Перед переименованием ищи имя и в `Tools/Unity`.
 - `Setup*` пишут сериализуемые поля через `SerializedObject.FindProperty("имя")`.
 - Генератор карты сверяется `ProbeLayoutHash.cs`: хэши для сидов 1, 2, 3, 42 не должны меняться от правок без изменения карты.
+
+## Пути на разных ПК
+
+Проект открывают на нескольких ПК, пути на них разные. В скриптах, инструкциях и примерах команд абсолютных путей не писать: пути — от корня проекта, в `.cmd` — от `%~dp0`. Unity CLI сам находит открытый редактор, `--project-path` нужен, только если редакторов открыто несколько. Программы вне проекта записаны здесь, по имени ПК (`hostname`):
+
+| ПК | Blender |
+|---|---|
+| `Legend10` | `E:\Software\Blender\blender.exe` |
+| другой (имя не записано) | `D:\Blender 5.2\blender.exe` |
+
+В примерах вместо полного пути стоит `blender.exe`. Если ПК в таблице нет, найти Blender и дописать строку.
 
 ## Проверка после правки кода
 
@@ -60,13 +71,13 @@
 - Качество Mobile (WebGL) в редакторе исключено для Standalone: `SetQualityLevel(0)` даёт PC. Чтобы увидеть картинку WebGL, в Play поставить `QualitySettings.renderPipeline` = `Mobile_RPAsset`. Это значение пишется в уровень качества в `QualitySettings.asset` и переживает Play: после снимков вернуть тот конвейер, что был, и проверить `git diff ProjectSettings`.
 - Перезагружать код только вне Play Mode и ждать конца перезагрузки (`unity status` — `ready`) до следующей команды. `Assets/Scripts/Editor/PlayModeReloadLock.cs` откладывает её до выхода из игры.
 - Связь CLI после перекомпиляции держат `Assets/Scripts/Editor/PipelineReloadGuard.cs` и порт 0 в `Assets/Settings/Pipeline/EditorPipelineManager.asset`: с постоянным портом сервер после перезагрузки не запускается. Если `unity status` всё же `unreachable`, поможет ещё одна перезагрузка кода или перезапуск редактора.
-- Windows может запрещать `.ps1`: тогда те же команды (`recompile`, `recompile_status`, `run_script --dry_run true`) вызывать через Unity CLI напрямую. Сухую компиляцию `Tools/Unity` можно вести в 3 потока, это меньше минуты.
+- Windows может запрещать `.ps1`: тогда те же команды (`script recompile`, `script recompile_status`, `script run --dry-run true`) вызывать через Unity CLI напрямую. Сухую компиляцию `Tools/Unity` можно вести в 3 потока, это меньше минуты.
 - Окна и HUD: `ProbeUiWindows.cs` (`--args "[\"base\"]"` или `raid`), снимки в `Temp/UiShots`. Перед запуском удалять старый отчёт `Temp/UiWindows.txt`, иначе можно принять прошлый PASS за новый.
-- `powershell -NoProfile -File Tools\Unity\CheckCompile.ps1` — обновляет ассеты (у новых `.cs` появляются `.meta`), перекомпилирует проект и печатает ошибки компиляции. Код выхода 1 — есть ошибки. Запускать только после `unity command editor_stop`: перекомпиляция в Play перезагружает домен, у компонентов пропадают ссылки, и консоль сыплет `NullReferenceException` (`BulletFlight`, `RaidDirector`), хотя код исправен.
-- `powershell -NoProfile -File Tools\Unity\CheckTools.ps1 [Tools/Unity/X.cs ...]` — сухая компиляция скриптов `Tools/Unity` (`run_script --dry_run`, ничего не запускается). Без аргументов проверяет все, это около 5 минут. Нужен после переименований в коде игры. Ссылки через рефлексию так не проверить.
-- В Play: `ProbeLoop.cs`, `ProbeLoopStep.cs`, `ProbeRaidRules.cs` (вылазка), `ProbeGrenade.cs` (граната). После `editor_play` нужен `editor_focus`, а на время проб — `unity command set_autotick --enable true` и `Application.runInBackground = true` (пробы ставят его сами), иначе Editor в фоне почти не идёт: без `runInBackground` Play стоит на втором кадре.
+- `powershell -NoProfile -File Tools\Unity\CheckCompile.ps1` — обновляет ассеты (у новых `.cs` появляются `.meta`), перекомпилирует проект и печатает ошибки компиляции. Код выхода 1 — есть ошибки. Запускать только после `unity command editor.playmode stop`: перекомпиляция в Play перезагружает домен, у компонентов пропадают ссылки, и консоль сыплет `NullReferenceException` (`BulletFlight`, `RaidDirector`), хотя код исправен.
+- `powershell -NoProfile -File Tools\Unity\CheckTools.ps1 [Tools/Unity/X.cs ...]` — сухая компиляция скриптов `Tools/Unity` (`script run --dry-run`, ничего не запускается). Без аргументов проверяет все, это около 5 минут. Нужен после переименований в коде игры. Ссылки через рефлексию так не проверить.
+- В Play: `ProbeLoop.cs`, `ProbeLoopStep.cs`, `ProbeRaidRules.cs` (вылазка), `ProbeGrenade.cs` (граната). После `editor.playmode start` нужен `editor focus`, а на время проб — `unity command editor set_auto_tick --enabled true` и `Application.runInBackground = true` (пробы ставят его сами), иначе Editor в фоне почти не идёт: без `runInBackground` Play стоит на втором кадре.
 - Верстак в Play Mode сцены `Base` — [порядок запуска](Docs/Devlog.md#как-проверить-верстак). Для `ProbeWorkbenchRegression.cs` нужен открытый список рецептов, для пошагового `ProbeWorkbench.cs` — закрытые окна базы. Обе проверки используют `Profile.BeginProbe` и `Profile.EndProbe` с изолированным профилем в памяти. В регрессионном тесте ожидаются три предупреждения «Тестовый отказ записи». Признак успеха — последняя строка `PASS` в `Temp/WorkbenchRegression.txt`.
-- Снаряжение: перед работой с надеваемыми частями читать `Docs/Gear.md` (что вышло с каждой частью, на чём уже ошиблись, какой скрипт посадки брать и порядок проверки) и скилл `.agents/skills/gear-fit`. Системного Python нет (`python` — заглушка Windows), скрипты — через Blender: `E:\Software\Blender\blender.exe --background --factory-startup --python`.
+- Снаряжение: перед работой с надеваемыми частями читать `Docs/Gear.md` (что вышло с каждой частью, на чём уже ошиблись, какой скрипт посадки брать и порядок проверки) и скилл `.agents/skills/gear-fit`. Системного Python нет (`python` — заглушка Windows), скрипты — через Blender: `blender.exe --background --factory-startup --python` (путь — в разделе «Пути на разных ПК»).
 - Большие изношенные поверхности — шейдер `Game Tactick/Worn Surface` (`Assets/Surfaces`): плитка чистая, ржавчину кладёт маска по миру, без повторов. Материал — `SetupWornSurface.cs`, проверка — `ProbeWornSurface.cs`.
 - Текстуры поверхностей (металл, доски, камень, песок, ткань) с картами для URP считает Blender по рецептам — скилл `.agents/skills/game-texture`.
 - Вылазка в Play забирает рюкзак профиля (`Profile.TakeCarriedForRaid`) и сохраняет. Перед пробами в `Raid` копировать ключ `Profile.v1` в PlayerPrefs и возвращать после.

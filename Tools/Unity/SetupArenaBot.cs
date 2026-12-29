@@ -18,7 +18,7 @@ using UnityEngine.InputSystem;
 //  5. ArenaNavMesh строит NavMesh на 2 клетки на воксель вместо 3 (воксель стал вдвое мельче, сборка шла 11 с);
 //  6. сохраняет префаб и сцену.
 // Скрипт можно запускать повторно: готовое он не трогает.
-// Запуск: unity command run_script --file Tools/Unity/SetupArenaBot.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/SetupArenaBot.cs
 public static class SetupArenaBot
 {
     const string ScenePath = "Assets/Scenes/SampleScene.unity";

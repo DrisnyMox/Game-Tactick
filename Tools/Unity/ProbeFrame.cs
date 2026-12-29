@@ -5,7 +5,7 @@ using UnityEngine;
 // Одна строка на кадр для поиска дрожи камеры: углы камеры, точки PlayerCameraRoot и персонажа.
 // Вызывать по разу после каждого EditorApplication.Step() на паузе.
 // Запуск через Unity CLI в Play mode (из корня проекта):
-//     unity command run_script --file Tools/Unity/ProbeFrame.cs --project-path "D:\Game Tactick"
+//     unity command script run --file Tools/Unity/ProbeFrame.cs
 public static class ProbeFrame
 {
     public static string Main()

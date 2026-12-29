@@ -11,7 +11,7 @@
   - 105..132(1.75..2.20 с): убирает инъектор и кейс к поясу, плавный возврат к боевой стойке.
 
 Запуск из корня проекта:
-    "E:\Software\Blender\blender.exe" --background --factory-startup --python Tools/Blender/create_medkit_anim.py [-- --preview]
+    blender.exe --background --factory-startup --python Tools/Blender/create_medkit_anim.py [-- --preview]
 """
 import argparse
 import math

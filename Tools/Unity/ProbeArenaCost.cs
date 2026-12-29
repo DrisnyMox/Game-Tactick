@@ -2,7 +2,7 @@
 
 // Замер арены в Play: FPS, сколько чанков рисуется, сколько стоит перестройка после выстрела.
 // Выбивает 10 воронок перед игроком (радиус как у пули) и после каждой сразу перестраивает чанки.
-// Запуск: unity command run_script --file Tools/Unity/ProbeArenaCost.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/ProbeArenaCost.cs
 public static class ProbeArenaCost
 {
     static readonly System.Reflection.MethodInfo Rebuild = typeof(VoxelArena).GetMethod(

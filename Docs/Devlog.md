@@ -308,7 +308,7 @@
 Запусти команду один раз. Пока тест выполняется, он сам подаёт события мыши и клавиатуры.
 
 ```powershell
-unity command run_script --file Tools/Unity/ProbeWorkbenchRegression.cs
+unity command script run --file Tools/Unity/ProbeWorkbenchRegression.cs
 Get-Content -LiteralPath Temp/WorkbenchRegression.txt -Encoding UTF8 -Wait
 ```
 
@@ -323,7 +323,7 @@ Esc в кадре отпускания «Ещё раз» и восстановл
 с паузой не менее секунды, пока она не сообщит «профиль возвращён».
 
 ```powershell
-unity command run_script --file Tools/Unity/ProbeWorkbench.cs
+unity command script run --file Tools/Unity/ProbeWorkbench.cs
 ```
 
 Снимки лежат в `Temp/WorkbenchShots`. При проверке эффектов смотри сами кадры.

@@ -2,9 +2,9 @@
 using UnityEngine;
 
 // Ставит в Play mode камеру ProbeCam, нацеленную на игрока, чтобы снять его с нужной стороны
-// (capture_game_view --camera ProbeCam). side = "front" | "right" | "left" | "front-right" | "remove".
+// (capture game_view --camera ProbeCam). side = "front" | "right" | "left" | "front-right" | "remove".
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/ProbeCamera.cs --project-path "D:\Game Tactick" -- --args "[\"front-right\", 2.2]"
+//     unity command script run --file Tools/Unity/ProbeCamera.cs -- --args "[\"front-right\", 2.2]"
 public static class ProbeCamera
 {
     public static string Main(string side, float distance)

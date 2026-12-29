@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 // сколько дробин попало, сбит ли он и на сколько метров отлетел. Два захода: рейдер переживает залп и рейдер с обычным
 // здоровьем. В конце — лицо игрока в вылазке: стоит, сбит с ног, мёртв (мимика FaceIdle).
 // Запуск из Play Mode сцены Base с закрытыми окнами, профиль изолирован. Отчёт и снимки — Temp/ShotgunKnockback.
-//     unity command run_script --file Tools/Unity/ProbeShotgunKnockback.cs
+//     unity command script run --file Tools/Unity/ProbeShotgunKnockback.cs
 public static class ProbeShotgunKnockback
 {
     const string Owner = "ProbeShotgunKnockback", Folder = "Temp/ShotgunKnockback/", Weapon = "PirateShotgun";

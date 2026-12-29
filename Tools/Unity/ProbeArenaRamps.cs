@@ -4,7 +4,7 @@ using UnityEngine;
 // Проверка рамп арены в Play: на клетках с FlagRamp соседние столбцы вокселей должны отличаться
 // по высоте не больше чем на один воксель. Печатает число перепадов в 2+ вокселя и профиль
 // высот через первую рампу.
-// Запуск: unity command run_script --file Tools/Unity/ProbeArenaRamps.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/ProbeArenaRamps.cs
 public static class ProbeArenaRamps
 {
     public static string Main()

@@ -14,7 +14,7 @@ using UnityEngine;
 //     одновременно на слои Rifle (руки + пальцы) и Rifle Torso (позвоночник + грудь + голова);
 //  5. Синтезирует набор тактильных mono WAV-звуков в Assets/Audio/Generated/ (замок кейса, аэрозоль, доза, отмена);
 //  6. Настраивает компонент SurvivorMedkit на PlayerSurvivor.prefab и проверяет наследование у PlayerSurvivor8b8745d5.prefab.
-// Запуск: unity command run_script --file Tools/Unity/SetupMedkit.cs --project-path "E:\LAB\W10\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/SetupMedkit.cs
 public static class SetupMedkit
 {
     const string BodyModelPath = "Assets/Models/20261121003938_8b8745d5.fbx";

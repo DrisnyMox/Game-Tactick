@@ -9,7 +9,7 @@ using UnityEngine.UI;
 // Размеры и цвета здесь черновые: вид задаёт ArenaLoadingScreen.Build() при запуске. Он ищет объекты по именам
 // Background и Title, поэтому имена менять в обоих местах.
 // Повторный запуск ничего не дублирует. Сцену сохраняет.
-// Запуск: unity command run_script --file Tools/Unity/SetupLoadingScreen.cs
+// Запуск: unity command script run --file Tools/Unity/SetupLoadingScreen.cs
 public static class SetupLoadingScreen
 {
     const string CanvasName = "Loading Canvas";

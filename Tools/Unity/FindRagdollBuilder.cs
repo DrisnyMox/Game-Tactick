@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Text;
 
 // Ищет класс мастера рэгдолла Unity (UnityEditor.RagdollBuilder) по загруженным сборкам и печатает его поля и методы.
-// Запуск: unity command run_script --file Tools/Unity/FindRagdollBuilder.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/FindRagdollBuilder.cs
 public static class FindRagdollBuilder
 {
     public static string Main()

@@ -17,7 +17,7 @@ using UnityEngine.SceneManagement;
 //     (камера следит за PlayerCameraRoot, экранные стики пишут в StarterAssetsInputs) переводит на нового.
 // Открытую сцену не трогает: сцена-копия открывается рядом и закрывается после сохранения.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/SetupPlayerSurvivor.cs --project-path "D:\Game Tactick"
+//     unity command script run --file Tools/Unity/SetupPlayerSurvivor.cs
 public static class SetupPlayerSurvivor
 {
     const string ModelPath = "Assets/Characters/Survivor/SurvivorRigged.fbx";

@@ -11,9 +11,9 @@ using UnityEngine;
 // базового набора), сравнить и надеть тунику, кеды, колпак, перчатки, карабин.
 // Последний запуск снимает игрока в мире и возвращает профиль, каким он был
 // до первого шага (ключ Profile.v1 копируется в PlayerPrefs и обратно).
-// Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
+// Перед запуском: editor.playmode start, editor focus, editor set_auto_tick --enabled true (AGENTS.md, «Проверка после правки кода»).
 // Запускать с паузой в секунду-две между шагами: окно проявляется, камера персонажа доезжает.
-// Запуск: unity command run_script --file Tools/Unity/ProbeEquipment.cs
+// Запуск: unity command script run --file Tools/Unity/ProbeEquipment.cs
 public static class ProbeEquipment
 {
     const string Folder = "Temp/EquipmentShots";

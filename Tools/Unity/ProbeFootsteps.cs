@@ -10,7 +10,7 @@ using UnityEngine;
 //  2. прогоняет 60 шагов по каждому банку и проверяет отсутствие повторов подряд и по предпоследнему клипу;
 //  3. проверяет префаб PlayerSurvivor (и живых персонажей в Play Mode): есть CharacterFootsteps,
 //     стандартные клипы ThirdPersonController очищены; в Play Mode также печатает текущую поверхность под игроком.
-// Запуск: unity command run_script --file Tools/Unity/ProbeFootsteps.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/ProbeFootsteps.cs
 public static class ProbeFootsteps
 {
     const string AudioSettingsPath = "Assets/Settings/GameAudioSettings.asset";

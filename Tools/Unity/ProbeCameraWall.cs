@@ -15,8 +15,8 @@ using Object = UnityEngine.Object;
 // и снимает экран в Temp/CameraWall/<метка>. Отчёт — Temp/CameraWall/<метка>.txt, последняя строка — DONE или FAIL.
 // С третьим аргументом true ещё отводит игрока от стены и из угла по шагу: по этим замерам выбраны пороги TightCamera.
 // Сид карты задан, поэтому снимки до и после правки сделаны в одних и тех же местах.
-// Запуск в Play Mode сцены Base с закрытыми окнами, профиль временный, около минуты. После пробы — editor_stop:
-//     unity command run_script --file Tools/Unity/ProbeCameraWall.cs --args "[\"after\", 7]"
+// Запуск в Play Mode сцены Base с закрытыми окнами, профиль временный, около минуты. После пробы — editor.playmode stop:
+//     unity command script run --file Tools/Unity/ProbeCameraWall.cs --args "[\"after\", 7]"
 public static class ProbeCameraWall
 {
     const string Folder = "Temp/CameraWall";

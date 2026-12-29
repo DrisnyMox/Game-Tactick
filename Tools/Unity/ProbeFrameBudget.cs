@@ -22,7 +22,7 @@ using Object = UnityEngine.Object;
 // чем был занят самый долгий кадр каждой части (сам профайлер удлиняет кадры, числа брать из запуска без него).
 // Проба сама входит в Play, останавливается на первом исключении, выходит из Play и возвращает профиль игрока.
 // Открыта должна быть сцена Raid. Итог: Logs/ProbeFrameBudget_<label>.txt, последняя строка — «готово».
-// Запуск: unity command run_script --file Tools/Unity/ProbeFrameBudget.cs -- --args "[\"0\",\"0\",\"before\"]"
+// Запуск: unity command script run --file Tools/Unity/ProbeFrameBudget.cs -- --args "[\"0\",\"0\",\"before\"]"
 public static class ProbeFrameBudget
 {
     const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;

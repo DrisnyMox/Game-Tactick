@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Связи верстака в Base. Содержимое строит WorkbenchScreen при первом открытии.
-// Запуск после SetupEquipment: unity command run_script --file Tools/Unity/SetupWorkbench.cs
+// Запуск после SetupEquipment: unity command script run --file Tools/Unity/SetupWorkbench.cs
 public static class SetupWorkbench
 {
     const string ScenePath = "Assets/Scenes/Base.unity";

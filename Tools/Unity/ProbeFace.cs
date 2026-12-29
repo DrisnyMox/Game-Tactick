@@ -8,8 +8,8 @@ using UnityEngine;
 // Редактор лица в Play (сцена Base): открывает окно снаряжения и страницу лица, проходит разделы, готовые лица,
 // крайние и случайное, закрывает страницу и проверяет, что лицо записано. Профиль изолирован (Profile.BeginProbe).
 // Снимки и отчёт — Temp/FaceShots, последняя строка report.txt — PASS или ошибка.
-// Перед запуском: editor_play, editor_focus, set_autotick --enable true.
-//     unity command run_script --file Tools/Unity/ProbeFace.cs [--args "[\"presets\"]"]
+// Перед запуском: editor.playmode start, editor focus, editor set_auto_tick --enabled true.
+//     unity command script run --file Tools/Unity/ProbeFace.cs [--args "[\"presets\"]"]
 // Режимы: "" — разделы и сохранение, "presets" — готовые лица, "extremes" — все ползунки раздела на краю,
 // "helmet" — шлемы и глаза, "blink" — моргание по долям, "idle" — 40 кадров живого лица за 20 с,
 // "mouth" — высота рта и форма губ на краях, прокрутка панели и положения рта из раздумья на разных лицах, "lashes" — ресницы вблизи с трёх сторон, глаза открыты

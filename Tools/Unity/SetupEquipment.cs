@@ -23,7 +23,7 @@ using UnityEngine.UI;
 //  5. Canvas «Equipment Backdrop Canvas» (Screen Space - Camera: тёмный фон рисует Main Camera, игрок поверх него)
 //     и Canvas «Equipment Canvas» с EquipmentScreen, связанные с игроком из BaseHub. Сцену сохраняет.
 // Повторный запуск ничего не дублирует: камеры и Canvas собираются заново, файлы перезаписываются.
-// Запуск: unity command run_script --file Tools/Unity/SetupEquipment.cs
+// Запуск: unity command script run --file Tools/Unity/SetupEquipment.cs
 public static class SetupEquipment
 {
     const string ScenePath = "Assets/Scenes/Base.unity";

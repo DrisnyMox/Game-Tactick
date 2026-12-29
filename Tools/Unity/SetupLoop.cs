@@ -15,7 +15,7 @@ using UnityEngine;
 //     (корень Island), BaseHub получает игрока и места;
 //  5. в Build Settings первыми идут Base и Raid.
 // Скрипт можно запускать повторно. Открытая сцена с несохранёнными правками — ошибка.
-// Запуск: unity command run_script --file Tools/Unity/SetupLoop.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/SetupLoop.cs
 public static class SetupLoop
 {
     const string SamplePath = "Assets/Scenes/SampleScene.unity";

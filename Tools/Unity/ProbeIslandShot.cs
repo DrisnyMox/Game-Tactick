@@ -4,7 +4,7 @@ using UnityEngine;
 
 // Снимки арены сверху в Play mode: временная камера над серединой карты (вид сверху и под углом),
 // PNG в Temp/Shots проекта (вне Assets). Камера игрока не трогается.
-// Запуск: unity command run_script --file Tools/Unity/ProbeIslandShot.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeIslandShot.cs
 public static class ProbeIslandShot
 {
     public static string Main()

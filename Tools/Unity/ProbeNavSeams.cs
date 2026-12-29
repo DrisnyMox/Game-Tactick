@@ -6,7 +6,7 @@ using UnityEngine.AI;
 
 // Связки на швах между областями ArenaNavMesh. У ворот один берётся ближайший шов слева от области (граница по X):
 // где NavMesh ближе всего к шву с каждой стороны, есть ли связка рядом, проходит ли путь через шов.
-// Запуск в Play: unity command run_script --file Tools/Unity/ProbeNavSeams.cs --project-path "D:\Game Tactick"
+// Запуск в Play: unity command script run --file Tools/Unity/ProbeNavSeams.cs
 public static class ProbeNavSeams
 {
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;

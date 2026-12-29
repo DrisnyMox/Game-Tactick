@@ -16,7 +16,7 @@ using Random = UnityEngine.Random;
 // проверки, обрезанные надписи («ТЕСНО») и ошибки консоли. Последняя строка — PASS или FAIL.
 // Запуск в Play Mode сцены Base с закрытыми окнами. Профиль и ввод временные, как в ProbeDefeat.
 // Части: base (окна базы), raid (загрузка, вылазка, итог), без аргумента — все.
-// Запуск: unity command run_script --file Tools/Unity/ProbeUiWindows.cs --args "[\"raid\"]"
+// Запуск: unity command script run --file Tools/Unity/ProbeUiWindows.cs --args "[\"raid\"]"
 public static class ProbeUiWindows
 {
     const string Report = "Temp/UiWindows.txt";

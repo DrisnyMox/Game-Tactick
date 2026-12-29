@@ -6,8 +6,8 @@ using UnityEngine;
 // Облёт камеры окна снаряжения в Play (сцена Base): открывает окно, снимает экран по ходу облёта к лицу,
 // закрывает и снимает облёт обратно за спину. Снимки — в Temp/EquipmentShots/blend/<open|close>_<ход в %>.png:
 // игрок должен быть в кадре на всех. Профиль не меняется.
-// Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
-// Запуск: unity command run_script --file Tools/Unity/ProbeEquipmentBlend.cs
+// Перед запуском: editor.playmode start, editor focus, editor set_auto_tick --enabled true (AGENTS.md, «Проверка после правки кода»).
+// Запуск: unity command script run --file Tools/Unity/ProbeEquipmentBlend.cs
 public static class ProbeEquipmentBlend
 {
     const string Folder = "Temp/EquipmentShots/blend";

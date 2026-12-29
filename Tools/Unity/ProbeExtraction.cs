@@ -15,8 +15,8 @@ using UnityEngine.SceneManagement;
 //  4. Cancel: выводит игрока за радиус на 5.5 м, проверяет сброс отсчёта;
 //  5. BotExtract: отправляет рейдера с добычей в Extraction 2, проверяет эвакуацию рейдера и вспышку ухода;
 //  6. FullExtract: игрок выстаивает 10 с в зоне, проверяет Extracted, кульминацию и экран итога.
-// Запуск в Play (после editor_play, editor_focus, set_autotick --enable true):
-//     unity command run_script --file Tools/Unity/ProbeExtraction.cs --project-path "E:\LAB\W10\Game Tactick"
+// Запуск в Play (после editor.playmode start, editor focus, editor set_auto_tick --enabled true):
+//     unity command script run --file Tools/Unity/ProbeExtraction.cs
 public static class ProbeExtraction
 {
     const string ResultPath = "Temp/ProbeExtraction.txt";

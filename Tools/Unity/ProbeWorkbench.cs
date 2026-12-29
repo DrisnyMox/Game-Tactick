@@ -10,9 +10,9 @@ using UnityEngine;
 // результат, вынести зелёные и синие штаны кочевника (Crafting.Learn: опыт, затем уровень 7), выбрать и сделать тканевый
 // нагрудник (базовый набор, белое), выбрать патроны, сделать их, выбрать гранаты, закрыть окно. Последний запуск
 // завершает проверку. Все шаги работают на копии профиля в памяти, не меняя сохранение.
-// Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
+// Перед запуском: editor.playmode start, editor focus, editor set_auto_tick --enabled true (AGENTS.md, «Проверка после правки кода»).
 // Запускать с паузой в секунду между шагами: окно и карточка результата проявляются.
-// Запуск: unity command run_script --file Tools/Unity/ProbeWorkbench.cs
+// Запуск: unity command script run --file Tools/Unity/ProbeWorkbench.cs
 public static class ProbeWorkbench
 {
     const string Folder = "Temp/WorkbenchShots";

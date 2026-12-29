@@ -22,7 +22,7 @@ using UnityEngine;
 //     короче, ярче), раскат NomadCarbineFireTail.wav — синтезом: очередь карабина должны узнавать на слух;
 //  6. SurvivorShooter.arsenal у PlayerSurvivor — все стволы из Assets/Weapons, ScrapRifle первым.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/SetupNomadCarbine.cs
+//     unity command script run --file Tools/Unity/SetupNomadCarbine.cs
 public static class SetupNomadCarbine
 {
     const string Folder = "Assets/Weapons/";

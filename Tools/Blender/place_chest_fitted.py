@@ -4,7 +4,7 @@ Assets/Models/20261121003938_8b8745d5.fbx, на его скелет: нагру�
 «Атлантис» AtlantisChest (--part atlantis).
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_chest_fitted.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/place_chest_fitted.py -- ^
         --part sun --src "<FBX верха>" --out Assets/Models/Gear/SunChest.fbx [--png "<папка>"] [--texture-only]
 
 Форма - пользователя, скриптом заново не сажается (в отличие от place_chest.py). Что делается:

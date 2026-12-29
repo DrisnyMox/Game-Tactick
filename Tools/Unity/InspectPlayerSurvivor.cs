@@ -5,7 +5,7 @@ using UnityEngine;
 
 // Печатает то, что важно для бота и рэгдолла: слой префаба PlayerSurvivor, CharacterController,
 // коллайдеры и Rigidbody внутри, компоненты корня, слои проекта, настройки NavMesh пехоты.
-// Запуск: unity command run_script --file Tools/Unity/InspectPlayerSurvivor.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/InspectPlayerSurvivor.cs
 public static class InspectPlayerSurvivor
 {
     public static string Main()

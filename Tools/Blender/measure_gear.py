@@ -3,7 +3,7 @@
 Читает результат fit_gear.py: FBX части и <часть>_BodyMask.json. Часть ставится на скелет тела.
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/measure_gear.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/measure_gear.py -- ^
         --gear Assets/Models/Gear/ClothChest.fbx [--gear ...] [--png "<папка для снимков>"] [--faces] [--poses idle,aim]
 
 Для каждой позы из gear_poses.py (заданные вручную и записанные в игре) печатает:

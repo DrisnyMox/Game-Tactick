@@ -8,7 +8,7 @@ using UnityEngine;
 //     с этого момента считаются выбитые воксели (воронка и удары костей) и взрывы чужих гранат (шум Noise.BlastRadius);
 //  следующие запуски: здоровье врага, сбит ли с ног, скорость таза, где корень; сколько вокселей выбито и где;
 //     сколько гранат бросили боты. Встал — печатает «встал» и сбрасывает счёт (следующий запуск — снова 1-й).
-// Запуск: unity command run_script --file Tools/Unity/ProbeGrenade.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeGrenade.cs
 public static class ProbeGrenade
 {
     const string Stage = "ProbeGrenade.stage", Victim = "ProbeGrenade.victim", Log = "ProbeGrenade.log";

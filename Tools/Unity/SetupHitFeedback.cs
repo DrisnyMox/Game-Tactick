@@ -16,7 +16,7 @@ using UnityEngine;
 //     и звуки отметки попадания;
 //  4. в открытую сцену ставит объект «Combat HUD» с лентой убийств (KillFeed) и сохраняет сцену.
 // Повторный запуск перезаписывает звуки и настройки.
-// Запуск: unity command run_script --file Tools/Unity/SetupHitFeedback.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/SetupHitFeedback.cs
 public static class SetupHitFeedback
 {
     const string SoundFolder = "Assets/Audio/Generated";

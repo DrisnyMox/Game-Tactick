@@ -4,7 +4,7 @@ using UnityEngine;
 
 // Печатает коллайдеры рэгдолла префаба PlayerSurvivor: кость, тип, размер, мировые границы,
 // и где стоит голова по Humanoid.
-// Запуск: unity command run_script --file Tools/Unity/InspectRagdoll.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/InspectRagdoll.cs
 public static class InspectRagdoll
 {
     public static string Main()

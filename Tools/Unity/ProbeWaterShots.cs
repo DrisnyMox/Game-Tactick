@@ -7,7 +7,7 @@ using UnityEngine.Rendering.Universal;
 // Снимки воды в Play Mode (Base или Raid после генерации): берег с высоты глаз, отмель под ногами, вид с высоты,
 // край карты со стыком океана и вся карта сверху. PNG в Temp/WaterShots. Камера игрока не трогается.
 // Точка берега выбирается одна и та же для одной карты, поэтому снимки до и после правки шейдера сравнимы.
-// Запуск: unity command run_script --file Tools/Unity/ProbeWaterShots.cs --args "[\"имя\"]" --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeWaterShots.cs --args "[\"имя\"]"
 public static class ProbeWaterShots
 {
     const string Folder = "Temp/WaterShots";

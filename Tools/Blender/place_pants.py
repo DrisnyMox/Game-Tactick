@@ -9,7 +9,7 @@
     Узел сзади и ленточки - на Hips, ленточки висят отвесно от узла (hanging).
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_pants.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/place_pants.py -- ^
         --src "<FBX штанов>" --out Assets/Models/Gear/ClothPantsRope.fbx [--part rope] [--gen "<модель генератора>"] [--png "<папка>"]
 
 Источник - штаны, вырезанные пользователем в 3ds Max из модели генератора персонажа в штанах (ClothPantsRope -

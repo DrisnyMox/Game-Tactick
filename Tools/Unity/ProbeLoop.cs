@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 
 // Срез в Play mode: держит игру в фоне (runInBackground), печатает сцену, игрока, профиль, рюкзак,
 // точки эвакуации, добычу и рейдеров.
-// Запуск: unity command run_script --file Tools/Unity/ProbeLoop.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeLoop.cs
 public static class ProbeLoop
 {
     public static string Main()

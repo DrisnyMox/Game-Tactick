@@ -4,7 +4,7 @@
 в Assets/Characters/Survivor/Animations/.
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/create_side_flip.py [-- --preview]
+    blender.exe --background --factory-startup --python Tools/Blender/create_side_flip.py [-- --preview]
 
 Флаг --preview сохраняет раскадровку (вид сзади под игровой камерой, спереди и сбоку) в Temp/SideFlipPreview/.
 """

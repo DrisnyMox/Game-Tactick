@@ -3,7 +3,7 @@ using UnityEngine;
 
 // Ширина уступов рельефа острова в Play mode: вдоль строк столбцов ищет перепады высоты на песке
 // и считает, через сколько вокселей от предыдущего перепада идёт следующий (трава не в счёт — она слой над песком).
-// Запуск: unity command run_script --file Tools/Unity/ProbeShoreSteps.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeShoreSteps.cs
 public static class ProbeShoreSteps
 {
     public static string Main()

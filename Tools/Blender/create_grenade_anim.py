@@ -9,7 +9,7 @@ Assets/Models/20261121003938_8b8745d5.fbx и экспортирует в Assets/
 Руки решаются аналитическим Two-Bone IK в пространстве персонажа (без искажений Эйлера и перекрута плеч).
 
 Запуск из корня проекта:
-    "E:\Software\Blender\blender.exe" --background --factory-startup --python Tools/Blender/create_grenade_anim.py [-- --preview]
+    blender.exe --background --factory-startup --python Tools/Blender/create_grenade_anim.py [-- --preview]
 """
 import argparse
 import math

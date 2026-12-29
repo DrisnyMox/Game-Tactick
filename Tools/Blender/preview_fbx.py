@@ -2,7 +2,7 @@
 Рисует FBX с нескольких сторон в PNG (Workbench, ортокамера), чтобы посмотреть позу и кости.
 
 Запуск (из корня проекта):
-    "D:\\Blender 5.2\\blender.exe" --background --factory-startup --python Tools/Blender/preview_fbx.py -- <FBX> <папка для PNG> [поза]
+    blender.exe --background --factory-startup --python Tools/Blender/preview_fbx.py -- <FBX> <папка для PNG> [поза]
 Поза - имя набора поворотов костей из POSES ниже; без неё кости стоят как в файле.
 """
 import math

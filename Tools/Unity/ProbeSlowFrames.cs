@@ -8,7 +8,7 @@ using UnityEditorInternal;
 // прошлого scan, и для каждого кадра, где PlayerLoop дольше порога (второй аргумент, мс, по умолчанию 50), печатает
 // дерево меток дольше 2 мс. Профайлер хранит последние ~300 кадров, поэтому scan надо звать каждые несколько секунд.
 // "stop" выключает запись.
-// Запуск в Play: unity command run_script --file Tools/Unity/ProbeSlowFrames.cs --project-path "D:\Game Tactick" -- --args "[\"scan\",\"50\"]"
+// Запуск в Play: unity command script run --file Tools/Unity/ProbeSlowFrames.cs -- --args "[\"scan\",\"50\"]"
 public static class ProbeSlowFrames
 {
     const string LastKey = "ProbeSlowFrames.last";

@@ -14,7 +14,7 @@ using UnityEngine.AI;
 // Запуск в Play сцены Raid (после сборки NavMesh), дважды:
 //  1-й запуск ставит рейдера и запускает проходы, пишет ход в Temp/ProbeBotWalk.txt;
 //  2-й и дальше - показывает этот файл; когда в конце «Готово», проходы закончились.
-// unity command run_script --file Tools/Unity/ProbeBotWalk.cs --project-path "<путь к проекту>"
+// unity command script run --file Tools/Unity/ProbeBotWalk.cs
 // Перед запуском - копия ключа Profile.v1 из PlayerPrefs (вылазка в Play забирает рюкзак профиля).
 public static class ProbeBotWalk
 {

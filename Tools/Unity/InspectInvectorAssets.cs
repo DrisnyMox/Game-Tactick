@@ -6,7 +6,7 @@ using UnityEngine;
 // Отчёт о скопированных ассетах Invector: дерево префаба винтовки с компонентами и шейдерами,
 // клипы анимаций (длина, Humanoid ли), компоненты префабов попаданий.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/InspectInvectorAssets.cs --project-path "D:\Game Tactick"
+//     unity command script run --file Tools/Unity/InspectInvectorAssets.cs
 public static class InspectInvectorAssets
 {
     const string Root = "Assets/ThirdParty/Invector/Shooter/";

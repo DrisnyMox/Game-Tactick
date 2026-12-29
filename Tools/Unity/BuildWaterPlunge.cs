@@ -6,7 +6,7 @@ using UnityEngine;
 
 // Приземление в воду после прыжка: режет живые записи CC0 из Assets/_FoleyRawTemp в Assets/Audio/Footsteps/Plunge_Water_01..04.wav
 // и ставит их в префаб WaterFx. Источники — в Docs/FootstepFoley.md. Синтеза нет: только нарезка, срез гула и громкость.
-// Запуск вне Play: unity command run_script --file Tools/Unity/BuildWaterPlunge.cs
+// Запуск вне Play: unity command script run --file Tools/Unity/BuildWaterPlunge.cs
 public static class BuildWaterPlunge
 {
     const int Rate = 48000;

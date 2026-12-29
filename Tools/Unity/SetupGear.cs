@@ -20,7 +20,7 @@ using UnityEngine;
 // Скрипт можно запускать повторно. SetupPlayerModel.cs берёт первый SkinnedMeshRenderer варианта как тело,
 // поэтому части ставятся после тела.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/SetupGear.cs
+//     unity command script run --file Tools/Unity/SetupGear.cs
 public static class SetupGear
 {
     const string Folder = "Assets/Models/Gear/";

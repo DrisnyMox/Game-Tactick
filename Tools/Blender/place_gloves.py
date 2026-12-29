@@ -9,7 +9,7 @@
 граней кисти - серебро, накладка или ткань (hand), предел сдвига граней от кожи (face_push_max).
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_gloves.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/place_gloves.py -- ^
         --part nomad --src "<FBX перчаток>" --out Assets/Models/Gear/NomadGloves.fbx [--png "<папка>"]
 
 Что делает:

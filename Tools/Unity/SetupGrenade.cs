@@ -20,7 +20,7 @@ using Object = UnityEngine.Object;
 //  5. импортирует Humanoid-клипы GrenadePrepare, GrenadeHold, GrenadeThrowOverhand, GrenadeThrowLob
 //     и добавляет состояния на слои Rifle и Rifle Torso контроллера SurvivorShooter.controller;
 //  6. настраивает GrenadeThrower на PlayerSurvivor.prefab и проверяет наследование у PlayerSurvivor8b8745d5.prefab.
-// Запуск: unity command run_script --file Tools/Unity/SetupGrenade.cs --project-path "E:\LAB\W10\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/SetupGrenade.cs
 public static class SetupGrenade
 {
     const string BodyModelPath = "Assets/Models/20261121003938_8b8745d5.fbx";

@@ -2,7 +2,7 @@
 Печатает кости из открытого файла .blend: родитель, связь с родителем, начало и конец.
 
 Запуск (из корня проекта):
-    "D:\\Blender 5.2\\blender.exe" --background <файл .blend> --python Tools/Blender/inspect_blend_bones.py
+    blender.exe --background <файл .blend> --python Tools/Blender/inspect_blend_bones.py
 """
 import bpy
 

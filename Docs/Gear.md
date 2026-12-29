@@ -157,9 +157,9 @@
 - Порядок после посадки: `SetupGear.cs` → в Play `SurvivorPlayground` `ProbeGear.cs` → `measure_gear.py`
   (`--faces` — кожа сквозь грани между вершинами) → снимки `ProbeGearShots.cs` (кисти, игрок, голова), для обуви
   и штанов с поясом — `ProbeGearFeetShots.cs` (`Temp/GearShots`).
-- `SetupGear.cs` идёт около 40 с: `unity command run_script` ждёт ответа 30 с и пишет `EDITOR_TIMEOUT`, хотя
-  Editor скрипт доделывает, — запускать с `--timeout 600`.
-- Blender — `E:\Software\Blender\blender.exe --background --factory-startup --python <скрипт>`.
+- `SetupGear.cs` идёт около 40 с: `unity command script run` по умолчанию ждёт 60 с, запас мал —
+  запускать с `--timeout 600`. Если ответа не дождались, Editor скрипт всё равно мог доделать.
+- Blender — `blender.exe --background --factory-startup --python <скрипт>`, путь на каждом ПК — в [AGENTS.md](../AGENTS.md#пути-на-разных-пк).
 - Оси: в Blender лицом в −Y, левая сторона персонажа на +X. Точка меша в Unity = (−x, z, −y) × 1,662.
 - `ClothGloves` (22.11.2026) — тканевые перчатки без пальцев с серой манжетой на предплечье, вырезаны из тела
   `Tools/Blender/cut_gear.py`. Базовый набор; с 23.11.2026 в сценах без профиля вместо них `NomadGloves`. Исходник — модель персонажа в перчатках
@@ -1604,7 +1604,7 @@ Project и упаковка островов, 29 % текстуры 2048), цв�
 - **Bindposes.** У концевых костей пальцев Blender пересчитывает ориентацию, bindposes там расходятся.
   `SetupGear.CheckBindposes` сверяет только кости с весами; у концевых фаланг (`...Distal`, с `SunGloves`) мерит сдвиг
   вершин и пропускает до 2 мм.
-- **Скрипты Unity CLI.** `run_script` каждый раз собирает новую сборку, статика сбрасывается — ход записи
+- **Скрипты Unity CLI.** `script run` каждый раз собирает новую сборку, статика сбрасывается — ход записи
   хранить в `SessionState`. `JsonUtility` не пишет классы из этой сборки и не читает вложенные массивы:
   JSON писать руками, массивы плоские.
 - **Python.** Системного Python нет: `python` — заглушка Windows, и правка файла через `python -` молча

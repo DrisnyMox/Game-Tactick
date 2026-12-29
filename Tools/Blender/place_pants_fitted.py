@@ -3,7 +3,7 @@
 Assets/Models/20261121003938_8b8745d5.fbx. Первые - AtlantisPants Корпорации «Атлантис».
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_pants_fitted.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/place_pants_fitted.py -- ^
         --src AtlantisPants_on_body.fbx --out Assets/Models/Gear/AtlantisPants.fbx
 
 Источник - файл, который дал пользователю merge штанов place_pants.py с телом (штаны и Body одним FBX, 3ds Max 2018

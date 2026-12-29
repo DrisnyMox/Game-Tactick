@@ -4,7 +4,7 @@
 Координаты как в исходном FBX: лицом в -Y, левая сторона персонажа на +X.
 
 Запуск (из корня проекта):
-    "D:\\Blender 5.2\\blender.exe" --background --factory-startup --python Tools/Blender/slice_hands.py -- <путь к FBX>
+    blender.exe --background --factory-startup --python Tools/Blender/slice_hands.py -- <путь к FBX>
 """
 import sys
 

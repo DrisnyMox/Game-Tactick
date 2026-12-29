@@ -2,7 +2,7 @@
 Надевает часть снаряжения из генератора на базовое тело Assets/Models/20261121003938_8b8745d5.fbx.
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/fit_gear.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/fit_gear.py -- ^
         --part chest --src "<FBX части из генератора>" --out Assets/Models/Gear/ClothChest.fbx [--blend "<файл .blend>"]
 
 Что делает:

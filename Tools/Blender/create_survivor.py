@@ -2,7 +2,7 @@
 Процедурный лоуполи-персонаж «Выживший» (постапокалипсис) для Blender 5.x.
 
 Запуск (из корня проекта):
-    "D:\\Blender 5.2\\blender.exe" --background --factory-startup --python Tools/Blender/create_survivor.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/create_survivor.py -- ^
         --asset-dir "<куда положить FBX и палитру>" [--blend "<файл .blend>"] [--preview-dir "<папка для рендеров>"]
 
 Что делает:

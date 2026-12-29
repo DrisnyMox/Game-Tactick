@@ -9,7 +9,7 @@ using UnityEngine;
 // Металл и шероховатость лежат в FBX отдельными картинками, а URP Lit ждёт одну:
 // металл в красном канале, гладкость (1 - шероховатость) в альфе. Скрипт собирает её сам.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/ExtractSurvivorRiggedTextures.cs --project-path "D:\Game Tactick"
+//     unity command script run --file Tools/Unity/ExtractSurvivorRiggedTextures.cs
 public static class ExtractSurvivorRiggedTextures
 {
     const string ModelPath = "Assets/Characters/Survivor/SurvivorRigged.fbx";

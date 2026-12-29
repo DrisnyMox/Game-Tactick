@@ -4,7 +4,7 @@ using UnityEngine;
 
 // Проверка боя команд в Play: по каждому персонажу из CharacterHealth.All - команда, здоровье, место, скорость,
 // у ботов ввод (движение, прицел, огонь, патроны). Плюс готов ли NavMesh.
-// Запуск: unity command run_script --file Tools/Unity/ProbeArenaBot.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/ProbeArenaBot.cs
 public static class ProbeArenaBot
 {
     public static string Main()

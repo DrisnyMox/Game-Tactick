@@ -6,7 +6,7 @@
   - Assets/Models/Medkit/Textures/Medkit_*.png (Albedo, Normal, MetallicSmoothness, Emission, 1024x1024)
 
 Запуск из корня проекта:
-    "E:\Software\Blender\blender.exe" --background --factory-startup --python Tools/Blender/build_medkit.py [-- --preview]
+    blender.exe --background --factory-startup --python Tools/Blender/build_medkit.py [-- --preview]
 """
 import argparse
 import math

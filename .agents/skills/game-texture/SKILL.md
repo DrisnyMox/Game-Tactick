@@ -13,11 +13,11 @@ description: Сделать игровую текстуру для Unity URP п�
 
 ## Запуск
 
-Системного Python нет, всё идёт через Blender. Путь на машинах разный: `D:\Blender 5.2\blender.exe` или
-`E:\Software\Blender\blender.exe`. Из корня проекта в Bash:
+Системного Python нет, всё идёт через Blender. Путь к `blender.exe` на каждом ПК свой, он в `AGENTS.md`,
+раздел «Пути на разных ПК». Из корня проекта в Bash:
 
 ```bash
-B="/d/Blender 5.2/blender.exe"; T=.agents/skills/game-texture/scripts/texture.py; D=Temp/Textures/BaseTealMetal
+B="<путь к blender.exe на этом ПК>"; T=.agents/skills/game-texture/scripts/texture.py; D=Temp/Textures/BaseTealMetal
 "$B" --background --factory-startup --python $T -- surface --recipe painted_metal --name BaseTealMetal --out $D --size 512
 ```
 

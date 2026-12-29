@@ -14,7 +14,7 @@ using UnityEngine.UI;
 // Размеры и цвета здесь черновые: вид задаёт SettingsMenu.Build() при запуске. Он ищет объекты по именам
 // Dim, Title и Label, поэтому имена менять в обоих местах.
 // Повторный запуск ничего не дублирует. Сцену сохраняет.
-// Запуск: unity command run_script --file Tools/Unity/SetupSettingsMenu.cs
+// Запуск: unity command script run --file Tools/Unity/SetupSettingsMenu.cs
 public static class SetupSettingsMenu
 {
     const string CanvasName = "Settings Canvas";

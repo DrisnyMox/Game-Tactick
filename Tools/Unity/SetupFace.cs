@@ -8,7 +8,7 @@ using UnityEngine;
 // под костью головы, компоненты CharacterFace и FaceIdle. Меш с формами лица, веками и ресницами собирает при
 // импорте FaceModelPostprocessor. Данные и картинки считает Tools/Blender/face (порядок — в README рядом с ними).
 // Запускать после SetupPlayerModel.cs (он ставит телу один материал) и SetupGear.cs. Можно повторно.
-//     unity command run_script --file Tools/Unity/SetupFace.cs
+//     unity command script run --file Tools/Unity/SetupFace.cs
 public static class SetupFace
 {
     const string Folder = "Assets/Characters/Survivor/Face/";

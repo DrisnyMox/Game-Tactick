@@ -6,7 +6,7 @@ using UnityEngine.UI;
 // Ставит в открытую сцену счётчик кадров: Canvas «FPS Canvas» (поверх экрана) с текстом в левом верхнем углу
 // и компонентом FpsCounter. Если в сцене нет EventSystem, он не нужен: счётчик ничего не нажимает.
 // Повторный запуск ничего не дублирует. Сцену сохраняет.
-// Запуск: unity command run_script --file Tools/Unity/SetupFpsCounter.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/SetupFpsCounter.cs
 public static class SetupFpsCounter
 {
     const string CanvasName = "FPS Canvas";

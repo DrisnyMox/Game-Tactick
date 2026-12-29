@@ -19,7 +19,7 @@ using Object = UnityEngine.Object;
 //  wade — бежит с суши по кромке, play и stroll — бег и шаг с камеры игрока, legsrun и legs — то же крупно у ног.
 // Время на время съёмки идёт ровно по 1/60 с на кадр, поэтому раскадровка не зависит от скорости редактора.
 // Профиль перед Raid сохранить (AGENTS.md).
-// Запуск: unity command run_script --file Tools/Unity/ProbeWaterFx.cs --args "[\"bullet\"]" --timeout_ms 60000 --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeWaterFx.cs --args "[\"bullet\"]" --timeout 60
 public static class ProbeWaterFx
 {
     const string Folder = "Temp/WaterShots";

@@ -4,7 +4,7 @@
 серый шарф, серый пояс-обмотка с кожаными сумками, подол ниже пояса.
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_chest.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/place_chest.py -- ^
         --src "<FBX верха>" --out Assets/Models/Gear/NomadChest.fbx [--gen "<FBX модели генератора>"] [--png "<папка>"]
 
 Источник - верх, вырезанный пользователем в 3ds Max из модели генератора персонажа в этом верхе

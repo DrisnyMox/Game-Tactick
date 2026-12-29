@@ -8,7 +8,7 @@ using UnityEditorInternal;
 // Кто выделяет память в кадре. "start" включает запись профайлера редактора, "report" через несколько секунд
 // проходит по записанным кадрам и печатает, где выделено больше всего: собственные выделения каждой метки
 // (без детей), суммарно за кадры и в среднем на кадр, с путём от корня. Запись выключается.
-// Запуск в Play: unity command run_script --file Tools/Unity/ProbeGcAlloc.cs --project-path "D:\Game Tactick" -- --args "[\"start\"]"
+// Запуск в Play: unity command script run --file Tools/Unity/ProbeGcAlloc.cs -- --args "[\"start\"]"
 public static class ProbeGcAlloc
 {
     public static string Main(string mode)

@@ -5,7 +5,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 // Звуки верстака: импорт клипов из Tools/Audio/build_workbench_sounds.py и ссылки на BaseHub в сцене Base.
-// Запуск вне Play Mode: unity command run_script --file Tools/Unity/SetupWorkbenchAudio.cs
+// Запуск вне Play Mode: unity command script run --file Tools/Unity/SetupWorkbenchAudio.cs
 public static class SetupWorkbenchAudio
 {
     public static string Main()

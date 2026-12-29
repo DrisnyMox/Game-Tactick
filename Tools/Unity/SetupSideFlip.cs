@@ -13,7 +13,7 @@ using UnityEngine;
 //     деля слои Rifle (руки+IK) и Rifle Torso (корпус+голова);
 //  3. обновляет SurvivorAcrobatics на PlayerSurvivor.prefab и проверяет наследование у PlayerSurvivor8b8745d5.prefab.
 // Повторный запуск безопасен.
-// Запуск: unity command run_script --file Tools/Unity/SetupSideFlip.cs --project-path "E:\LAB\W10\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/SetupSideFlip.cs
 public static class SetupSideFlip
 {
     const string BodyModelPath = "Assets/Models/20261121003938_8b8745d5.fbx";

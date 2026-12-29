@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 //     и очищает стандартные однообразные шаги у ThirdPersonController;
 //  3. снимает устаревшие переопределения шагов на варианте PlayerSurvivor8b8745d5 и в сценах (Base, Raid, SampleScene, SurvivorPlayground).
 // Повторный запуск безопасен.
-// Запуск: unity command run_script --file Tools/Unity/SetupFootsteps.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/SetupFootsteps.cs
 public static class SetupFootsteps
 {
     const string AudioFolder = "Assets/Audio/Footsteps";

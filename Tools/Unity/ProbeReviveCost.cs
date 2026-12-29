@@ -12,7 +12,7 @@ using UnityEngine;
 //  "nav"    - воронка в 6 м перед игроком: ArenaNavMesh пересобирает области вокруг неё;
 //  "report" - Physics.Simulate в 40 кадрах после последнего действия и время последней сборки NavMesh;
 //  "stop"   - боты снова ходят.
-// Запуск: unity command run_script --file Tools/Unity/ProbeReviveCost.cs --project-path "D:\Game Tactick" -- --args "[\"kill\"]"
+// Запуск: unity command script run --file Tools/Unity/ProbeReviveCost.cs -- --args "[\"kill\"]"
 public static class ProbeReviveCost
 {
     const string Key = "ProbeReviveCost.state";

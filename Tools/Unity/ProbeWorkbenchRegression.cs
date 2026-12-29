@@ -12,7 +12,7 @@ using Random = UnityEngine.Random;
 
 /// <summary>
 /// Проверка списаний, смешанного ввода и повторного крафта. Запуск в Play Mode с открытым верстаком.
-/// unity command run_script --file Tools/Unity/ProbeWorkbenchRegression.cs
+/// unity command script run --file Tools/Unity/ProbeWorkbenchRegression.cs
 /// Результат в Temp/WorkbenchRegression.txt. До завершения не вмешиваться во ввод игры.
 /// </summary>
 public static class ProbeWorkbenchRegression

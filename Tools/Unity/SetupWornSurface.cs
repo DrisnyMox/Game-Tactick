@@ -5,7 +5,7 @@ using UnityEngine;
 // Изношенные поверхности (шейдер Game Tactick/Worn Surface): импорт слоёв из Assets/Surfaces/Textures и материал
 // бирюзового металла. Он же ставит его на базу вместо BaseContainerRust: контейнер склада и крыша рубки лодки,
 // через замену материалов в импорте FBX (то же делает BaseSceneBuilder при полной сборке базы). Слои считает скилл game-texture. Готовый материал не перезаписывает: его настройки правят руками.
-// Запуск вне Play: unity command run_script --file Tools/Unity/SetupWornSurface.cs
+// Запуск вне Play: unity command script run --file Tools/Unity/SetupWornSurface.cs
 public static class SetupWornSurface
 {
     const string Textures = "Assets/Surfaces/Textures/";

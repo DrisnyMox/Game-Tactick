@@ -2,7 +2,7 @@
 Печатает, что лежит в FBX: объекты, меши, вершины, габариты, кости, материалы.
 
 Запуск (из корня проекта):
-    "D:\\Blender 5.2\\blender.exe" --background --factory-startup --python Tools/Blender/inspect_fbx.py -- <путь к FBX>
+    blender.exe --background --factory-startup --python Tools/Blender/inspect_fbx.py -- <путь к FBX>
 """
 import sys
 

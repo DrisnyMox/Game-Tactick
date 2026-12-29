@@ -5,7 +5,7 @@ using UnityEngine;
 //  1-й запуск: сохраняет профиль в запасной ключ, шумит выстрелом игрока, показывает, какие рейдеры услышали;
 //  2-й запуск: идут ли рейдеры к шуму; кладёт игроку материалы, уничтожает игрока и показывает, что сохранил
 //  карман; проверяет бесплатный набор; возвращает профиль из запасного ключа.
-// Запуск: unity command run_script --file Tools/Unity/ProbeRaidRules.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeRaidRules.cs
 public static class ProbeRaidRules
 {
     const string Stage = "ProbeRaidRules.stage", Backup = "ProbeRaidRules.profile";

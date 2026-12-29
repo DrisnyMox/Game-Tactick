@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 
 // Шаг цикла в Play mode без ввода: на базе — переход в вылазку (сцена Raid), на итоге вылазки — «На базу», на вылазке —
 // игрок переносится в ближайшую точку эвакуации (через 10 с он эвакуирован).
-// Запуск: unity command run_script --file Tools/Unity/ProbeLoopStep.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeLoopStep.cs
 public static class ProbeLoopStep
 {
     public static string Main()

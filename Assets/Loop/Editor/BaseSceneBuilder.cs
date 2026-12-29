@@ -12,7 +12,7 @@ using UnityEngine.Rendering;
 /// Собирает сцену базы: воксельный остров с лагуной и руинами (VoxelArena, ArenaShape.Base)
 /// и детализированные 3D-ассеты из Assets/Models/Base с PBR-материалами, коллайдерами и освещением.
 /// Скрипт можно запускать повторно; также вызывается из SetupLoop.
-/// Запуск: unity command run_script --file Tools/Unity/SetupBase.cs --project-path "&lt;путь&gt;"
+/// Запуск: unity command script run --file Tools/Unity/SetupBase.cs
 /// </summary>
 public static class BaseSceneBuilder
 {

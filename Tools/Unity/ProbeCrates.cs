@@ -5,7 +5,7 @@ using UnityEngine;
 
 // Ящики вылазки в Play mode: сколько, где стоят (на песке, в руинах, в остове), висят ли в воздухе.
 // Снимок ящика на песке рядом с игроком — Temp/Shots/crate_sand.png
-// Запуск: unity command run_script --file Tools/Unity/ProbeCrates.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeCrates.cs
 public static class ProbeCrates
 {
     public static string Main()

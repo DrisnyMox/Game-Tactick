@@ -4,7 +4,7 @@ using Unity.Profiling;
 
 // Время кадра по профайлеру. Первый запуск включает запись счётчиков, второй (через несколько секунд)
 // печатает среднее за последние кадры и выключает запись. Записи между запусками хранятся в AppDomain.
-// Запуск: unity command run_script --file Tools/Unity/ProbeFrameCost.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/ProbeFrameCost.cs
 public static class ProbeFrameCost
 {
     const string Key = "ProbeFrameCost.recorders";

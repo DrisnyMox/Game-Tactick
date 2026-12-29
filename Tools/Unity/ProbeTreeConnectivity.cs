@@ -10,7 +10,7 @@ using Unity.Mathematics;
 // Опору ищет VoxelSupportJob по соседям через грань, поэтому такие блоки не падают вместе со стволом и висят в воздухе.
 // Каждое дерево строится на своей площадке поверх земли, затем заливкой от земли считаются недостижимые блоки.
 // Вторая часть — густая роща одним Writer: листья разных деревьев не касаются друг друга и чужого ствола.
-// Запуск в Edit Mode: unity command run_script --file Tools/Unity/ProbeTreeConnectivity.cs
+// Запуск в Edit Mode: unity command script run --file Tools/Unity/ProbeTreeConnectivity.cs
 public static class ProbeTreeConnectivity
 {
     const int Size = 80, Height = 56, Ground = 4, Trees = 50;

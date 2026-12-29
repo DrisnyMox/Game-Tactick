@@ -3,7 +3,7 @@ using System.Text;
 
 // Хэш и время раскладки арены для нескольких сидов: по нему сверяется, что правка генератора
 // не меняет карту. Размер — как в SampleScene (800×96×800 вокселей, клетка 2 вокселя).
-// Запуск: unity command run_script --file Tools/Unity/ProbeLayoutHash.cs
+// Запуск: unity command script run --file Tools/Unity/ProbeLayoutHash.cs
 public static class ProbeLayoutHash
 {
     public static string Main()

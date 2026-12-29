@@ -3,7 +3,7 @@
 в цвет качества (шейдер Game Tactick/Gear, свойство _QualityColor).
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/quality_mask.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/quality_mask.py -- ^
         --part NomadChest [--png "<папка для снимков>"]
 
 Читает готовую часть из Assets/Models/Gear: <часть>.fbx (развёртка и форма в позе покоя) и текстуру

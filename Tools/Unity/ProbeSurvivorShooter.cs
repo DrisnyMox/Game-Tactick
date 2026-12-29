@@ -9,7 +9,7 @@ using UnityEngine;
 // mouse = "none" | "aim" | "fire" | "aimfire"; key = "" | "r" (перезарядка); move = "x,y" для StarterAssetsInputs;
 // pitch - наклон камеры в градусах (вниз положительный), "" - не трогать.
 // Запуск через Unity CLI в Play mode (из корня проекта):
-//     unity command run_script --file Tools/Unity/ProbeSurvivorShooter.cs --project-path "D:\Game Tactick" -- --args "[\"aim\", \"\", \"0,0\", \"\"]"
+//     unity command script run --file Tools/Unity/ProbeSurvivorShooter.cs -- --args "[\"aim\", \"\", \"0,0\", \"\"]"
 public static class ProbeSurvivorShooter
 {
     public static string Main(string mouse, string key, string move, string pitch)

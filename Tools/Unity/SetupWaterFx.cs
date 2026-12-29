@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 //  4. в префабах гранаты и снаряда гранатомёта отмечает частицы, которых под водой нет: огонь, дым, пыль, искры.
 // Запускать после SetupWater.cs (нужна WaterDetail.png), SetupGrenade.cs, SetupSunLauncher.cs и после пересборки сцены базы.
 // Открытая сцена с несохранёнными правками — ошибка: скрипт открывает другие.
-// Запуск: unity command run_script --file Tools/Unity/SetupWaterFx.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/SetupWaterFx.cs
 public static class SetupWaterFx
 {
     const string Folder = "Assets/VoxelArena/Water";

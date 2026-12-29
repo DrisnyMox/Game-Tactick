@@ -10,8 +10,8 @@ using UnityEngine;
 
 // Проверка сбивания в прыжке и сальто, отбрасывания с учётом точки попадания, 100% отбрасывания дробовика
 // и баффов KnockbackPower / KnockbackResistance в Play Mode (SampleScene).
-// Запуск в Play (после editor_play, editor_focus, set_autotick --enable true):
-//     unity command run_script --file Tools/Unity/ProbeJumpKnockback.cs --project-path "E:\LAB\W10\Game Tactick"
+// Запуск в Play (после editor.playmode start, editor focus, editor set_auto_tick --enabled true):
+//     unity command script run --file Tools/Unity/ProbeJumpKnockback.cs
 public static class ProbeJumpKnockback
 {
     const string ResultPath = "Temp/ProbeJumpKnockback.txt";

@@ -11,7 +11,7 @@
   - BaseFloraAndHorizon.fbx (бугенвиллия AlphaClip, папоротник AlphaClip, дальний небоскрёб и корабль)
 
 Запуск из корня проекта:
-    E:\Software\Blender\blender.exe --background --factory-startup --python Tools/Blender/build_base_assets.py
+    blender.exe --background --factory-startup --python Tools/Blender/build_base_assets.py
 Одна модель без пересчёта текстур: добавить в конец `-- --only stash` (имя функции build_*).
 """
 import math

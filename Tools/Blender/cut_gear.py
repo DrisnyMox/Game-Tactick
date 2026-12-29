@@ -3,7 +3,7 @@
 Первая такая часть - перчатки ClothGloves из модели персонажа в перчатках.
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/cut_gear.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/cut_gear.py -- ^
         --part gloves --src "<FBX персонажа в перчатках>" --out Assets/Models/Gear/ClothGloves.fbx [--png "<папка>"]
 
 Что делает (форму модели генератора не меняет, только переносит с неё рисунок):

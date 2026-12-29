@@ -6,7 +6,7 @@ using UnityEngine;
 // Проверка игрока в Play mode: задаёт ввод StarterAssetsInputs и отдаёт состояние игрока.
 // move = "x,y" (как WASD: 0,1 - вперёд), sprint = true/false.
 // Запуск через Unity CLI в Play mode (из корня проекта):
-//     unity command run_script --file Tools/Unity/ProbePlayerSurvivor.cs --project-path "D:\Game Tactick" -- --args "[\"0,1\", false]"
+//     unity command script run --file Tools/Unity/ProbePlayerSurvivor.cs -- --args "[\"0,1\", false]"
 public static class ProbePlayerSurvivor
 {
     public static string Main(string move, bool sprint)

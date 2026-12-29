@@ -3,7 +3,7 @@
 // Проверка осколков в Play. Аргумент "blast" выбивает воксели там, куда смотрит камера
 // (радиус как у пули, или радиус в вокселях вторым аргументом). Печатает, сколько частиц выпущено
 // последним выбиванием и за сколько мс, сколько частиц живо и FPS.
-// Запуск: unity command run_script --file Tools/Unity/ProbeVoxelDebris.cs --project-path "D:\Game Tactick" -- --args "[\"blast\", \"1.3\"]"
+// Запуск: unity command script run --file Tools/Unity/ProbeVoxelDebris.cs -- --args "[\"blast\", \"1.3\"]"
 public static class ProbeVoxelDebris
 {
     public static string Main(string mode = "", string radius = "1.3")

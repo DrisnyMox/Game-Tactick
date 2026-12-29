@@ -16,8 +16,8 @@ using UnityEngine.SceneManagement;
 //  3. HeavyWeapon: ставит тяжёлую CoralSiegeGun и проверяет убирание на спину;
 //  4. CombatCancel: запускает аптечку и на t=0.55с нажимает FireInput — лечение отменяется без траты аптечки, ствол стреляет;
 //  5. BotHeal (в сценах с рейдерами): ранит рейдера ниже 50%, ждёт реакции, проверяет IsUsing + 3D VFX + восстановление HP.
-// Запуск в Play (после editor_play, editor_focus, set_autotick --enable true):
-//     unity command run_script --file Tools/Unity/ProbeMedkit.cs --project-path "E:\LAB\W10\Game Tactick"
+// Запуск в Play (после editor.playmode start, editor focus, editor set_auto_tick --enabled true):
+//     unity command script run --file Tools/Unity/ProbeMedkit.cs
 public static class ProbeMedkit
 {
     const string ResultPath = "Temp/ProbeMedkit.txt";

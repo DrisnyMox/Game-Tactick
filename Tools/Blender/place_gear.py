@@ -3,7 +3,7 @@
 Такие части - ботинки ClothBoots, NomadBoots и кеды SunShoes, каждые из модели одного ботинка.
 
 Запуск (из корня проекта):
-    "E:\\Software\\Blender\\blender.exe" --background --factory-startup --python Tools/Blender/place_gear.py -- ^
+    blender.exe --background --factory-startup --python Tools/Blender/place_gear.py -- ^
         --part boots --src "<FBX ботинка>" --out Assets/Models/Gear/ClothBoots.fbx [--png "<папка>"] [--texture-only]
     (NomadBoots: --part nomad_boots --out Assets/Models/Gear/NomadBoots.fbx;
      SunShoes: --part sun_shoes --out Assets/Models/Gear/SunShoes.fbx;

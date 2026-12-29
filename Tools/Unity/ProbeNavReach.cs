@@ -11,7 +11,7 @@ using UnityEngine.AI;
 // по всей суше: сколько путей полные. Для неполного пути - короткий путь к соседней достижимой точке сетки:
 // полный - значит дальний путь оборвал поиск, а не разрыв NavMesh. Плюс связки швов, не легшие на NavMesh.
 // Запуск в Play (сцена Raid или SampleScene, после сборки NavMesh):
-// unity command run_script --file Tools/Unity/ProbeNavReach.cs --project-path "<путь к проекту>"
+// unity command script run --file Tools/Unity/ProbeNavReach.cs
 public static class ProbeNavReach
 {
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;

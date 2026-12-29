@@ -24,7 +24,7 @@ using UnityEngine;
 //     ход. Звук выстрела — один из четырёх клипов launcher_field, без повтора подряд и с исходной высотой;
 //  7. SurvivorShooter.arsenal у PlayerSurvivor — все стволы из Assets/Weapons, ScrapRifle первым.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/SetupSunLauncher.cs
+//     unity command script run --file Tools/Unity/SetupSunLauncher.cs
 public static class SetupSunLauncher
 {
     const string Folder = "Assets/Weapons/";

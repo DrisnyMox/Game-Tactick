@@ -8,8 +8,8 @@ using UnityEngine;
 // снизу), вокруг всего игрока, вокруг головы (головной убор), плюс кадр камеры игры. Снимки - в
 // Temp/GearShots/<режим>_*.png. Первый запуск снимает игрока как он стоит и включает прицел
 // (SurvivorShooter.AimInput), второй (через секунду-две) - в прицеле, с винтовкой в руках, и выключает прицел.
-// Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
-// Запуск: unity command run_script --file Tools/Unity/ProbeGearShots.cs
+// Перед запуском: editor.playmode start, editor focus, editor set_auto_tick --enabled true (AGENTS.md, «Проверка после правки кода»).
+// Запуск: unity command script run --file Tools/Unity/ProbeGearShots.cs
 public static class ProbeGearShots
 {
     const string Folder = "Temp/GearShots";

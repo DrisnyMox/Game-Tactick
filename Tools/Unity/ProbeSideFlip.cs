@@ -12,8 +12,8 @@ using UnityEngine;
 //  3. AerialRightFire (старт D+Space без прицела -> огонь с середины прыжка): проверяет плавный подхват оружия и стрельбы посреди «солнышка»;
 //  4. CoralFlip (CoralSiegeGun, ПКМ+ЛКМ+A+Space): компактное сальто с тяжёлым стволом и дотяжку обеих кистей IK;
 //  5. DiagonalJump (W+A+Space): обычный прыжок не перехватывается сальто.
-// Запуск в Play (после editor_play, editor_focus, set_autotick --enable true):
-//     unity command run_script --file Tools/Unity/ProbeSideFlip.cs --project-path "E:\LAB\W10\Game Tactick"
+// Запуск в Play (после editor.playmode start, editor focus, editor set_auto_tick --enabled true):
+//     unity command script run --file Tools/Unity/ProbeSideFlip.cs
 public static class ProbeSideFlip
 {
     const string ResultPath = "Temp/ProbeSideFlip.txt";

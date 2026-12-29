@@ -18,8 +18,8 @@ using UnityEngine;
 // Сам замер (кожа сквозь часть, рука в части, дыры от спрятанной зоны) - Tools/Blender/measure_gear.py по ближайшей
 // точке поверхности: лучи Unity по нормали на этом теле дают ложные попадания.
 // Повторные запуски печатают ход записи, в конце - итог.
-// Перед запуском: editor_play, editor_focus, set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
-// Запуск: unity command run_script --file Tools/Unity/ProbeGear.cs
+// Перед запуском: editor.playmode start, editor focus, editor set_auto_tick --enabled true (AGENTS.md, «Проверка после правки кода»).
+// Запуск: unity command script run --file Tools/Unity/ProbeGear.cs
 public static class ProbeGear
 {
     const string ResultPath = "Temp/ProbeGear.txt";
@@ -31,7 +31,7 @@ public static class ProbeGear
     // Простор перед игроком: бег за состояние run (2.4 с) с запасом на прицел в стену
     const float ClearAhead = 25f;
     const int HitboxLayer = 6;  // кости рэгдолла самого игрока
-    // run_script каждый раз собирает новую сборку и её статика начинается заново, поэтому ход записи - в SessionState
+    // script run каждый раз собирает новую сборку и её статика начинается заново, поэтому ход записи - в SessionState
     const string Running = "ProbeGear.running", ProgressKey = "ProbeGear.progress";
 
     // Сценарий: имя, длительность, ввод. Pitch - поворот камеры вверх (<0) или вниз (>0) в начале состояния

@@ -1,7 +1,7 @@
 # Лицо игрока
 
 Скрипты готовят данные и картинки лица для модели `Assets/Models/20261121003938_8b8745d5.fbx`. Сам FBX не меняется.
-Запуск из корня проекта, Blender 5.2 (`D:\Blender 5.2\blender.exe` или `E:\Software\Blender\blender.exe`):
+Запуск из корня проекта, Blender 5.2 (путь к `blender.exe` на каждом ПК — в [AGENTS.md](../../../AGENTS.md#пути-на-разных-пк)):
 
 ```
 blender.exe --background --factory-startup --python Tools/Blender/face/layout.py

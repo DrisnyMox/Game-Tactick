@@ -18,7 +18,7 @@ using UnityEngine;
 //     (правая) или цевья (левая). Поворот вокруг оси: правая кисть как можно ближе к повороту из анимации,
 //     левая - ладонью снизу цевья, запястье снизу слева.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/SetupScrapRifle.cs --project-path "D:\Game Tactick"
+//     unity command script run --file Tools/Unity/SetupScrapRifle.cs
 public static class SetupScrapRifle
 {
     const string Folder = "Assets/Weapons/";

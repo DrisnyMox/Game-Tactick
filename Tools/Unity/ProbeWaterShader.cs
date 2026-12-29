@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 // Шейдеры воды, кругов и брызг для WebGL без сборки игры: собирает проход под GLES 3.0 (WebGL 2) со всеми сочетаниями теней и тумана
 // и печатает ошибки, предупреждения, размер кода и число чтений текстур. Сцена не нужна.
-// Запуск: unity command run_script --file Tools/Unity/ProbeWaterShader.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeWaterShader.cs
 public static class ProbeWaterShader
 {
     static readonly string[] Names = { "NoobGenerals/VoxelWater", "Game Tactick/Water Ripple", "Game Tactick/Water Crown", "Game Tactick/Water Spray" };

@@ -7,9 +7,9 @@ using UnityEngine;
 
 // Худшие кадры и из чего они состоят. Первый запуск включает запись: перед отрисовкой каждого кадра
 // в список попадает время прошлого кадра по каждому счётчику. Второй запуск печатает худшие кадры
-// с разбивкой (всё, что дольше 1 мс) и выключает запись. Каждый run_script компилируется в новую
+// с разбивкой (всё, что дольше 1 мс) и выключает запись. Каждый script run компилируется в новую
 // сборку со своими static, поэтому записи и подписка лежат в AppDomain.
-// Запуск: unity command run_script --file Tools/Unity/ProbeFrameSpikes.cs --project-path "D:\Game Tactick"
+// Запуск: unity command script run --file Tools/Unity/ProbeFrameSpikes.cs
 public static class ProbeFrameSpikes
 {
     const string Key = "ProbeFrameSpikes.state";

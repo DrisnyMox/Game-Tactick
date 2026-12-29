@@ -12,7 +12,7 @@ using UnityEngine;
 // Срезает по очереди ближайшие к камере деревья над пеньком, толкает ствол вбок и пишет в Temp/TreeFallAudio.txt
 // решения игры по каждому касанию ствола (VoxelArena.TimberAudioLog) и позу ствола каждые 0,25 с.
 // Первый запуск начинает, следующие печатают запись; после строки «КОНЕЦ» запуск печатает итог и стирает запись.
-// Запуск: unity command run_script --file Tools/Unity/ProbeTreeFallAudio.cs
+// Запуск: unity command script run --file Tools/Unity/ProbeTreeFallAudio.cs
 public static class ProbeTreeFallAudio
 {
     const string LogPath = "Temp/TreeFallAudio.txt";

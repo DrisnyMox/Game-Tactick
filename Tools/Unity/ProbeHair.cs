@@ -9,8 +9,8 @@ using UnityEngine;
 
 // Причёски в Play (Base): окно снаряжения, страница лица. Профиль изолирован (Profile.BeginProbe).
 // Снимки и отчёт — Temp/HairShots, последняя строка report.txt — PASS или ошибка.
-// Перед запуском: editor_play, editor_focus, set_autotick --enable true.
-//     unity command run_script --file Tools/Unity/ProbeHair.cs [--args "[\"sides\"]"]
+// Перед запуском: editor.playmode start, editor focus, editor set_auto_tick --enabled true.
+//     unity command script run --file Tools/Unity/ProbeHair.cs [--args "[\"sides\"]"]
 // Режимы (каждый — секунд 10–30): "" — раздел «Волосы», сохранение и чтение старого сохранения без причёски,
 // "sides" — каждая причёска с четырёх сторон, "colors" — все цвета, "faces" — волосы на крайних лицах,
 // "helmet" — шлемы, "sway" — рывок головы и бег: кадры и отклонение концов прядей в sway.csv, "bones" — четыре кости

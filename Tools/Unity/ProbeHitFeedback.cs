@@ -12,7 +12,7 @@ using UnityEngine;
 //  Третий аргумент - имя снимка окна игры вместе с интерфейсом: Assets/Screenshots/<имя>.png, снимается в конце кадра;
 //  без аргумента и после "shot" - печатает отметку попадания (давно ли, в голову ли, убийство ли),
 //  здоровье врага, ленту убийств, во что смотрит камера.
-// Запуск: unity command run_script --file Tools/Unity/ProbeHitFeedback.cs --project-path "D:\Game Tactick" -- --args "[\"place\"]"
+// Запуск: unity command script run --file Tools/Unity/ProbeHitFeedback.cs -- --args "[\"place\"]"
 public static class ProbeHitFeedback
 {
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;

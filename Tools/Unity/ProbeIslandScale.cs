@@ -5,7 +5,7 @@ using UnityEngine;
 
 // Проверка масштаба построек острова в Play mode: ставит игрока рядом с пальмой на пляже, руинами, остовом
 // и причалом и снимает сбоку временной камерой. PNG в Temp/Shots проекта (вне Assets).
-// Запуск: unity command run_script --file Tools/Unity/ProbeIslandScale.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/ProbeIslandScale.cs
 public static class ProbeIslandScale
 {
     public static string Main()

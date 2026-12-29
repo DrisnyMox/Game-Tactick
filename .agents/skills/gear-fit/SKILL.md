@@ -31,7 +31,7 @@ description: Посадка надеваемой части снаряжения
    Головной убор, подогнанный пользователем, — `place_head_fitted.py` (запись в `PARTS`, как `sun_head`).
    Перчатки, одну из которых подогнал пользователь, — `place_gloves.py` (запись в `PARTS`, как `sun`: сварка отрезанных
    треугольников, пометка, чистка текстуры).
-3. **Запуск с `--png`** в Blender (`E:\Software\Blender\blender.exe --background --factory-startup --python ...`,
+3. **Запуск с `--png`** в Blender (`blender.exe --background --factory-startup --python ...`, путь — в `AGENTS.md`,
    системного Python нет). Что делается по шагам `gear_fit.py`:
    - `split_long_edges` — рёбра ткани длиннее `split` делятся: крупные грани не прогнутся по телу;
    - `shell_fit` — гладкая копия ткани ложится на кожу на зазоре `GAP`..`loose`, затем возвращаются складки,
@@ -54,7 +54,7 @@ description: Посадка надеваемой части снаряжения
    Tools\Unity\CheckCompile.ps1`; новая часть — в `GearKind`, `Gear`, `GearRecipe`, `SetupGear.Parts`
    (`DoubleSided` для одного слоя ткани), иконка — `SetupEquipment.cs`; запустить `SetupGear.cs` вне Play.
 7. **Проверка в игре.** Перед сменой сцены спросить, если в открытой сцене есть несохранённые изменения.
-   Play `SurvivorPlayground` (после `editor_play` — `editor_focus`, `set_autotick --enable true`):
+   Play `SurvivorPlayground` (после `editor.playmode start` — `editor focus`, `editor set_auto_tick --enabled true`):
    `ProbeGearFeetShots.cs` (с ботинками; старый `Temp/ProbeGearFeetShots.txt` удалить), снимки голеней без ботинок —
    снять части через `WornGear.Show` и снимать своей камерой вблизи. Каждое место с кожей на ткани проверить без
    тела: если без тела ткань целая — кожа проходит сквозь неё, если дыра — меш. Остановить Play, открыть `Raid`.

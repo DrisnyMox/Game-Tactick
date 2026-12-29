@@ -7,7 +7,7 @@
 и Assets/Weapons/GrenadeModel.fbx.
 
 Запуск из корня проекта:
-    "E:\Software\Blender\blender.exe" --background --factory-startup --python Tools/Blender/build_grenade_prop.py
+    blender.exe --background --factory-startup --python Tools/Blender/build_grenade_prop.py
 """
 from pathlib import Path
 import sys

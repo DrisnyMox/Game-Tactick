@@ -25,7 +25,7 @@ using Object = UnityEngine.Object;
 //     по позе Aiming@Rifle: правая ладонь на рукояти, ствол вперёд по телу;
 //  7. в открытой сцене SurvivorPlayground отдаёт SurvivorShooter камеру PlayerFollowCamera.
 // Запуск через Unity CLI (из корня проекта):
-//     unity command run_script --file Tools/Unity/SetupSurvivorShooter.cs --project-path "D:\Game Tactick"
+//     unity command script run --file Tools/Unity/SetupSurvivorShooter.cs
 public static class SetupSurvivorShooter
 {
     const string Invector = "Assets/ThirdParty/Invector/Shooter/";

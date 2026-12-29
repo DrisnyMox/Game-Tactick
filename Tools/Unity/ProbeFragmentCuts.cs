@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 //            считает те, что проходят сквозь обломок выше 1 м (по коллайдерам), отдельно - на связках швов;
 //  "clear" - убирает все обломки: "check" после него должен показать 0 вырезанных коробок;
 //  "off", "on" - убрать дыры и вернуть: "check" после "off" показывает, как было без них.
-// unity command run_script --file Tools/Unity/ProbeFragmentCuts.cs -- --args "[\"fell\"]"
+// unity command script run --file Tools/Unity/ProbeFragmentCuts.cs -- --args "[\"fell\"]"
 // Перед запуском - копия ключа Profile.v1 из PlayerPrefs (вылазка в Play забирает рюкзак профиля).
 public static class ProbeFragmentCuts
 {

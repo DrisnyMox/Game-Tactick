@@ -10,9 +10,9 @@ using UnityEngine;
 //  2. в прицеле: кадр камеры игры, кисти вблизи (спереди, сзади, слева, справа, сверху, снизу), ствол с обоих боков;
 //     включает огонь (FireInput);
 //  3. очередь: кадр камеры игры и ствол справа (вспышка, гильза); выключает огонь и прицел.
-// Снимки — в Temp/WeaponShots/<Weapon>_<шаг>_*.png. Перед запуском: editor_play, editor_focus,
-// set_autotick --enable true (AGENTS.md, «Проверка после правки кода»).
-// Запуск: unity command run_script --file Tools/Unity/ProbeWeaponShots.cs
+// Снимки — в Temp/WeaponShots/<Weapon>_<шаг>_*.png. Перед запуском: editor.playmode start, editor focus,
+// editor set_auto_tick --enabled true (AGENTS.md, «Проверка после правки кода»).
+// Запуск: unity command script run --file Tools/Unity/ProbeWeaponShots.cs
 public static class ProbeWeaponShots
 {
     const GearKind Weapon = GearKind.SunLauncher;

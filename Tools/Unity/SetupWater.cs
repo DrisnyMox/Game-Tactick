@@ -21,7 +21,7 @@ using Random = Unity.Mathematics.Random;
 //     заданы только отличия, остальное наследуется. Числа Look пишет только в новый материал, потом их правят
 //     в инспекторе. В сцене Raid кладёт их арене в biomeWaters. Отдельно от остального — --entry SetupWater.Regions.
 // После смены неба сцены запустить снова. Открытая сцена с несохранёнными правками — ошибка: скрипт открывает другие.
-// Запуск: unity command run_script --file Tools/Unity/SetupWater.cs --project-path "<путь к проекту>"
+// Запуск: unity command script run --file Tools/Unity/SetupWater.cs
 public static class SetupWater
 {
     const string Folder = "Assets/VoxelArena/Water";
