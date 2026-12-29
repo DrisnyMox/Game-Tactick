@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Hair05
-  m_Shader: {fileID: 4800000, guid: a934bf0d246005a499f4662d8702818a, type: 3}
+  m_Shader: {fileID: 4800000, guid: c182664f6d076384f97e2d6a806960ad, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -43,6 +43,8 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Backlight: 5
+    - _BacklightDepth: 0.07
     - _BumpScale: 1
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
@@ -50,12 +52,20 @@ Material:
     - _Cutoff: 0.5
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
+    - _Gloss: 0.6
+    - _Glow: 0.2
+    - _GlowShift: 0.12
+    - _GlowWidth: 18
     - _Metallic: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.005
     - _QualityLuma: 0.045704413
     - _ReceiveShadows: 1
+    - _Shine: 0.3
+    - _ShineShift: -0.08
+    - _ShineWidth: 60
     - _Smoothness: 1
+    - _Wrap: 0.3
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}

@@ -6,10 +6,10 @@ using UnityEditor;
 using UnityEngine;
 
 // Причёски игрока (вариант PlayerSurvivor8b8745d5) из Assets/Characters/Survivor/Hair: материалы на шейдере
-// Game Tactick/Gear (маска окраски — всё, кроме колец), сетки, кости прядей под костью головы, HairSway и зона кожи
+// Game Tactick/Hair (маска окраски — всё, кроме колец), сетки, кости прядей под костью головы, HairSway и зона кожи
 // под волосами в WornGear. Файлы готовит Tools/Blender/place_hair.py. Порядок файлов — порядок FaceLook.HairNames.
 // Запускать после SetupGear.cs (он отмечает, что закрывает волосы) и SetupFace.cs, если менялись FBX тела или FaceData.json. Можно повторно.
-//     unity command run_script --file Tools/Unity/SetupHair.cs
+//     unity command script run --file Tools/Unity/SetupHair.cs
 public static class SetupHair
 {
     const string Folder = "Assets/Characters/Survivor/Hair/";
@@ -31,7 +31,8 @@ public static class SetupHair
     }
 #pragma warning restore CS0649
 
-    public static string Main()
+    // "materials" — только сетки, текстуры и материалы: префаб не трогается, если кости прядей прежние
+    public static string Main(string mode = "")
     {
         var log = new StringBuilder();
         AssetDatabase.Refresh();
@@ -42,6 +43,13 @@ public static class SetupHair
         float scale = bodyImporter.globalScale;
         foreach (var name in names)
             Import(name, bodyImporter);
+        if (mode == "materials")
+        {
+            foreach (var name in names)
+                Material(name);
+            AssetDatabase.SaveAssets();
+            return "материалы: " + string.Join(", ", names);
+        }
 
         var root = PrefabUtility.LoadPrefabContents(VariantPath);
         var body = root.transform.Find(BodyName).GetComponent<SkinnedMeshRenderer>();
@@ -139,7 +147,7 @@ public static class SetupHair
         so.FindProperty("restLeftShoulder").vector3Value = Rest(left);
         so.FindProperty("restRightShoulder").vector3Value = Rest(right);
         // Общие числа пишутся тоже: старые из префаба иначе перекрыли бы новые из кода
-        foreach (var (field, value) in new[] { ("weight", 0.6f), ("drag", 1.4f), ("together", 0.6f), ("steady", 0.5f), ("steadyUp", 0.88f), ("arc", 0.8f) })
+        foreach (var (field, value) in new[] { ("weight", 0.65f), ("drag", 1.1f), ("together", 0.4f), ("steady", 0.3f), ("steadyUp", 0.7f), ("arc", 0.75f) })
             so.FindProperty(field).floatValue = value;
         var list = so.FindProperty("strands");
         list.arraySize = data.kinds.Length;
@@ -157,12 +165,13 @@ public static class SetupHair
                 smr.sharedMesh.bindposes[last].MultiplyPoint3x4(FaceModelPostprocessor.Point(data.tips, s) * scale);
             entry.FindPropertyRelative("left").intValue = data.near[s * 2];
             entry.FindPropertyRelative("right").intValue = data.near[s * 2 + 1];
-            // Хвост тяжёлый и свободный, каре плотное, локон у лица короткий. Затухание меньше 0,6 — волосы дрожат, как желе
+            // Хвост тяжёлый и свободный, каре плотное, локон у лица короткий. Затухание 0,2–0,28 — волосы дрожат, как желе,
+            // 0,65–0,9 при меньшей частоте — тянутся, как патока
             var (frequency, damping, angle, inward) = data.kinds[s] switch
             {
-                "tail" => (1.3f, 0.65f, 45f, 0.035f),
-                "lock" => (1.9f, 0.9f, 20f, 0.004f),
-                _ => (1.7f, 0.9f, 22f, 0.006f),
+                "tail" => (1.7f, 0.45f, 50f, 0.035f),
+                "lock" => (2.4f, 0.55f, 24f, 0.004f),
+                _ => (2.2f, 0.55f, 27f, 0.006f),
             };
             entry.FindPropertyRelative("frequency").floatValue = frequency;
             entry.FindPropertyRelative("damping").floatValue = damping;
@@ -231,7 +240,7 @@ public static class SetupHair
         Texture(name, "_metallic_smoothness", 512, t => t.sRGBTexture = false);
         Texture(name, "_quality", 512, t => t.sRGBTexture = false);
         string path = Folder + name + ".mat";
-        var shader = Shader.Find("Game Tactick/Gear");
+        var shader = Shader.Find("Game Tactick/Hair");
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (material == null)
         {
@@ -252,8 +261,24 @@ public static class SetupHair
         // Пряди — открытые ленты: изнанка видна снизу и сбоку
         material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
         material.doubleSidedGI = true;
+        Shine(material, name);
         EditorUtility.SetDirty(material);
         return material;
+    }
+
+    // Блик у всех причёсок — из шейдера. У кудрей пряди изогнуты, а сетка крупная: узкая полоса рвалась бы на её
+    // гранях, поэтому блик шире и слабее. Числа пишутся всегда: иначе материал помнил бы старые
+    static void Shine(Material material, string name)
+    {
+        var shader = material.shader;
+        foreach (string property in new[] { "_Shine", "_ShineWidth", "_ShineShift", "_Glow", "_GlowWidth", "_GlowShift", "_Backlight", "_BacklightDepth", "_Wrap", "_Gloss" })
+            material.SetFloat(property, shader.GetPropertyDefaultFloatValue(shader.FindPropertyIndex(property)));
+        if (name != "Hair03")
+            return;
+        material.SetFloat("_Shine", 0.16f);
+        material.SetFloat("_ShineWidth", 24f);
+        material.SetFloat("_Glow", 0.14f);
+        material.SetFloat("_GlowWidth", 10f);
     }
 
     static void Texture(string name, string suffix, int size, System.Action<TextureImporter> setup)

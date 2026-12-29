@@ -810,9 +810,9 @@ MonoBehaviour:
     tip: {x: 0.00000018210321, y: 0.03373329, z: -0.0000006070384}
     left: 8
     right: 1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 3819752736453541644}
@@ -821,9 +821,9 @@ MonoBehaviour:
     tip: {x: 0.0000005483865, y: 0.04574851, z: -0.0000006661453}
     left: 0
     right: 2
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 4797566200527947234}
@@ -832,9 +832,9 @@ MonoBehaviour:
     tip: {x: 0.00000033379175, y: 0.05437136, z: -0.00000029561411}
     left: 1
     right: 3
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 6628839304289225525}
@@ -843,9 +843,9 @@ MonoBehaviour:
     tip: {x: 0.00000023791111, y: 0.05754686, z: 0.0000007337713}
     left: 2
     right: 4
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 3797073327835187133}
@@ -854,18 +854,18 @@ MonoBehaviour:
     tip: {x: -0.00000012217798, y: 0.06261005, z: -0.00000040277124}
     left: 3
     right: -1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 4379975276919383669}
     tip: {x: -0.00000035008696, y: 0.04591056, z: -0.00000046630555}
     left: 6
     right: -1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 6022526243019488764}
@@ -874,9 +874,9 @@ MonoBehaviour:
     tip: {x: 0.0000007703875, y: 0.04831632, z: -0.00000041089268}
     left: 5
     right: 7
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 5591346590512200992}
@@ -885,9 +885,9 @@ MonoBehaviour:
     tip: {x: 0.00000050000665, y: 0.05453049, z: -0.00000021176447}
     left: 6
     right: 8
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 668904211034739301}
@@ -896,19 +896,19 @@ MonoBehaviour:
     tip: {x: -0.00000039871017, y: 0.037950724, z: 0.00000033637878}
     left: 7
     right: 0
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   restUp: {x: 0, y: 1, z: -0.0000000074505744}
   restLeftShoulder: {x: -0.15290399, y: -0.1329599, z: -0.04155002}
   restRightShoulder: {x: 0.15290399, y: -0.1329599, z: -0.04155002}
-  weight: 0.6
-  drag: 1.4
-  together: 0.6
-  steady: 0.5
-  steadyUp: 0.88
-  arc: 0.8
+  weight: 0.65
+  drag: 1.1
+  together: 0.4
+  steady: 0.3
+  steadyUp: 0.7
+  arc: 0.75
   shoulderRadius: 0.075
 --- !u!1 &1066467319145284210
 GameObject:
@@ -1842,9 +1842,9 @@ MonoBehaviour:
     tip: {x: -0.000000016727125, y: 0.04574369, z: 0.0000003981537}
     left: -1
     right: -1
-    frequency: 1.3
-    damping: 0.65
-    maxAngle: 45
+    frequency: 1.7
+    damping: 0.45
+    maxAngle: 50
     inward: 0.035
   - bones:
     - {fileID: 5906416835617897625}
@@ -1854,9 +1854,9 @@ MonoBehaviour:
     tip: {x: -0.00000015424263, y: 0.045922272, z: 0.0000003216535}
     left: -1
     right: -1
-    frequency: 1.3
-    damping: 0.65
-    maxAngle: 45
+    frequency: 1.7
+    damping: 0.45
+    maxAngle: 50
     inward: 0.035
   - bones:
     - {fileID: 8452398923692087509}
@@ -1864,9 +1864,9 @@ MonoBehaviour:
     tip: {x: -0.0000006513289, y: 0.06652167, z: -0.00000018755287}
     left: -1
     right: -1
-    frequency: 1.9
-    damping: 0.9
-    maxAngle: 20
+    frequency: 2.4
+    damping: 0.55
+    maxAngle: 24
     inward: 0.004
   - bones:
     - {fileID: 3473860272846597984}
@@ -1874,19 +1874,19 @@ MonoBehaviour:
     tip: {x: 0.00000067274607, y: 0.06652593, z: -0.00000013142689}
     left: -1
     right: -1
-    frequency: 1.9
-    damping: 0.9
-    maxAngle: 20
+    frequency: 2.4
+    damping: 0.55
+    maxAngle: 24
     inward: 0.004
   restUp: {x: 0, y: 1, z: -0.0000000074505744}
   restLeftShoulder: {x: -0.15290399, y: -0.1329599, z: -0.04155002}
   restRightShoulder: {x: 0.15290399, y: -0.1329599, z: -0.04155002}
-  weight: 0.6
-  drag: 1.4
-  together: 0.6
-  steady: 0.5
-  steadyUp: 0.88
-  arc: 0.8
+  weight: 0.65
+  drag: 1.1
+  together: 0.4
+  steady: 0.3
+  steadyUp: 0.7
+  arc: 0.75
   shoulderRadius: 0.075
 --- !u!1 &2481677156334042498
 GameObject:
@@ -2360,9 +2360,9 @@ MonoBehaviour:
     tip: {x: -0.00000014012832, y: 0.026128676, z: -0.00000056305976}
     left: -1
     right: -1
-    frequency: 1.3
-    damping: 0.65
-    maxAngle: 45
+    frequency: 1.7
+    damping: 0.45
+    maxAngle: 50
     inward: 0.035
   - bones:
     - {fileID: 6926305155121375866}
@@ -2372,9 +2372,9 @@ MonoBehaviour:
     tip: {x: -0.00000046434485, y: 0.026347926, z: -0.00000012722293}
     left: -1
     right: -1
-    frequency: 1.3
-    damping: 0.65
-    maxAngle: 45
+    frequency: 1.7
+    damping: 0.45
+    maxAngle: 50
     inward: 0.035
   - bones:
     - {fileID: 3929814139640248790}
@@ -2382,9 +2382,9 @@ MonoBehaviour:
     tip: {x: 0.00000019294973, y: 0.047540758, z: -0.000000099363284}
     left: -1
     right: -1
-    frequency: 1.9
-    damping: 0.9
-    maxAngle: 20
+    frequency: 2.4
+    damping: 0.55
+    maxAngle: 24
     inward: 0.004
   - bones:
     - {fileID: 8921710434063105974}
@@ -2392,19 +2392,19 @@ MonoBehaviour:
     tip: {x: -0.0000001235594, y: 0.044345893, z: 0.0000007029971}
     left: -1
     right: -1
-    frequency: 1.9
-    damping: 0.9
-    maxAngle: 20
+    frequency: 2.4
+    damping: 0.55
+    maxAngle: 24
     inward: 0.004
   restUp: {x: 0, y: 1, z: -0.0000000074505744}
   restLeftShoulder: {x: -0.15290399, y: -0.1329599, z: -0.04155002}
   restRightShoulder: {x: 0.15290399, y: -0.1329599, z: -0.04155002}
-  weight: 0.6
-  drag: 1.4
-  together: 0.6
-  steady: 0.5
-  steadyUp: 0.88
-  arc: 0.8
+  weight: 0.65
+  drag: 1.1
+  together: 0.4
+  steady: 0.3
+  steadyUp: 0.7
+  arc: 0.75
   shoulderRadius: 0.075
 --- !u!1 &3150662206261923734
 GameObject:
@@ -3050,9 +3050,9 @@ MonoBehaviour:
     tip: {x: 0.0000005196092, y: 0.031050744, z: -0.00000074797987}
     left: 9
     right: 1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 6292615211613012651}
@@ -3061,9 +3061,9 @@ MonoBehaviour:
     tip: {x: 0.00000005444453, y: 0.03715651, z: 0.0000001981786}
     left: 0
     right: 2
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 1634169786884516766}
@@ -3072,9 +3072,9 @@ MonoBehaviour:
     tip: {x: -0.00000002441821, y: 0.036701698, z: -0.00000077948016}
     left: 1
     right: 3
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 982211610206451735}
@@ -3083,9 +3083,9 @@ MonoBehaviour:
     tip: {x: -0.00000049300655, y: 0.034945857, z: 0.00000068527766}
     left: 2
     right: 4
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 6453003876845429631}
@@ -3094,9 +3094,9 @@ MonoBehaviour:
     tip: {x: -0.0000008992948, y: 0.03437199, z: -0.0000005173973}
     left: 3
     right: -1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 7963777347723809444}
@@ -3105,9 +3105,9 @@ MonoBehaviour:
     tip: {x: 0.00000028537124, y: 0.031465814, z: 0.00000020547621}
     left: 6
     right: -1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 7314930410432082197}
@@ -3116,9 +3116,9 @@ MonoBehaviour:
     tip: {x: 0.00000034027062, y: 0.034934867, z: -0.00000023508716}
     left: 5
     right: 7
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 8483430217624892836}
@@ -3127,9 +3127,9 @@ MonoBehaviour:
     tip: {x: 0.0000002634459, y: 0.035541426, z: 0.00000026921623}
     left: 6
     right: 8
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 2704251975456647461}
@@ -3138,9 +3138,9 @@ MonoBehaviour:
     tip: {x: -0.0000005649299, y: 0.038289625, z: 0.00000045872062}
     left: 7
     right: 9
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 7925271953021045380}
@@ -3149,19 +3149,19 @@ MonoBehaviour:
     tip: {x: -0.00000064344556, y: 0.03662194, z: -0.0000009185859}
     left: 8
     right: 0
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   restUp: {x: 0, y: 1, z: -0.0000000074505744}
   restLeftShoulder: {x: -0.15290399, y: -0.1329599, z: -0.04155002}
   restRightShoulder: {x: 0.15290399, y: -0.1329599, z: -0.04155002}
-  weight: 0.6
-  drag: 1.4
-  together: 0.6
-  steady: 0.5
-  steadyUp: 0.88
-  arc: 0.8
+  weight: 0.65
+  drag: 1.1
+  together: 0.4
+  steady: 0.3
+  steadyUp: 0.7
+  arc: 0.75
   shoulderRadius: 0.075
 --- !u!1 &4113028631985684850
 GameObject:
@@ -5984,9 +5984,9 @@ MonoBehaviour:
     tip: {x: 0.00000039063835, y: 0.030403085, z: 0.0000009510998}
     left: 8
     right: 1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 1571591704210492677}
@@ -5995,9 +5995,9 @@ MonoBehaviour:
     tip: {x: -0.00000051332745, y: 0.038216956, z: -0.0000005816687}
     left: 0
     right: 2
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 2092424920589167690}
@@ -6006,9 +6006,9 @@ MonoBehaviour:
     tip: {x: -0.0000006098021, y: 0.047694735, z: 0.0000011701079}
     left: 1
     right: 3
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 2543465011697015536}
@@ -6017,9 +6017,9 @@ MonoBehaviour:
     tip: {x: -0.00000044408705, y: 0.043426435, z: -0.00000045488892}
     left: 2
     right: 4
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 3571422461837382359}
@@ -6028,9 +6028,9 @@ MonoBehaviour:
     tip: {x: -0.00000029084376, y: 0.030893242, z: 0.000000098255114}
     left: 3
     right: -1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 3440303873484161250}
@@ -6038,9 +6038,9 @@ MonoBehaviour:
     tip: {x: 0.00000042105682, y: 0.062394362, z: 0.00000052131867}
     left: 6
     right: -1
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 6068489098971057376}
@@ -6049,9 +6049,9 @@ MonoBehaviour:
     tip: {x: -0.00000048321334, y: 0.03638927, z: 0.00000010550054}
     left: 5
     right: 7
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 3573115679765590620}
@@ -6060,9 +6060,9 @@ MonoBehaviour:
     tip: {x: 0.0000001375127, y: 0.039296854, z: -0.00000054649604}
     left: 6
     right: 8
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   - bones:
     - {fileID: 6749236023364696366}
@@ -6071,19 +6071,19 @@ MonoBehaviour:
     tip: {x: 0.00000012602962, y: 0.03332027, z: -0.0000007164965}
     left: 7
     right: 0
-    frequency: 1.7
-    damping: 0.9
-    maxAngle: 22
+    frequency: 2.2
+    damping: 0.55
+    maxAngle: 27
     inward: 0.006
   restUp: {x: 0, y: 1, z: -0.0000000074505744}
   restLeftShoulder: {x: -0.15290399, y: -0.1329599, z: -0.04155002}
   restRightShoulder: {x: 0.15290399, y: -0.1329599, z: -0.04155002}
-  weight: 0.6
-  drag: 1.4
-  together: 0.6
-  steady: 0.5
-  steadyUp: 0.88
-  arc: 0.8
+  weight: 0.65
+  drag: 1.1
+  together: 0.4
+  steady: 0.3
+  steadyUp: 0.7
+  arc: 0.75
   shoulderRadius: 0.075
 --- !u!1 &7637450341424925918
 GameObject:

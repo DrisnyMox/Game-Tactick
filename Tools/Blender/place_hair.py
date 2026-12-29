@@ -13,11 +13,12 @@
     головы не выходила сквозь волосы, а волосы не тонули в голове;
   * своя развёртка и перенос цвета, нормалей и шероховатости (gear_texture.own_uv): на текстуре 4096 целого персонажа
     волосы занимают малую часть. Цвет сводится к одному каштановому с яркостью модели: красит волосы игра;
-  * Hair0N_quality.png — маска окраски для шейдера Game Tactick/Gear: всё, кроме металлических колец на хвостах;
+  * Hair0N_quality.png — маска окраски для шейдера Game Tactick/Hair: всё, кроме металлических колец на хвостах;
   * подложка: тонкий слой цвета волос по черепу на затылке и макушке. Без него в проборе, над резинками и под
     отлетевшей прядью видна голая кожа;
   * кости прядей: ниже PIVOT волосы разбиты на пряди по кругу, у хвостов — цепочка от резинки, у локонов перед ушами
     своя. Качает их в игре HairSway; всё, что выше, и чёлка — на неподвижной кости HairRoot;
+  * направление прядей (hair_flow.py) — в цвете вершин, по нему шейдер Game Tactick/Hair кладёт блик;
   * Hair0N.json — кожа головы под волосами, которую не видно снаружи (как у снаряжения): её прячет WornGear, иначе
     на лицах с широким лбом она вышла бы сквозь волосы. Только под неподвижной частью: под прядью, отлетевшей вбок,
     была бы дыра. Там же пряди: их кости, концы и соседи.
@@ -37,6 +38,7 @@ from mathutils.bvhtree import BVHTree
 sys.dont_write_bytecode = True
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import gear_texture  # noqa: E402
+import hair_flow  # noqa: E402
 from gear_fit import (add_covered, average, covered_triangles, neighbours, seen_from_outside,  # noqa: E402
                       sphere_dirs, world_bm)
 
@@ -182,6 +184,7 @@ head_at = body_rest[head]
 edges = np.array([tuple(e.vertices) for e in me.edges])
 nb = neighbours(edges, list(range(len(co))))
 co0 = co.copy()
+strand_lum, strand_inside, strand_lt = lum, inside, lt_of
 for _ in range(4):
     need = np.zeros(len(co))
     push = np.zeros_like(co)
@@ -351,6 +354,19 @@ for i in np.flatnonzero(loose):
             if w * u > 0:
                 weights[i][(first + k, j)] = w * u
 
+# ----------------------------------------------------------------------------------------------
+# Направление прядей
+# ----------------------------------------------------------------------------------------------
+guide = np.tile((0.0, 0.0, -1.0), (len(co), 1))
+if args.hair in TIE:  # волосы стянуты к резинкам, хвосты идут от них; чёлка и локоны у лица свисают
+    side = np.where(co[:, 0] > 0, 1.0, -1.0)
+    ties = np.array(TIE[args.hair]) * np.stack([side, np.ones(len(co)), np.ones(len(co))], 1)
+    back = ~tail & (co[:, 1] > 0)
+    guide[back] = (ties - co)[back]
+    guide[tail] = (co - ties)[tail]
+flow = hair_flow.strand_flow(me, strand_lum, strand_inside, strand_lt, guide, nb)
+loose_share = np.array([sum(own.values()) for own in weights]) * np.where(tail, 1.0, 0.7)
+
 arm = bpy.data.objects.new(name + '_Rig', bpy.data.armatures.new(name + '_Rig'))
 bpy.context.scene.collection.objects.link(arm)
 bpy.ops.object.select_all(action='DESELECT')
@@ -426,6 +442,7 @@ if me.has_custom_normals:
     bpy.ops.mesh.customdata_custom_splitnormals_clear()
 bpy.ops.object.shade_smooth_by_angle(angle=math.radians(80))
 co = np.array([tuple(v.co) for v in me.vertices])
+hair_flow.write_flow(me, flow, loose_share)
 
 if args.png:  # грубая проба весов: пряди отклонены на 25° от головы
     scene = bpy.context.scene
@@ -505,5 +522,5 @@ bpy.context.view_layer.objects.active = arm
 bpy.ops.export_scene.fbx(filepath=os.path.abspath(OUT + name + '.fbx'), use_selection=True, object_types={'ARMATURE', 'MESH'},
                          use_mesh_modifiers=False, add_leaf_bones=False, use_armature_deform_only=False, bake_anim=False, apply_unit_scale=True,
                          apply_scale_options='FBX_SCALE_ALL', bake_space_transform=True, axis_forward='-Z', axis_up='Y',
-                         path_mode='STRIP', embed_textures=False)
+                         path_mode='STRIP', embed_textures=False, colors_type='LINEAR')
 print(f'[Hair] exported {name}')

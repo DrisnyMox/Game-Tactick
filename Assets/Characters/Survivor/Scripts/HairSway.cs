@@ -4,8 +4,8 @@ using UnityEngine;
 /// <summary>
 /// Живые волосы: пряди и хвосты причёски плавно отстают от головы, ложатся обратно, свисают при наклоне и относятся
 /// назад на бегу. Каждая прядь — цепочка костей под головой (Tools/Blender/place_hair.py), сустав возвращается к своему
-/// месту на причёске без раскачки: пружинящие волосы смотрятся как желе. Изгиб идёт от корня к концу одной дугой,
-/// толчки от шагов почти целиком гасит steadyUp. Прядь не заходит внутрь головы и шеи глубже, чем лежала, не гнётся дальше maxAngle
+/// месту на причёске быстро и почти без раскачки: пружинящие волосы смотрятся как желе, а перегашенные — как патока. Изгиб идёт от корня к концу одной дугой,
+/// толчки от шагов большей частью гасит steadyUp. Прядь не заходит внутрь головы и шеи глубже, чем лежала, не гнётся дальше maxAngle
 /// и ложится на плечи. Считается после анимации, IdleHead и прицела. Кости и числа ставит Tools/Unity/SetupHair.cs.
 /// </summary>
 [DefaultExecutionOrder(170)]
@@ -36,15 +36,15 @@ public class HairSway : MonoBehaviour
     [Tooltip("Верх и плечи в осях головы, когда она стоит прямо. Причёску включают посреди игры, снимать их с позы поздно")]
     [SerializeField] Vector3 restUp, restLeftShoulder, restRightShoulder;
     [Tooltip("Доля силы тяжести: насколько прядь свисает, когда голова наклонена")]
-    [SerializeField] float weight = 0.6f;
+    [SerializeField] float weight = 0.65f;
     [Tooltip("Сопротивление воздуха: насколько волосы относит назад на бегу")]
-    [SerializeField] float drag = 1.4f;
+    [SerializeField] float drag = 1.1f;
     [Tooltip("Насколько соседние пряди тянут друг друга")]
-    [Range(0f, 1f)] [SerializeField] float together = 0.6f;
+    [Range(0f, 1f)] [SerializeField] float together = 0.4f;
     [Tooltip("Доля движения головы, которую волосы проходят вместе с ней, не отставая: по земле и вверх-вниз (шаги, ступеньки)")]
-    [Range(0f, 1f)] [SerializeField] float steady = 0.5f, steadyUp = 0.88f;
+    [Range(0f, 1f)] [SerializeField] float steady = 0.3f, steadyUp = 0.7f;
     [Tooltip("Насколько следующий сустав продолжает изгиб предыдущего: 1 — прядь гнётся одной дугой")]
-    [Range(0f, 1f)] [SerializeField] float arc = 0.8f;
+    [Range(0f, 1f)] [SerializeField] float arc = 0.75f;
     [Tooltip("Радиус плеч, м")]
     [SerializeField] float shoulderRadius = 0.075f;
 
