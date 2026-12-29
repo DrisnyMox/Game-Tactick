@@ -434,7 +434,7 @@ public static class BaseSceneBuilder
         beaconLight.intensity = 6.5f;
         beaconLight.range = 10.5f;
 
-        var boatGo = SpawnModel(island, "RaidBoat", $"{ModelDir}/BaseBoat.fbx", new Vector3(2.65f, -0.22f, 11.4f), Quaternion.Euler(0f, 8f, 0f));
+        var boatGo = SpawnModel(island, "RaidBoat", $"{ModelDir}/BaseBoat.fbx", new Vector3(3.00f, -0.22f, 11.4f), Quaternion.Euler(0f, 2f, 0f));
         AddMeshCollider(boatGo, "RustBoatHull");
         boatTransform = boatGo.transform;
 
