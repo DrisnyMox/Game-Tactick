@@ -30,7 +30,7 @@ struct WaterDepthJob : IJobParallelFor
             for (int y = math.min(waterTop[column], dims.y) - 1; y >= 0 && voxels[(y * dims.z + z) * dims.x + x] == VoxelBlocks.Water; y--)
                 deep++;
             depth[column] = (byte)math.min(deep, 255);
-            shore[column] = deep > 0 ? WaterMap.ShoreRange * 2f : 0f;
+            shore[column] = deep > 0 ? WaterMap.FarShore : 0f;
             top[column] = (byte)(deep > 0 ? math.min(waterTop[column], math.min(dims.y, 255)) : 0);
         }
     }

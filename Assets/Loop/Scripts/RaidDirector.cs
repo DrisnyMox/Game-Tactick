@@ -661,12 +661,8 @@ public partial class RaidDirector : MonoBehaviour
         var position = player.transform.position;
         var voxel = (int3)math.floor(arena.WorldToVoxel(position));
         var dims = arena.Dims;
-        int depth = 0;
-        if (voxel.x >= 0 && voxel.z >= 0 && voxel.x < dims.x && voxel.z < dims.z)
-            for (int y = arena.SurfaceY(voxel.x, voxel.z); arena.GetBlock(new int3(voxel.x, y, voxel.z)) == VoxelBlocks.Water; y++)
-                depth++;
-        else
-            depth = int.MaxValue;
+        bool inside = voxel.x >= 0 && voxel.z >= 0 && voxel.x < dims.x && voxel.z < dims.z;
+        int depth = inside ? arena.OpenWaterDepth(voxel.x, voxel.z) : int.MaxValue;
 
         if (depth == 0)
         {

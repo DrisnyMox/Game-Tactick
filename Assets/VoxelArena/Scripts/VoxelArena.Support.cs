@@ -17,6 +17,8 @@ public partial class VoxelArena
     VoxelSupportJob support;
     NativeList<int3> requestedCells;
     NativeReference<int3x2> excavationBounds;
+    // Воксели, которые после выемки залила вода
+    NativeList<int3> flooded;
 
     internal NativeArray<byte> FaceSlots => faceColors;
     internal NativeArray<float> BlockDensities => blockDensities;
@@ -26,6 +28,7 @@ public partial class VoxelArena
     {
         requestedCells = new NativeList<int3>(Allocator.Persistent);
         excavationBounds = new NativeReference<int3x2>(Allocator.Persistent);
+        flooded = new NativeList<int3>(Allocator.Persistent);
         support = new VoxelSupportJob
         {
             voxels = voxels, dims = dims,
@@ -43,6 +46,7 @@ public partial class VoxelArena
         fragments.Clear();
         fragmentPool.Clear();
         excavationBounds.Dispose();
+        flooded.Dispose();
         requestedCells.Dispose();
         support.removed.Dispose();
         support.detached.Dispose();
@@ -131,7 +135,8 @@ public partial class VoxelArena
         support.ends.Clear();
         support.dirty.Clear();
         // Следующий выстрел в этом же кадре должен видеть уже изменённую сетку.
-        support.Schedule(cut.Schedule()).Complete();
+        // Вода — после опоры: место отделившегося обломка она тоже заливает.
+        ScheduleFlood(support.Schedule(cut.Schedule())).Complete();
         int count = support.removed.Length;
         var range = excavationBounds.Value;
         if (scattered)
@@ -143,10 +148,44 @@ public partial class VoxelArena
         else if (count != 0 || (cut.byList && math.all(range.c0 <= range.c1)))
             MarkVoxelRangeDirty(range.c0, range.c1);
         if (count == 0) return 0;
+        if (!flooded.IsEmpty) MarkFlooded(scattered);
         if (!support.ends.IsEmpty) DetachUnsupported(struckPieces);
         if (cut.byList && !scattered) worldCenter = VoxelToWorld((float3)(range.c0 + range.c1 + 1) * 0.5f);
         ReportDamage(worldCenter, support.removed.AsArray(), Matrix4x4.Translate(transform.position), power);
         return count;
+    }
+
+    JobHandle ScheduleFlood(JobHandle after)
+    {
+        flooded.Clear();
+        return new WaterFloodJob
+        {
+            voxels = voxels,
+            columnHeight = columnHeight,
+            dims = dims,
+            // Раскладки нет, пока карту ни разу не генерировали (пробы заполняют воксели сами)
+            seaTop = Layout != null && Layout.seaLevel > 0 ? Layout.seaLevel * cellVoxels - Layout.waterDropVoxels : 0,
+            removed = support.removed,
+            detached = support.detached,
+            origins = support.origins,
+            ends = support.ends,
+            flooded = flooded,
+            depth = waterMap.Depth,
+            top = waterMap.Top,
+        }.Schedule(after);
+    }
+
+    void MarkFlooded(bool scattered)
+    {
+        int3 min = int.MaxValue, max = int.MinValue;
+        foreach (var cell in flooded)
+        {
+            min = math.min(min, cell);
+            max = math.max(max, cell);
+            if (scattered) MarkVoxelRangeDirty(cell, cell);
+        }
+        if (!scattered) MarkVoxelRangeDirty(min, max);
+        waterMap.MarkFlooded(min.xz, max.xz);
     }
 
     void DetachUnsupported(List<VoxelFragment> struckPieces)

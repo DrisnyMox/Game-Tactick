@@ -253,7 +253,7 @@ public partial class VoxelArena : MonoBehaviour
     bool generated;
     // Генерация по кадрам: её шаги ведёт таблица FrameBudget
     IEnumerator generationRoutine;
-    FrameWork meshWork, generateWork;
+    FrameWork meshWork, waterWork, generateWork;
 
     void Awake()
     {
@@ -282,6 +282,7 @@ public partial class VoxelArena : MonoBehaviour
         Shader.SetGlobalTexture(PaletteTexId, paletteTexture);
         Shader.SetGlobalFloat(VoxelSizeId, voxelSize);
         waterMap = new WaterMap(dims.xz);
+        waterWork = new FrameWork("WaterMap.UpdatePack", () => !IsGenerating && waterMap.UpdatePack());
 
         // Сцены, сохранённые со старой версией настроек, не знают новых полей
         if (generation.version != ArenaGenSettings.CurrentVersion)
@@ -316,12 +317,14 @@ public partial class VoxelArena : MonoBehaviour
     {
         // Дыру от выстрела игрок должен увидеть сразу: пачка мешей идёт до отрисовки
         FrameBudget.Add(meshWork, true);
+        FrameBudget.Add(waterWork, false);
         FrameBudget.Add(generateWork, false);
     }
 
     void OnDisable()
     {
         FrameBudget.Remove(meshWork);
+        FrameBudget.Remove(waterWork);
         FrameBudget.Remove(generateWork);
     }
 
@@ -444,6 +447,18 @@ public partial class VoxelArena : MonoBehaviour
             y--;
         }
         return y + 1;
+    }
+
+    /// <summary>
+    /// Глубина воды над столбцом, как её задала карта: дно не ниже исходного рельефа. Вода в вырытой яме не считается:
+    /// глубокой водой игрока не пускают с карты, а в воронку у берега он должен войти и выйти
+    /// </summary>
+    public int OpenWaterDepth(int x, int z)
+    {
+        int bottom = math.max(SurfaceY(x, z), GroundY(x, z)), y = bottom;
+        while (y < dims.y && voxels[VoxelIndex(x, y, z)] == VoxelBlocks.Water)
+            y++;
+        return y - bottom;
     }
 
     /// <summary>Есть ли вода прямо над поверхностью столбца</summary>

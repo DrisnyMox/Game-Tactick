@@ -144,11 +144,7 @@ public class BaseHub : MonoBehaviour
             var voxel = (int3)math.floor(arena.WorldToVoxel(position));
             var dims = arena.Dims;
             if (voxel.x >= 0 && voxel.z >= 0 && voxel.x < dims.x && voxel.z < dims.z)
-            {
-                depth = 0;
-                for (int y = arena.SurfaceY(voxel.x, voxel.z); arena.GetBlock(new int3(voxel.x, y, voxel.z)) == VoxelBlocks.Water; y++)
-                    depth++;
-            }
+                depth = arena.OpenWaterDepth(voxel.x, voxel.z);
         }
 
         if (depth == 0)

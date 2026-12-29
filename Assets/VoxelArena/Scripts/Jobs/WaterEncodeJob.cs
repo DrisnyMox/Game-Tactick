@@ -12,7 +12,7 @@ using Unity.Mathematics;
 [BurstCompile]
 struct WaterEncodeJob : IJobParallelFor
 {
-    const int Blur = 2;
+    public const int Blur = 2;
     // За сколько вокселей до края карты начинается уход в глубину
     const float EdgeFade = 40f;
     // Дальше этого от края карты вода не темнеет ни на какой карте (с запасом на извилистость линии)
@@ -39,6 +39,8 @@ struct WaterEncodeJob : IJobParallelFor
 
     public int2 size;
     public int startRow;
+    // Столбцы [fromColumn, toColumn): после затопления пересчитывается только участок карты
+    public int fromColumn, toColumn;
     [ReadOnly] public NativeArray<byte> depth;
     [ReadOnly] public NativeArray<float> shore;
     // Каждая строка пишет только в свои пиксели, пересечений между потоками нет
@@ -47,7 +49,7 @@ struct WaterEncodeJob : IJobParallelFor
     public void Execute(int index)
     {
         int z = startRow + index;
-        for (int x = 0; x < size.x; x++)
+        for (int x = fromColumn; x < toColumn; x++)
         {
             int i = z * size.x + x;
             if (depth[i] == 0)

@@ -76,6 +76,7 @@ public partial class VoxelArena
         dirtyChunks.Clear();
         meshQueue.Clear();
         MeshRebuildActive = false;
+        waterMap.DropUpdates();
 
         if (ChunkSize % cellVoxels != 0)
             throw new InvalidOperationException($"cellVoxels = {cellVoxels}: размер чанка {ChunkSize} должен делиться на него");

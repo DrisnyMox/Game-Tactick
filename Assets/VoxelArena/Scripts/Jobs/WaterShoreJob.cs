@@ -5,20 +5,30 @@ using Unity.Mathematics;
 
 /// <summary>
 /// Расстояние от столбца воды до ближайшего сухого в вокселях: проход вперёд и назад, шаг по диагонали √2.
-/// Каждый столбец опирается на соседей, поэтому джоба одна на всю карту.
+/// Каждый столбец опирается на соседей, поэтому джоба одна на весь участок. За краем участка расстояния уже верные.
 /// </summary>
 [BurstCompile]
 struct WaterShoreJob : IJob
 {
     public int2 size;
+    // Участок [min, max): при генерации — вся карта, после затопления — окрестность ямы
+    public int2 min, max;
+    // Начать участок заново по глубине. При генерации заготовку уже написал WaterDepthJob
+    public bool restart;
+    [ReadOnly] public NativeArray<byte> depth;
     public NativeArray<float> shore;
 
     public void Execute()
     {
         const float Diagonal = 1.4142135f;
         int sx = size.x, sz = size.y;
-        for (int z = 0; z < sz; z++)
-            for (int x = 0; x < sx; x++)
+        if (restart)
+            for (int z = min.y; z < max.y; z++)
+                for (int x = min.x; x < max.x; x++)
+                    shore[z * sx + x] = depth[z * sx + x] > 0 ? WaterMap.FarShore : 0f;
+
+        for (int z = min.y; z < max.y; z++)
+            for (int x = min.x; x < max.x; x++)
             {
                 int i = z * sx + x;
                 float d = shore[i];
@@ -31,8 +41,8 @@ struct WaterShoreJob : IJob
                 }
                 shore[i] = d;
             }
-        for (int z = sz - 1; z >= 0; z--)
-            for (int x = sx - 1; x >= 0; x--)
+        for (int z = max.y - 1; z >= min.y; z--)
+            for (int x = max.x - 1; x >= min.x; x--)
             {
                 int i = z * sx + x;
                 float d = shore[i];
