@@ -6,7 +6,8 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Стрельба выжившего поверх ThirdPersonController из Starter Assets.
-/// Мышь: ПКМ - прицел, ЛКМ - огонь (тоже поднимает винтовку к плечу). Клавиша R - перезарядка.
+/// Мышь: ПКМ - прицел, ЛКМ - огонь (тоже поднимает винтовку к плечу), колесо - камера ближе и дальше (CameraZoom).
+/// Клавиша R - перезарядка.
 /// Геймпад: левый бампер - прицел, правый курок - огонь, X (west) - перезарядка.
 ///
 /// Как устроено:
@@ -21,6 +22,7 @@ using UnityEngine.InputSystem;
 ///    Какой ствол в руках, решает снаряжение (Gear.Dress, слот Weapon) или RaidDirector у рейдера (SetWeapon).
 /// Ввод как у StarterAssetsInputs: действия Aim, Fire, Reload в StarterAssets.inputactions,
 /// PlayerInput присылает их сообщениями OnAim, OnFire, OnReload и они ложатся в свойства AimInput, FireInput, ReloadInput.
+/// Колесо мыши - действие Zoom, сообщение OnZoom.
 /// У бота (botControlled) свойства ввода и AimTarget ставит ShooterBot, а пуля летит из глаз в AimTarget.
 /// Компонент и все ссылки ставит Tools/Unity/SetupSurvivorShooter.cs, бота - Tools/Unity/SetupArenaBot.cs.
 /// </summary>
@@ -132,6 +134,10 @@ public class SurvivorShooter : MonoBehaviour
     [Range(0, 1)] [SerializeField] float spinePitchShare = 0.4f;
     [SerializeField] CinemachineThirdPersonFollow followCamera;
     [SerializeField] float aimCameraDistance = 1.8f;
+    [Tooltip("Ближе этого колесо мыши обычную камеру не подводит, м. Держать больше расстояния при прицеливании")]
+    [SerializeField] float minCameraDistance = 2f;
+    [Tooltip("Дальше этого колесо мыши обычную камеру не отводит, м")]
+    [SerializeField] float maxCameraDistance = 6f;
     [SerializeField] Vector3 aimShoulderOffset = new(0.6f, 0.05f, 0f);
     [Tooltip("CameraSide при прицеливании: 1 - камера целиком за правым плечом. " +
              "В PlayerFollowCamera стоит 0.6, и из ShoulderOffset.x работает только пятая часть")]
@@ -166,7 +172,6 @@ public class SurvivorShooter : MonoBehaviour
     float defaultMoveSpeed;
     float defaultJumpHeight;
     float defaultSprintSpeed;
-    float defaultCameraDistance;
     Vector3 defaultShoulderOffset;
     float defaultCameraSide;
 
@@ -202,6 +207,9 @@ public class SurvivorShooter : MonoBehaviour
     CharacterHealth aimedCharacter;
     ShooterHud hud;
     TightCamera tightCamera;
+    CameraZoom cameraZoom;
+    // Щелчки колеса за этот кадр: между кадрами действие Zoom само возвращается к нулю
+    float zoomInput;
     AudioSource hitMarkerSource;
 
     public int Ammo => ammo;
@@ -328,10 +336,10 @@ public class SurvivorShooter : MonoBehaviour
         hitMarkerSource.priority = 48;
 
         // У игрока камера обязательна: её ставит Tools/Unity/SetupSurvivorShooter.cs
-        defaultCameraDistance = followCamera.CameraDistance;
         defaultShoulderOffset = followCamera.ShoulderOffset;
         defaultCameraSide = followCamera.CameraSide;
         tightCamera = new TightCamera(gameObject, followCamera, eye, hips, head);
+        cameraZoom = new CameraZoom(followCamera.CameraDistance, minCameraDistance, maxCameraDistance);
     }
 
     void Start()
@@ -341,6 +349,7 @@ public class SurvivorShooter : MonoBehaviour
 
     void OnAim(InputValue value) => AimInput = value.isPressed;
     void OnFire(InputValue value) => FireInput = value.isPressed;
+    void OnZoom(InputValue value) => zoomInput = value.Get<float>();
 
     void OnReload(InputValue value)
     {
@@ -455,10 +464,15 @@ public class SurvivorShooter : MonoBehaviour
             float camGoal = (aiming || (!medkitActive && grenadeActive && AimInput)) && !verticalFlipInverted ? 1f : 0f;
             cameraAimWeight = Mathf.MoveTowards(cameraAimWeight, camGoal, aimSpeed * Time.deltaTime);
             float cameraAim = Mathf.Max(cameraAimWeight, grenadeThrower != null ? grenadeThrower.AimCameraBlend : 0f);
-            float targetDistance = Mathf.Lerp(defaultCameraDistance, aimCameraDistance, cameraAim);
+            // В прицеле расстояние своё: колесо сдвинуло бы обычную камеру незаметно, и она вернулась бы не туда, откуда ушла.
+            // При открытом рюкзаке колесо листает его страницы (RaidDirector)
+            if (zoomInput != 0f && cameraAim == 0f && !(RaidDirector.Current && RaidDirector.Current.InventoryOpen))
+                cameraZoom.Scroll(zoomInput);
+            cameraZoom.Update();
+            float targetDistance = Mathf.Lerp(cameraZoom.Distance, aimCameraDistance, cameraAim);
             if (flipCameraBlend > 0f)
             {
-                float flipDistance = Mathf.Max(targetDistance, Mathf.Lerp(aimCameraDistance, defaultCameraDistance, 0.78f));
+                float flipDistance = Mathf.Max(targetDistance, Mathf.Lerp(aimCameraDistance, cameraZoom.Distance, 0.78f));
                 targetDistance = Mathf.Lerp(targetDistance, flipDistance, flipCameraBlend);
             }
             followCamera.CameraDistance = targetDistance;
