@@ -10,9 +10,27 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/CommonMaterial.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+#if UNITY_VERSION >= 60070000
+// В URP 17.7+ SurfaceInput.hlsl устарел: текстуры материала и геттеры для Shaders/Utils/*.hlsl объявляются здесь.
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceData.hlsl"
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/DebugMipmapStreamingMacros.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/NormalMap.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/DetailMap.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ParallaxMap.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/MetallicSpecGloss.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/AlphaBlend.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/OcclusionMap.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ClearCoat.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Emission.hlsl"
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/ParallaxMapping.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DBuffer.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/SurfaceType.hlsl"
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Macros.hlsl"
+#else
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DBuffer.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/SurfaceType.hlsl"
+#endif
 
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
@@ -38,9 +56,45 @@ CBUFFER_START(UnityPerMaterial)
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
+#if UNITY_VERSION >= 60070000
+TEXTURE2D(_BaseMap);        SAMPLER(sampler_BaseMap);
+TEXTURE2D(_BumpMap);        SAMPLER(sampler_BumpMap);
+UNITY_TEXTURE_STREAMING_DEBUG_VARS_FOR_TEX(_BaseMap);
+#endif
 TEXTURE2D(_WearMap);        SAMPLER(sampler_WearMap);
 TEXTURE2D(_WearBumpMap);
 TEXTURE2D(_WearMask);       SAMPLER(sampler_WearMask);
+
+#if UNITY_VERSION >= 60070000
+half4 GetBaseColor()            { return _BaseColor; }
+half4 GetSpecColor()            { return half4(0.0h, 0.0h, 0.0h, 0.0h); }
+half4 GetEmissionColor()        { return half4(0.0h, 0.0h, 0.0h, 0.0h); }
+half GetCutoff()                { return _Cutoff; }
+half GetSmoothness()            { return _Smoothness; }
+half GetMetallic()              { return _Metallic; }
+half GetBumpScale()             { return _BumpScale; }
+half GetParallax()              { return 0.0h; }
+half GetOcclusionStrength()     { return 1.0h; }
+half GetClearCoatMask()         { return 0.0h; }
+half GetClearCoatSmoothness()   { return 0.0h; }
+half GetDetailAlbedoMapScale()  { return 1.0h; }
+half GetDetailNormalMapScale()  { return 1.0h; }
+float4 GetBaseMapST()           { return _BaseMap_ST; }
+float4 GetBaseMapTexelSize()    { return _BaseMap_TexelSize; }
+float4 GetDetailAlbedoMapST()   { return float4(1.0, 1.0, 0.0, 0.0); }
+
+half4 SampleBaseMap(float2 uv)          { return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv); }
+half4 SampleBumpMap(float2 uv)          { return SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv); }
+half4 SampleEmissionMap(float2 uv)      { return half4(0.0h, 0.0h, 0.0h, 0.0h); }
+half4 SampleParallaxMap(float2 uv)      { return half4(0.0h, 0.0h, 0.0h, 0.0h); }
+half4 SampleOcclusionMap(float2 uv)     { return half4(1.0h, 1.0h, 1.0h, 1.0h); }
+half4 SampleDetailMask(float2 uv)       { return half4(0.0h, 0.0h, 0.0h, 0.0h); }
+half4 SampleDetailAlbedoMap(float2 uv)  { return half4(0.5h, 0.5h, 0.5h, 1.0h); }
+half4 SampleDetailNormalMap(float2 uv)  { return half4(0.5h, 0.5h, 1.0h, 1.0h); }
+half4 SampleMetallicGlossMap(float2 uv) { return half4(0.0h, 0.0h, 0.0h, 0.0h); }
+half4 SampleSpecGlossMap(float2 uv)     { return half4(0.0h, 0.0h, 0.0h, 0.0h); }
+half4 SampleClearCoatMap(float2 uv)     { return half4(0.0h, 0.0h, 0.0h, 0.0h); }
+#endif
 
 // InitializeStandardLitSurfaceData получает от Lit только uv, положение точки ему передаёт фрагментная функция.
 static float3 s_WearPositionWS;
